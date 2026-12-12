@@ -1,0 +1,406 @@
+#!/bin/sh
+# One step of the system update tests (yocto/qemu-ota.sh, qemu-ota-delta.sh,
+# qemu-uboot.py), chosen by phone.ota-test=<step> on the kernel command
+# line; then the machine powers off. The bundles come from the host, which
+# QEMU's user network shows as 10.0.2.2.
+step=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^phone.ota-test=//p')
+srv=http://10.0.2.2:8789
+# say <text>: "PHONE-OTA: <text>" for the host, straight to the console as
+# the next lines of the console file ota-test.txt (console-file; the host
+# takes out a kernel line printed inside one).
+said=/tmp/ota-test.txt
+: > $said
+say() {
+	from=$(($(wc -l < $said) + 1))
+	echo "PHONE-OTA: $*" >> $said
+	/usr/libexec/phone/console-file ota-test.txt $said $from > /dev/console
+}
+# failed <what> <log>: a script's failure and the screen it left.
+failed() {
+	say "FAIL: $1: $(grep -a -m3 -e FAIL -e 'line ' "$2" | tr '\n' ' ')"
+	sed -n '/^  screen:/,/^  processes:/p' "$2" | head -n 32 | while IFS= read -r l; do say "  $l"; done
+}
+. /usr/lib/phone/slot-choose
+# The boot state: whole when it carries its md5= line and its copy is the
+# same file (slot-choose's state_save, with this image's md5sum).
+report() {
+	kept=damaged
+	if grep -q '^md5=' /var/lib/slots/boot && state_read /var/lib/slots/boot && cmp -s /var/lib/slots/boot /var/lib/slots/boot.bak; then
+		kept=whole
+	fi
+	state /var/lib/slots/boot
+	root=$(awk '$2 == "/" { split($4, o, ","); r = $1 ":" o[1] } END { print r }' /proc/mounts)
+	health=$(cat /run/phone/healthy 2>/dev/null | tr ' ' ',')
+	say "booted=$booted primary=$slot good=$good tries=$tries root=$root health=${health:-none} state=$kept"
+}
+# held <dir>: 设置 › 系统更新 against a server whose latest.json holds the
+# version back from this phone (a staged rollout at 0 %, a paused one).
+held() {
+	if PHONE_UPDATE_URL=$srv/$1 phone-shell --services system --script /usr/share/phone/ota-held.script --timeout-scale 4 \
+		> /tmp/held.log 2>&1; then
+		say "held ($1): $(grep -a -o 'held: .*' /run/phone/shell.log | tail -n 1)"
+	else
+		failed "$1" /tmp/held.log
+	fi
+}
+# refused <dir>: 设置 › 系统更新 against a server whose bundle must not
+# install (damaged, for another device): the install fails, the page says
+# why, no slot waits for the next start; how the shell read RAUC's failure.
+refused() {
+	if PHONE_UPDATE_URL=$srv/$1 phone-shell --services system --script /usr/share/phone/ota-refused.script --timeout-scale 4 \
+		> /tmp/refused.log 2>&1; then
+		say "refused ($1): $(grep -a -o 'system update failed (.*' /run/phone/shell.log | tail -n 1 | cut -c 1-200) $(grep -a -o 'LastError: .*' /run/phone/shell.log | tail -n 1 | cut -c 1-160)"
+	else
+		failed "refused $1" /tmp/refused.log
+	fi
+}
+# fill_data: the data partition (/var/lib) full to its last block, the
+# blocks kept for root too, as a user may leave it. The step after
+# install-full frees it.
+fill_data() {
+	fallocate -l $(($(df -k /var/lib | awk 'NR == 2 { print $4 }') * 1024)) /var/lib/ota-test-fill 2> /dev/null
+	dd if=/dev/zero of=/var/lib/ota-test-fill.more bs=1M 2> /dev/null
+	dd if=/dev/zero of=/var/lib/ota-test-fill.last bs=1k 2> /dev/null
+	sync
+}
+# delta_log <what>: what an incremental bundle's hook did (delta-hook), if
+# one ran: the applier, where it resumed from a checkpoint, and its time and
+# memory, or why it stopped.
+delta_log() {
+	[ -f /run/phone-ota-delta.log ] || return 0
+	say "delta $1: $(grep -a -m1 'applying payload' /run/phone-ota-delta.log) $(grep -a -m1 -o 'resumed at operation .*' /run/phone-ota-delta.log) $(tail -n 2 /run/phone-ota-delta.log | tr '\n' ' ')"
+	rm -f /run/phone-ota-delta.log
+}
+# install_ui: 设置 › 系统更新 installs what the server offers (the shell runs
+# rauc install), and the priority rauc.service installs at (its drop-in).
+install_ui() {
+	if PHONE_UPDATE_URL=$srv phone-shell --services system --script /usr/share/phone/ota.script --timeout-scale 4 \
+		> /tmp/install.log 2>&1; then
+		say "installed"
+	else
+		failed "install" /tmp/install.log
+	fi
+	say "rauc priority: $(for p in Nice CPUWeight IOSchedulingClass IOSchedulingPriority IOWeight; do printf '%s=%s ' $p "$(systemctl show -p $p --value rauc.service)"; done)"
+}
+# power_cut <where>: said, then the power gone: no sync, as when the
+# battery comes out. The second between lets the console send the line
+# whole; the kernel's own lines go out past the tty at once.
+power_cut() {
+	say "power cut $1"
+	sleep 1
+	echo o > /proc/sysrq-trigger
+	sleep 10
+}
+# nbd_read: the sectors read from the network block devices, the bundle
+# RAUC streams.
+nbd_read() {
+	cat /sys/class/block/nbd*/stat 2> /dev/null | awk '{ n += $3 } END { print n + 0 }'
+}
+# slot_kept <slot>: what of <slot> an install changes before it writes:
+# the boot state's choice, the slot's descriptor, good record and vbmeta
+# image in the state partition, and the sectors written to the slot.
+slot_kept() {
+	state /var/lib/slots/boot
+	dev=$(readlink -f /dev/disk/by-partlabel/rootfs_$1)
+	echo "primary=$slot good=$good tries=$tries $(cat /var/lib/slots/rootfs_$1.verity /var/lib/slots/rootfs_$1.good /var/lib/slots/vbmeta_$1.img 2>/dev/null | md5sum | cut -d ' ' -f 1) $(awk '{ print $7 }' /sys/class/block/${dev##*/}/stat)"
+}
+# hold_backend <point>: RAUC's backend (rauc-boot, by its path in
+# system.conf) held at <point> of set-primary until the power goes, saying
+# where in /run/ota-cut.held: marked, before it changes anything; state
+# and renamed, in the boot state's write (slot-choose's state_save),
+# before its first or its second rename.
+hold_backend() {
+	echo "$1" > /run/ota-cut.at
+	cp /usr/lib/phone/rauc-boot /run/ota-rauc-boot
+	cat > /run/ota-rauc-boot.held <<'EOF'
+#!/bin/sh
+if [ "$1" = set-primary ]; then
+	case $(cat /run/ota-cut.at) in
+	marked)
+		echo "with slot $2 written, before RAUC makes it primary" > /run/ota-cut.held
+		sleep 600
+		;;
+	state | renamed) export PHONE_SLOT_CHOOSE=/run/ota-slot-choose ;;
+	esac
+fi
+exec sh /run/ota-rauc-boot "$@"
+EOF
+	cp /usr/lib/phone/slot-choose /run/ota-slot-choose
+	cat >> /run/ota-slot-choose <<'EOF'
+mv() {
+	held=$((${held:-0} + 1))
+	case $held.$(cat /run/ota-cut.at) in
+	1.state)
+		echo "while the boot state is written: boot.new and boot.bak.new synced, before boot.new becomes boot" > /run/ota-cut.held
+		sleep 600
+		;;
+	2.renamed)
+		echo "while the boot state is written: boot renamed and synced, before boot.bak.new becomes boot.bak" > /run/ota-cut.held
+		sleep 600
+		;;
+	esac
+	command mv "$@"
+}
+EOF
+	chmod 755 /run/ota-rauc-boot.held
+	mount --bind /run/ota-rauc-boot.held /usr/lib/phone/rauc-boot
+}
+# The good-marking runs once the system is up (the health check waits up
+# to 120 s for the shell); wait for its verdict.
+for i in $(seq 1 180); do
+	systemctl is-active -q phone-ota-good.service || systemctl is-failed -q phone-ota-good.service && break
+	sleep 1
+done
+report
+# Made by install-trial; the next slot marked good removes it.
+[ -e /var/lib/slots/install-on-trial ] && say "install-on-trial still there"
+# A fallback phone-initramfs recorded in this boot (slot-choose's
+# fell_back): the good slot failed verification and the other started.
+if grep -qx "boot=$(cat /proc/sys/kernel/random/boot_id)" /var/lib/slots/fallback 2>/dev/null; then
+	say "fell back this boot: $(grep -e '^from=' -e '^to=' /var/lib/slots/fallback | tr '\n' ' ')"
+fi
+# The root the update server checks this phone's signed reports against
+# (the phone's own until the factory provisions one).
+systemctl start phone-keystored.service
+[ -r /var/lib/phone/factory/root.pub ] && say "device root: $(tr '\n' ' ' < /var/lib/phone/factory/root.pub)"
+case "$step" in
+install)
+	if rauc install "$srv/untrusted.raucb" > /tmp/untrusted.log 2>&1; then
+		say "FAIL: a bundle signed by an untrusted key was installed"
+	elif why=$(grep -a -i -e fail -e error /tmp/untrusted.log | grep -a -i -m1 -e signature -e certificate -e verif); then
+		say "untrusted bundle refused: $why"
+	else
+		say "FAIL: the untrusted bundle failed for another reason: $(tail -n 3 /tmp/untrusted.log | tr '\n' ' ')"
+	fi
+	delta_log refused
+	if grep -qw phone.ota-held /proc/cmdline; then
+		held staged
+		held paused
+		refused corrupt
+		refused otherdevice
+	fi
+	# The real one through 设置 › 系统更新.
+	install_ui
+	delta_log installed
+	report
+	;;
+install-cli)
+	# RAUC's own command line, no Shell (yocto/qemu-uboot.py's install
+	# case): the bundle into the slot not running, the slot switched
+	# through the boot loader backend.
+	if rauc install "$srv/phone.raucb" > /tmp/install.log 2>&1; then
+		say "installed"
+	else
+		say "FAIL: rauc install: $(tail -n 3 /tmp/install.log | tr '\n' ' ')"
+	fi
+	report
+	;;
+reboot-recovery)
+	# The system asks for rescue mode itself (yocto/qemu-uboot.py's
+	# reboot-recovery case): a Shell opens the developer link as a
+	# developer does (devlink.script: developer mode on, the emulator's
+	# computer on the cable trusted) and stays, and phone-dev runs as in an
+	# SSH session over that cable (dropbear's SSH_CONNECTION, the phone's
+	# end at the link's address). The Shell has phone-bootctl leave
+	# boot-recovery in misc before it answers, then restarts with the
+	# reason recovery half a second later: one say after the answer.
+	phone-shell --services system --script /usr/share/phone/devlink.script --timeout-scale 4 > /tmp/devlink.log 2>&1 &
+	via="10.71.0.10 50022 10.71.0.1 22"
+	for i in $(seq 1 240); do
+		SSH_CONNECTION=$via phone-dev syslog -u shell -n 1 > /dev/null 2>&1 && break
+		sleep 1
+	done
+	say "asking: phone-dev reboot recovery"
+	if asked=$(SSH_CONNECTION=$via phone-dev reboot recovery 2>&1); then
+		say "answer: $asked; $(grep -a -o -e 'dev link: phone-bootctl: .*' -e 'dev link: restart.*' /run/phone/shell.log | tr '\n' ';')"
+		sleep 120
+		say "FAIL: still running 120 s after phone-dev reboot recovery"
+	else
+		say "FAIL: phone-dev reboot recovery: $asked"
+		failed "the developer link" /tmp/devlink.log
+	fi
+	;;
+install-trial)
+	# The slot running on trial (booted into after an install, never
+	# healthy here, so never marked good): rauc install of the same bundle
+	# stops before it writes the other slot, the one to go back to, as
+	# rauc-boot will not mark it bad (25-system-update.md §3.2), and
+	# changes nothing of it. Then install-on-trial made by hand and left,
+	# no install after it: the boots after say it is there until a slot is
+	# marked good, which removes it.
+	other=a
+	[ "$booted" = a ] && other=b
+	before=$(slot_kept $other)
+	if rauc install "$srv/phone.raucb" > /tmp/trial.log 2>&1; then
+		say "FAIL: installed into slot $other on trial"
+	else
+		# The backend's stderr goes to rauc.service's journal, not to RAUC's error.
+		for i in 1 2 3 4 5; do
+			backend=$(journalctl -b -u rauc.service -o cat | grep -a -m1 -o 'slot [ab] is on trial and slot [ab] is the one to go back to') && break
+			sleep 1
+		done
+		if ! why=$(grep -a -m1 -o 'Failed marking slot [^ ]* non-bootable (bad).*' /tmp/trial.log); then
+			say "FAIL: install on trial: $(tail -n 3 /tmp/trial.log | tr '\n' ' ') backend: ${backend:-none}"
+		elif [ "$(slot_kept $other)" != "$before" ]; then
+			say "FAIL: install on trial refused ($why), but slot $other changed: $before, then $(slot_kept $other)"
+		else
+			say "install on trial refused: $why; backend: ${backend:-none}; slot $other as it was: $before"
+		fi
+	fi
+	: > /var/lib/slots/install-on-trial
+	;;
+install-full)
+	# The data partition full: RAUC keeps its state in the state
+	# partition, so the install through Settings goes as ever, the shell's
+	# records into the room it kept for them; the next start, still full,
+	# comes up healthy.
+	fill_data
+	say "data partition full: $(df -k /var/lib | awk 'NR == 2 { print $4 }') KiB free"
+	install_ui
+	report
+	;;
+install-resume)
+	# The install after a power cut: an incremental bundle's applier
+	# resumes at its checkpoint. Then the running slot is made the one to
+	# start again, for the steps that follow from it.
+	install_ui
+	delta_log resumed
+	if rauc status mark-active booted > /tmp/mark.log 2>&1; then
+		say "slot $booted kept for the next start"
+	else
+		say "FAIL: rauc status mark-active booted: $(tail -n 2 /tmp/mark.log | tr '\n' ' ')"
+	fi
+	report
+	;;
+install-auto)
+	# Automatic updates with the real RAUC (ota-auto.script): nothing on
+	# Wi-Fi the user marked metered, then the background install once it is
+	# not; what the shell's automatic updates said on the way.
+	if PHONE_UPDATE_URL=$srv phone-shell --services system --script /usr/share/phone/ota-auto.script --timeout-scale 4 \
+		> /tmp/auto.log 2>&1; then
+		say "installed (automatic)"
+	else
+		failed "automatic install" /tmp/auto.log
+	fi
+	say "automatic: $(grep -a -o 'automatic update: .*' /run/phone/shell.log | tr '\n' ';')"
+	delta_log installed
+	report
+	;;
+install-stop)
+	# An automatic install whose conditions went away, stopped as the shell
+	# stops it (updateauto.go): the stop file, once phone.ota-cut=<MiB>
+	# (default 64) of the other slot are written by the incremental bundle
+	# phone.ota-bundle=<name>. Its applier stops at a checkpoint, RAUC
+	# fails the install, and the slot is neither primary nor openable (no
+	# descriptor). Then installed again through Settings, it resumes there.
+	cut=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^phone.ota-cut=//p')
+	bundle=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^phone.ota-bundle=//p')
+	other=a
+	[ "$booted" = a ] && other=b
+	dev=$(readlink -f /dev/disk/by-partlabel/rootfs_$other)
+	stat=/sys/class/block/${dev##*/}/stat
+	before=$(awk '{ print $7 }' "$stat")
+	rm -f /run/phone-ota-delta.stop /run/phone-ota-delta.log
+	rauc install "$srv/$bundle" > /tmp/stop.log 2>&1 &
+	pid=$!
+	while kill -0 $pid 2>/dev/null; do
+		written=$(( ($(awk '{ print $7 }' "$stat") - before) / 2048 ))
+		if [ "$written" -ge "${cut:-64}" ] && [ ! -e /run/phone-ota-delta.stop ]; then
+			say "stop file after $written MB written to slot $other"
+			: > /run/phone-ota-delta.stop
+		fi
+		sleep 1
+	done
+	if wait $pid; then
+		say "FAIL: the install went on after the stop file"
+	fi
+	state /var/lib/slots/boot
+	say "after the stop: primary=$slot good=$good descriptor of $other: $([ -f /var/lib/slots/rootfs_$other.verity ] && echo present || echo none) checkpoint at operation $(sed -n 's/^next_operation=//p' /var/lib/slots/rootfs_$other.progress 2>/dev/null)"
+	delta_log stopped
+	rm -f /run/phone-ota-delta.stop
+	install_ui
+	delta_log resumed
+	if rauc status mark-active booted > /tmp/mark.log 2>&1; then
+		say "slot $booted kept for the next start"
+	else
+		say "FAIL: rauc status mark-active booted: $(tail -n 2 /tmp/mark.log | tr '\n' ' ')"
+	fi
+	report
+	;;
+install-cut)
+	# The install through Settings, and the power gone at
+	# phone.ota-cut-at=<point> (yocto/qemu-ota-cut.sh):
+	#   write     once phone.ota-cut=<MiB> (default 64) of the other slot
+	#             are written
+	#   download  once the bundle's first MiB came, nothing written yet
+	#             (the host holds the rest back)
+	#   marked    the slot written, before RAUC makes it primary
+	#   state     while the boot state is written, before its first
+	#             rename; renamed: between its two
+	cut=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^phone.ota-cut=//p')
+	at=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^phone.ota-cut-at=//p')
+	other=a
+	[ "$booted" = a ] && other=b
+	dev=$(readlink -f /dev/disk/by-partlabel/rootfs_$other)
+	stat=/sys/class/block/${dev##*/}/stat
+	before=$(awk '{ print $7 }' "$stat")
+	nbd=$(nbd_read)
+	case ${at:=write} in marked | state | renamed) hold_backend "$at" ;; esac
+	PHONE_UPDATE_URL=$srv phone-shell --services system --script /usr/share/phone/ota.script --timeout-scale 4 \
+		> /tmp/install.log 2>&1 &
+	shell=$!
+	while kill -0 $shell 2>/dev/null; do
+		written=$(( ($(awk '{ print $7 }' "$stat") - before) / 2048 ))
+		case $at in
+		write)
+			[ "$written" -lt "${cut:-64}" ] || power_cut "after $written MB written to slot $other"
+			;;
+		download)
+			got=$(( ($(nbd_read) - nbd) / 2 ))
+			if [ "$got" -ge 1024 ]; then
+				[ "$written" = 0 ] || say "FAIL: $written MB written to slot $other before the download was cut"
+				power_cut "after $got KB of the bundle downloaded, nothing written to slot $other"
+			fi
+			;;
+		*)
+			[ ! -s /run/ota-cut.held ] || power_cut "$(cat /run/ota-cut.held)"
+			;;
+		esac
+		sleep 1
+	done
+	say "FAIL: the install ended before the power cut ($at): $(grep -a -m3 -e FAIL -e 'line ' -e PASS /tmp/install.log | tr '\n' ' ')"
+	;;
+retry)
+	# After a power cut (yocto/qemu-ota-cut.sh): 设置 › 系统更新 says the
+	# install did not finish and offers the same update again, installed
+	# from there (ota-retry.script). With phone.ota-keep the running slot
+	# is then made the one to start again, for the next cut.
+	if PHONE_UPDATE_URL=$srv phone-shell --services system --script /usr/share/phone/ota-retry.script --timeout-scale 4 \
+		> /tmp/install.log 2>&1; then
+		say "installed again"
+	else
+		failed "install again" /tmp/install.log
+	fi
+	if grep -qw phone.ota-keep /proc/cmdline; then
+		if rauc status mark-active booted > /tmp/mark.log 2>&1; then
+			say "slot $booted kept for the next start"
+		else
+			say "FAIL: rauc status mark-active booted: $(tail -n 2 /tmp/mark.log | tr '\n' ' ')"
+		fi
+	fi
+	report
+	;;
+esac
+# The shell that installed an update reports how it went once the slot is
+# marked good (updatereport.go); with the display service it runs here. A
+# slot that did not come up healthy is not marked good: nothing to wait for.
+if grep -qw phone.gui=1 /proc/cmdline && [ -e /var/lib/phone/shell/update-report.json ] && ! systemctl is-failed -q phone-ota-good.service; then
+	for i in $(seq 1 60); do [ -e /var/lib/phone/shell/update-report.json ] || break; sleep 1; done
+	say "update report: $([ -e /var/lib/phone/shell/update-report.json ] && echo pending || echo sent)"
+fi
+# What the shell decided on the way (a retry, the full bundle after the
+# incremental one, the report sent): the tests check some of it.
+say "shell: $(grep -a -o 'system update.*' /run/phone/shell.log 2>/dev/null | tail -n 8 | tr '\n' ';')"
+[ "$step" = install-full ] || rm -f /var/lib/ota-test-fill*
+/usr/libexec/phone/console-file ota-test.txt $said end > /dev/console
+systemctl poweroff

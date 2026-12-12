@@ -1,0 +1,892 @@
+package shell
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kario-os/kario/svc"
+	"github.com/kario-os/kario/ui"
+	"github.com/kario-os/kario/wire"
+)
+
+// callRig is a Shell with a stand-in dialer (its messages kept in out, its
+// pages set by the test) and a stand-in telephonyd that records requests,
+// refuses a dial of a number in refuse with those words and, with answer
+// set, answers a dial with what the test sends there when it does.
+type callRig struct {
+	t      *testing.T
+	c      *Core
+	dialer *App
+	mu     sync.Mutex
+	asked  []string
+	refuse map[string]string
+	answer chan any
+}
+
+func newCallRig(t *testing.T) *callRig {
+	r := &callRig{t: t, c: loopCore(t, t.TempDir())}
+	_, err := wire.ServeHub(filepath.Join(r.c.cfg.RunDir, svc.TelephonydSock), func(method string, params json.RawMessage) (any, error) {
+		r.mu.Lock()
+		r.asked = append(r.asked, method+" "+string(params))
+		answer := r.answer
+		r.mu.Unlock()
+		if method == svc.TelDial && answer != nil {
+			return <-answer, nil
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if method == svc.TelStatus {
+			return telStatus{Registered: true, Operator: "Kario Mobile", Sim: "ready", Radio: true}, nil
+		}
+		var dial ui.DialArgs
+		if method == svc.TelDial && json.Unmarshal(params, &dial) == nil && r.refuse[dial.Number] != "" {
+			return nil, errors.New(r.refuse[dial.Number])
+		}
+		return map[string]bool{"ok": true}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.dialer = &App{M: &Manifest{ID: appDialer, Name: "Phone", Icon: "P", Permissions: []string{ui.PermPhone}}, running: true, ready: true,
+		out: make(chan outbound, appOutQueue)}
+	r.loop(func() {
+		r.c.apps = append(r.c.apps, r.dialer)
+		r.dialer.stack = []*View{newView(ui.Screen{ID: "main"}), newView(callScreen())}
+	})
+	return r
+}
+
+// callScreen is the dialer's call screen as far as the system reads it.
+func callScreen() ui.Screen {
+	return ui.Screen{ID: "call", Right: ui.ActionHide, Actions: []ui.Action{{ID: ui.ActionHangup, Label: "Hang up"}, {ID: ui.ActionHide, Label: "Minimize"}},
+		Body: []ui.Node{{Kind: ui.KindButton, ID: "hangup", Text: "Hang up", Actions: []ui.Action{{ID: ui.ActionHangup, Primary: true}}}}}
+}
+
+func (r *callRig) loop(f func()) {
+	r.t.Helper()
+	_ = r.c.onLoop(func() error { f(); return nil })
+}
+
+// handled stands for the dialer's answer to what it was sent: the keys
+// after it are no longer held (input.go).
+func (r *callRig) handled() {
+	r.dialer.input, r.dialer.ping.sent = inputBarrier{}, time.Time{}
+}
+
+// sent drains what the dialer was sent and returns its events' values.
+func (r *callRig) sent() []string {
+	defer r.handled()
+	var out []string
+	for {
+		select {
+		case o := <-r.dialer.out:
+			if o.m.T == ui.MsgEvent {
+				out = append(out, o.m.Event+" "+o.m.Value)
+			}
+		default:
+			return out
+		}
+	}
+}
+
+// waitAsked waits until telephonyd was asked something starting so.
+func (r *callRig) waitAsked(prefix string) {
+	r.t.Helper()
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		r.mu.Lock()
+		for _, a := range r.asked {
+			if strings.HasPrefix(a, prefix) {
+				r.mu.Unlock()
+				return
+			}
+		}
+		r.mu.Unlock()
+	}
+	r.t.Fatalf("telephonyd was not asked %q: %q", prefix, r.asked)
+}
+
+// takenOn waits until the Shell took the rig's telephonyd on and told it
+// the region, then forgets what it was asked. The Shell dials the socket
+// on its own (startTelephony: at once, or half a second later) and the
+// status it gets sets c.tel: a test that sets c.tel itself or counts what
+// telephonyd was asked starts after it. The Shell's other subscription
+// (watchNetwork) and the switches it syncs may still ask theirs.
+func (r *callRig) takenOn() {
+	r.t.Helper()
+	until(r.t, r.c, "the telephony subscription", func() bool { return r.c.tel != nil })
+	r.waitAsked(svc.TelRegionSet + " ")
+	r.mu.Lock()
+	r.asked = nil
+	r.mu.Unlock()
+}
+
+func call(id, state string, connectedAgo time.Duration) ui.TelCall {
+	c := ui.TelCall{ID: id, Number: "152", Dir: "out", State: state}
+	if connectedAgo > 0 {
+		c.Connected = time.Now().Add(-connectedAgo).Unix()
+	}
+	return c
+}
+
+// Back on the call screen puts the call in the background: the page stays
+// the dialer's top page, the status bar shows the call with its time, the
+// standby screen and the command palette say how to get back, the
+// notification centre lists it; the call key brings it back, and the
+// right soft key hides it again.
+func TestCallScreenToBackgroundAndBack(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	r.loop(func() {
+		c.cells = map[string]ui.TelCall{"c1": call("c1", "active", 65*time.Second)}
+		c.setForeground(r.dialer)
+		if mid, _ := c.statusMid(); mid != "" || !c.cellOnScreen() {
+			t.Errorf("on the call screen: status %q, on screen %v", mid, c.cellOnScreen())
+		}
+		c.Key(Named(KeyEsc))
+		if c.fg != nil || r.dialer.top().S.ID != "call" {
+			t.Fatalf("after Back: foreground %v, the dialer's top %q", c.fg, r.dialer.top().S.ID)
+		}
+		if mid, kind := c.statusMid(); !strings.HasPrefix(mid, "● ") || !strings.Contains(mid, "01:0") || kind != "call" {
+			t.Errorf("status bar away from the call: %q %q", mid, kind)
+		}
+		if h := c.idleHint(); !strings.Contains(h, tr.T("Call key: back to the call")) {
+			t.Errorf("standby hint %q", h)
+		}
+		var back bool
+		for _, e := range c.globalEntries() {
+			back = back || e.label == tr.T("Back to the call")
+		}
+		if !back {
+			t.Error("the command palette has no way back to the call")
+		}
+		s := c.systemScreen("sys.notifs")
+		if len(s.Body) == 0 || s.Body[0].ID != "call:c1" || s.Body[0].PrimaryAction() == nil {
+			t.Errorf("notification centre: %+v", s.Body)
+		}
+		r.sent()
+		c.Key(Named(KeyCall))
+		if c.fg != r.dialer {
+			t.Fatalf("call key: foreground %v", c.fg)
+		}
+		if got := r.sent(); len(got) == 0 || got[len(got)-1] != ui.EventOpen+" call:c1" {
+			t.Errorf("call key: the dialer was sent %q", got)
+		}
+		if mid, _ := c.statusMid(); mid != "" {
+			t.Errorf("back on the call screen the status bar says %q", mid)
+		}
+		c.Key(Named(KeyF2))
+		if c.fg != nil {
+			t.Errorf("right soft key: foreground %v", c.fg)
+		}
+		// From the notification centre's row.
+		c.openSystem("sys.notifs")
+		top := c.sys.top()
+		top.focus = "call:c1"
+		c.Key(Named(KeyEnter))
+		if c.fg != r.dialer {
+			t.Errorf("notification centre row: foreground %v", c.fg)
+		}
+	})
+}
+
+// Hidden, the call screen gives way to what was in front before it.
+func TestHideReturnsToTheAppBefore(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	music := &App{M: &Manifest{ID: "com.test.music", Name: "Music"}, running: true}
+	r.loop(func() {
+		c.apps = append(c.apps, music)
+		c.cells = map[string]ui.TelCall{"c1": call("c1", "active", time.Second)}
+		c.setForeground(music)
+		c.returnToCall()
+		if c.fg != r.dialer {
+			t.Fatalf("back to the call: foreground %v", c.fg)
+		}
+		r.handled()
+		c.Key(Named(KeyEsc))
+		if c.fg != music {
+			t.Errorf("Back: foreground %v, want the music app", c.fg)
+		}
+	})
+}
+
+// The end key ends the call wherever the phone is, not only on its screen.
+func TestEndKeyHangsUpAway(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	r.loop(func() {
+		c.cells = map[string]ui.TelCall{"c1": call("c1", "held", time.Minute), "c2": call("c2", "active", time.Second)}
+		c.GoHome()
+		c.Key(Named(KeyF4))
+	})
+	r.waitAsked(svc.TelHangup + ` {"call_id":"c2"}`)
+}
+
+// A dial hung up on the call screen before telephonyd answered it is over
+// for the user: the dialer shows its main page and that the call ended, and
+// hangs the call up once the answer brings its id. telephonyd's word on that
+// call comes before the answer, or after it, before the dialer's hang-up: the
+// end key pressed meanwhile goes to the standby screen, and the status bar
+// and the system's toasts know no such call. It used to hang that call up
+// again and stay: r115's e2e part phone saw the dialer in front after two
+// presses. A dial left to go on (Back) still ends by the end key.
+func TestEndKeyAfterAHungUpDial(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		hungUp, eventFirst bool
+	}{
+		{"hung up, telephonyd's word first", true, true},
+		{"hung up, the answer first", true, false},
+		{"left to go on", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newCallRig(t)
+			c := r.c
+			answer, replied := make(chan any), make(chan error, 1)
+			r.mu.Lock()
+			r.answer = answer
+			r.mu.Unlock()
+			dialing := call("c7", "dialing", 0)
+			r.loop(func() {
+				c.setForeground(r.dialer)
+				c.broker.dispatchPhone(r.dialer, req(ui.CapTelDial, ui.DialArgs{Number: "152"}), func(_ any, err error) { replied <- err })
+			})
+			r.waitAsked(svc.TelDial)
+			answered := func() {
+				t.Helper()
+				answer <- map[string]string{"call_id": "c7"}
+				select {
+				case err := <-replied:
+					if err != nil {
+						t.Fatalf("the dial: %v", err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("the dial had no answer")
+				}
+			}
+			r.loop(func() {
+				if tc.hungUp {
+					c.Key(Named(KeyF4))
+					r.sent()
+					r.dialer.stack = r.dialer.stack[:1]
+				} else {
+					c.Key(Named(KeyEsc))
+				}
+			})
+			if tc.eventFirst {
+				r.loop(func() { c.cellCall(dialing) })
+			} else {
+				answered()
+				r.loop(func() { c.cellCall(dialing) })
+			}
+			if tc.hungUp {
+				r.loop(func() {
+					c.Key(Named(KeyF4))
+					if c.fg != nil {
+						t.Errorf("the end key after the hang-up: foreground %v, want the standby screen", c.fg.M.ID)
+					}
+					if mid, _ := c.statusMid(); mid != "" {
+						t.Errorf("status bar after the hang-up: %q", mid)
+					}
+				})
+			}
+			if tc.eventFirst {
+				answered()
+			}
+			r.loop(func() {
+				c.GoHome()
+				c.toast = nil
+				c.Key(Named(KeyF4))
+			})
+			if !tc.hungUp {
+				r.waitAsked(svc.TelHangup + ` {"call_id":"c7"}`)
+			}
+			r.loop(func() {
+				ended := dialing
+				ended.State, ended.Reason, ended.Ended = "ended", "hangup", time.Now().Unix()
+				c.cellCall(ended)
+				if tc.hungUp && c.toast != nil {
+					t.Errorf("the dialer said the call ended; the system says %q too", c.toast.body)
+				}
+				if !tc.hungUp && c.toast == nil {
+					t.Error("a call ended away from its screen: the system said nothing")
+				}
+				c.cellCall(call("c7", "active", time.Second))
+				if mid, kind := c.statusMid(); kind != "call" {
+					t.Errorf("a later call with the dial's id: status bar %q", mid)
+				}
+			})
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			for _, a := range r.asked {
+				if tc.hungUp && strings.HasPrefix(a, svc.TelHangup) {
+					t.Errorf("the system hung up the dial the dialer drops: %s", a)
+				}
+			}
+		})
+	}
+}
+
+// Digits on the standby screen during a call open a second call's number
+// page in the dialer, unless no second call can go out: then the phone says
+// why and how to get back.
+func TestDigitsDuringACall(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	r.loop(func() {
+		for _, tc := range []struct {
+			cells map[string]ui.TelCall
+			want  string
+		}{
+			{map[string]ui.TelCall{"c1": call("c1", "alerting", 0)}, tr.T("The call is still connecting")},
+			{map[string]ui.TelCall{"c1": call("c1", "held", time.Minute), "c2": call("c2", "active", time.Second)}, tr.T("Two calls already")},
+			{map[string]ui.TelCall{"c1": {ID: "c1", Number: "112", State: "active", Emergency: true, Connected: time.Now().Unix()}}, tr.T("An emergency call is in progress")},
+		} {
+			c.cells = tc.cells
+			c.GoHome()
+			c.toast = nil
+			c.Key(Runes("5"))
+			if c.fg != nil || c.toast == nil || c.toast.body != c.callBlockedHint(tc.want) {
+				t.Errorf("%v: foreground %v, toast %+v, want %q", tc.cells, c.fg, c.toast, c.callBlockedHint(tc.want))
+			}
+		}
+		c.cells = map[string]ui.TelCall{"c1": call("c1", "active", time.Second)}
+		c.GoHome()
+		r.sent()
+		c.Key(Runes("5"))
+		if got := r.sent(); c.fg != r.dialer || len(got) == 0 || got[0] != ui.EventOpen+" dial:5" {
+			t.Errorf("a second call: foreground %v, the dialer was sent %q", c.fg, got)
+		}
+	})
+}
+
+// An app's dial during a call the network cannot add to says why.
+func TestDialRefusedBesideACall(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	var a answer
+	r.loop(func() {
+		c.cells = map[string]ui.TelCall{"c1": call("c1", "dialing", 0)}
+		c.broker.dispatchPhone(r.dialer, req(ui.CapTelDial, ui.DialArgs{Number: "10086"}), a.reply)
+	})
+	if a.err == nil || a.err.Error() != tr.T("%s: press Call to go back to the call", tr.T("The call is still connecting")) {
+		t.Fatalf("dial while a call connects: %v", a.err)
+	}
+}
+
+// Without a SIM only emergency numbers are dialled, and the Shell says so
+// before asking telephonyd; telephonyd's refusals for want of a SIM or a
+// network are said in the user's language, others as they are.
+func TestDialWithoutSIMOrNetwork(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	var a answer
+	r.loop(func() {
+		c.tel = &telStatus{Sim: "absent", Radio: true}
+		c.broker.dispatchPhone(r.dialer, req(ui.CapTelDial, ui.DialArgs{Number: "10086"}), a.reply)
+	})
+	if a.err == nil || a.err.Error() != tr.T("No SIM card: only emergency numbers can be called") {
+		t.Fatalf("dial without a SIM: %v", a.err)
+	}
+	r.mu.Lock()
+	for _, m := range r.asked {
+		if strings.HasPrefix(m, svc.TelDial+" ") {
+			t.Errorf("telephonyd was asked to dial without a SIM: %q", m)
+		}
+	}
+	r.mu.Unlock()
+	for _, tc := range []struct {
+		err  string
+		sms  bool
+		want string
+	}{
+		{svc.TelErrNoNetwork, false, tr.T("No network: call again once the phone has a signal")},
+		{svc.TelErrNoSIM, false, tr.T("No SIM card: only emergency numbers can be called")},
+		{svc.TelErrNoNetwork, true, tr.T("No network: resend it once the phone has a signal")},
+		{svc.TelErrNoSIM, true, tr.T("No SIM card: the message stays unsent")},
+		{svc.TelErrRadioOff, true, tr.T("Airplane mode is on; turn it off to send")},
+		{svc.TelErrSIMLocked, true, tr.T("The SIM card is locked; enter its PIN first")},
+		{svc.TelErrEmergencyOnly, false, tr.T("The network takes emergency calls only")},
+		{"invalid number '12a'", false, tr.T("That is not a phone number")},
+		{"two calls already", false, tr.T("Two calls already")},
+		{"the modem refused", true, tr.T("The modem did not send the message")},
+		{"ModemManager is not running", false, tr.T("The modem did not place the call")},
+	} {
+		if err := c.telRefusal(errors.New(tc.err), tc.sms); err.Error() != tc.want {
+			t.Errorf("%q (sms %v) says %q, want %q", tc.err, tc.sms, err, tc.want)
+		}
+	}
+	if c.telRefusal(nil, false) != nil {
+		t.Error("no error became one")
+	}
+}
+
+// The dialer is not frozen in the background while a cellular call goes
+// on (its call screen follows the call; a frozen app's queue fills up).
+func TestDialerRunsDuringACall(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	r.loop(func() {
+		if !c.inCall(r.dialer) {
+			t.Error("the dialer with its call screen up counts as out of a call")
+		}
+		r.dialer.stack = r.dialer.stack[:1]
+		if c.inCall(r.dialer) {
+			t.Error("the dialer counts as in a call without one")
+		}
+		c.cells = map[string]ui.TelCall{"c1": call("c1", "held", time.Second)}
+		if !c.inCall(r.dialer) {
+			t.Error("the dialer counts as out of a call during a held one")
+		}
+	})
+}
+
+// A call ending away from its screen is said by the system (the dialer's
+// toast only shows in front); on the call screen the dialer says it.
+func TestCallEndedInTheBackground(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	r.loop(func() {
+		up := call("c1", "active", 12*time.Second)
+		c.cellCall(up)
+		c.GoHome()
+		end := up
+		end.State, end.Reason, end.Ended = "ended", "remote", up.Connected+12
+		c.cellCall(end)
+		if want := tr.T("Call with %s ended · %s", "152", "00:12"); c.toast == nil || c.toast.body != want {
+			t.Errorf("toast %+v, want %q", c.toast, want)
+		}
+		if mid, _ := c.statusMid(); mid != "" {
+			t.Errorf("status bar after the call: %q", mid)
+		}
+		c.toast = nil
+		c.cellCall(call("c2", "active", time.Second))
+		c.setForeground(r.dialer)
+		end = call("c2", "ended", time.Second)
+		c.cellCall(end)
+		if c.toast != nil {
+			t.Errorf("on the call screen the system said %q", c.toast.body)
+		}
+		ring := ui.TelCall{ID: "c3", Number: "13800000002", Dir: "in", State: "incoming"}
+		c.cellCall(ring)
+		c.GoHome()
+		c.toast = nil
+		ring.State, ring.Reason = "ended", "missed"
+		c.cellCall(ring)
+		if c.toast != nil {
+			t.Errorf("a missed call: toast %q (the notification says it)", c.toast.body)
+		}
+	})
+}
+
+// A call that failed, answered (so still ringing in the Shell's eyes) or
+// dialled, says why away from the call screen, where the dialer does not
+// show; on it the dialer says it.
+func TestCallFailedSaysWhy(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	r.loop(func() {
+		ring := ui.TelCall{ID: "c4", Number: "13800000004", Dir: "in", State: "incoming"}
+		c.cellCall(ring)
+		c.GoHome()
+		c.toast = nil
+		ring.State, ring.Reason, ring.Error, ring.Cause = "ended", "failed", "answering failed: modem busy", ui.TelWhyModem
+		c.cellCall(ring)
+		if want := tr.T("Call failed: the modem or the network reported an error"); c.toast == nil || c.toast.body != want {
+			t.Errorf("an answer the modem failed: toast %+v, want %q", c.toast, want)
+		}
+		if len(c.overlays) != 0 {
+			t.Errorf("overlays left: %v", c.overlays)
+		}
+		c.toast = nil
+		out := call("c5", "dialing", 0)
+		c.cellCall(out)
+		out.State, out.Reason = "ended", "failed"
+		c.cellCall(out)
+		if want := tr.T("The call with %s failed", "152"); c.toast == nil || c.toast.body != want {
+			t.Errorf("a dial that failed without a reason: toast %+v, want %q", c.toast, want)
+		}
+		c.toast = nil
+		out = call("c7", "dialing", 0)
+		c.cellCall(out)
+		out.State, out.Reason, out.Error, out.IMS = "ended", "failed", "the network ended the call before it rang", "not-registered"
+		c.cellCall(out)
+		if want := tr.T("Call failed: VoLTE is not registered"); c.toast == nil || c.toast.body != want {
+			t.Errorf("a dial 4G could not place without IMS: toast %+v, want %q", c.toast, want)
+		}
+		c.toast = nil
+		out = call("c6", "dialing", 0)
+		c.cellCall(out)
+		c.setForeground(r.dialer)
+		out.State, out.Reason, out.Error = "ended", "failed", "no service"
+		c.cellCall(out)
+		if c.toast != nil {
+			t.Errorf("on the call screen the system said %q", c.toast.body)
+		}
+	})
+}
+
+// The status bar follows the call: being set up, connected, all on hold.
+func TestCallIndicator(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	r.loop(func() {
+		c.GoHome()
+		for _, tc := range []struct {
+			cells map[string]ui.TelCall
+			want  string
+		}{
+			{map[string]ui.TelCall{"c1": call("c1", "dialing", 0)}, tr.T("● Calling…")},
+			{map[string]ui.TelCall{"c1": call("c1", "held", time.Minute)}, tr.T("● On hold %s", "01:00")},
+			{map[string]ui.TelCall{"c1": call("c1", "held", time.Minute), "c2": call("c2", "active", 5*time.Second)}, tr.T("● Call %s", "00:05")},
+			{map[string]ui.TelCall{"c1": {ID: "c1", State: "incoming"}}, ""},
+		} {
+			c.cells = tc.cells
+			if mid, _ := c.statusMid(); mid != tc.want {
+				t.Errorf("%v: status %q, want %q", tc.cells, mid, tc.want)
+			}
+		}
+	})
+}
+
+// A call coming in during another says that answering holds the first.
+func TestWaitingCallNote(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	r.loop(func() {
+		c.cells = map[string]ui.TelCall{"c1": call("c1", "active", time.Second)}
+		o := &cellIncomingOverlay{call: ui.TelCall{ID: "c2", Number: "13800000002", Dir: "in", State: "incoming"}}
+		if n := o.ringNote(c); n != tr.T("Answering puts %s on hold", "152") {
+			t.Errorf("note %q", n)
+		}
+	})
+}
+
+// A key pressed after a starting app's first page came, while the keys
+// from before it wait for their replay, goes after them: "152" and OK
+// typed at once on the standby screen dial 152, not 1 (the dialer starts
+// with the first digit as its deep link).
+func TestKeysAfterTheFirstPageKeepTheirPlace(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	app := &App{M: &Manifest{ID: "com.test.pad", Name: "Pad"}, running: true, ready: true, out: make(chan outbound, appOutQueue)}
+	page := ui.Screen{ID: "main", Actions: []ui.Action{{ID: "dial", Label: "Call"}},
+		Body: []ui.Node{{Kind: ui.KindInput, ID: "number", Keyboard: "phone", Submit: "dial", Value: "1"}}}
+	r.loop(func() {
+		c.apps = append(c.apps, app)
+		c.setForeground(app)
+		c.Key(Runes("5"))
+		c.Key(Runes("2"))
+		c.appMsg(app, ui.Msg{T: ui.MsgReset, Screen: &page})
+		c.Key(Named(KeyEnter))
+	})
+	var dialled []string
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end) && len(dialled) == 0; time.Sleep(20 * time.Millisecond) {
+		r.loop(func() {
+			for {
+				select {
+				case o := <-app.out:
+					if o.m.T == ui.MsgAction && o.m.Action == "dial" {
+						dialled = append(dialled, o.m.Fields["number"])
+					}
+					continue
+				default:
+				}
+				break
+			}
+		})
+	}
+	if len(dialled) != 1 || dialled[0] != "152" {
+		t.Fatalf("dialled %q, want 152", dialled)
+	}
+}
+
+// "152" and OK typed at once on the standby screen dial 152 however long
+// the dialer takes to show the number: started then (its first page comes
+// late, and changes again as its contacts come in), or running already
+// (it answers the number's deep link late). The keys after the first digit
+// wait for the page the digit opens.
+func TestNumberTypedWhileTheDialerStarts(t *testing.T) {
+	page := func(contacts int) *ui.Screen {
+		s := &ui.Screen{ID: "main", Actions: []ui.Action{{ID: "dial", Label: "Call"}},
+			Body: []ui.Node{{Kind: ui.KindInput, ID: "number", Keyboard: "phone", Submit: "dial", Value: "1"}}}
+		for i := range contacts {
+			s.Body = append(s.Body, ui.Node{Kind: ui.KindItem, ID: fmt.Sprintf("c%d", i), Title: "13800000001"})
+		}
+		return s
+	}
+	for _, warm := range []bool{false, true} {
+		t.Run(map[bool]string{false: "starting", true: "running"}[warm], func(t *testing.T) {
+			r := newCallRig(t)
+			c, d := r.c, r.dialer
+			var dialled, opened []string
+			drain := func() {
+				for {
+					select {
+					case o := <-d.out:
+						switch {
+						case o.m.T == ui.MsgAction && o.m.Action == "dial":
+							dialled = append(dialled, o.m.Fields["number"])
+						case o.m.T == ui.MsgEvent && o.m.Event == ui.EventOpen:
+							opened = append(opened, o.m.Value)
+						}
+						continue
+					default:
+					}
+					return
+				}
+			}
+			var fg *App
+			r.loop(func() {
+				if warm {
+					d.stack = []*View{newView(ui.Screen{ID: "main", Body: []ui.Node{{Kind: ui.KindInput, ID: "number", Keyboard: "phone", Submit: "dial"}}})}
+				} else {
+					d.ready, d.stack = false, nil
+				}
+				c.GoHome()
+				drain()
+				opened = nil
+				for _, k := range []Key{Runes("1"), Runes("5"), Runes("2"), Named(KeyEnter)} {
+					c.Key(k)
+				}
+				fg = c.fg
+			})
+			if fg != d {
+				t.Fatalf("the first digit did not bring the dialer up: foreground %v", fg)
+			}
+			time.Sleep(keysSettle + 100*time.Millisecond)
+			var early []string
+			var arg string
+			r.loop(func() {
+				drain()
+				early, arg = slices.Clone(dialled), d.arg
+				d.ready = true
+				c.appMsg(d, ui.Msg{T: ui.MsgReset, Screen: page(0)})
+				c.appMsg(d, ui.Msg{T: ui.MsgReplace, Screen: page(5)})
+				if warm {
+					c.inputPong(d)
+				}
+			})
+			if len(early) > 0 {
+				t.Fatalf("dialled %q before the dialer showed the number", early)
+			}
+			if warm && (len(opened) != 1 || opened[0] != "dial:1") {
+				t.Fatalf("the running dialer was sent %q, want the deep link dial:1", opened)
+			}
+			if !warm && arg != "dial:1" {
+				t.Fatalf("the starting dialer's argument is %q, want dial:1", arg)
+			}
+			for end := time.Now().Add(3 * time.Second); time.Now().Before(end) && len(dialled) == 0; time.Sleep(20 * time.Millisecond) {
+				r.loop(drain)
+			}
+			time.Sleep(keysSettle)
+			r.loop(drain)
+			if len(dialled) != 1 || dialled[0] != "152" {
+				t.Fatalf("dialled %q, want 152", dialled)
+			}
+		})
+	}
+}
+
+// Locked with the call screen in front (the screen went off during the
+// call), the call screen stays and cannot be left; locked with the call in
+// the background, the call key brings it back without unlocking.
+func TestLockDuringACall(t *testing.T) {
+	r := newCallRig(t)
+	c := r.c
+	other := &App{M: &Manifest{ID: "com.test.notes", Name: "Notes"}, running: true}
+	r.loop(func() {
+		c.apps = append(c.apps, other)
+		c.lock.pin = true
+		c.cells = map[string]ui.TelCall{"c1": call("c1", "active", time.Second)}
+		c.setForeground(r.dialer)
+		c.lockNow("screen off")
+		if c.fg != r.dialer {
+			t.Fatalf("locked on the call screen: foreground %v", c.fg)
+		}
+		c.Key(Named(KeyEsc))
+		c.Key(Named(KeyF2))
+		if c.fg != r.dialer {
+			t.Errorf("locked: Back and the right soft key left the call screen (foreground %v)", c.fg)
+		}
+		c.unlockNow("test")
+		c.setForeground(other)
+		c.lockNow("screen off")
+		if c.fg != nil || !strings.Contains(c.lockHint(), tr.T("Call key: back to the call")) {
+			t.Fatalf("locked with the call away: foreground %v, hint %q", c.fg, c.lockHint())
+		}
+		r.sent()
+		c.Key(Named(KeyCall))
+		if c.fg != r.dialer || !c.secureLocked() {
+			t.Errorf("call key on the lock screen: foreground %v, locked %v", c.fg, c.secureLocked())
+		}
+		if got := r.sent(); len(got) == 0 || got[0] != ui.EventOpen+" call:c1" {
+			t.Errorf("the dialer was sent %q", got)
+		}
+	})
+}
+
+// phone-display does not wait for phone-telephonyd, which waits for the
+// modem (docs/39 §16.13): the Shell is up first and says "No service", an
+// emergency call says why it cannot go out, and telephonyd is taken on
+// once its socket appears.
+func TestTelephonydAfterTheShell(t *testing.T) {
+	c := loopCore(t, t.TempDir())
+	var toasts []string
+	_ = c.onLoop(func() error {
+		c.onToast = func(s string) { toasts = append(toasts, s) }
+		if c.HasTelephony() || c.telBars() != tr.T("No service") {
+			t.Errorf("without telephonyd: telephony %v, status bar %q", c.HasTelephony(), c.telBars())
+		}
+		c.emergencyCall("112")
+		if len(toasts) != 1 || toasts[0] != tr.T("Cannot call %s: no phone service", "112") {
+			t.Errorf("an emergency call without telephonyd: toasts %q", toasts)
+		}
+		return nil
+	})
+	if _, err := wire.ServeHub(filepath.Join(c.cfg.RunDir, svc.TelephonydSock), func(method string, params json.RawMessage) (any, error) {
+		if method == svc.TelStatus {
+			return telStatus{Registered: true, Operator: "Kario Mobile", Sim: "ready", Radio: true, Signal: 3}, nil
+		}
+		return map[string]bool{"ok": true}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		var up bool
+		var bars string
+		_ = c.onLoop(func() error { up, bars = c.HasTelephony(), c.telBars(); return nil })
+		if up && bars != tr.T("No service") {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("telephonyd's socket appeared, the Shell did not take it on: telephony %v, status bar %q", up, bars)
+		}
+	}
+}
+
+// telephonyd up before ModemManager has the modem (at boot the modem's
+// chain comes about 20 s after the Shell on the 6T) refuses a dial in
+// ModemManager's words: the locked keypad's emergency call and the
+// dialer's say the phone has no service, as without telephonyd.
+func TestDialBeforeTheModem(t *testing.T) {
+	for _, why := range []string{svc.TelErrNoModem, svc.TelErrNoModemManager} {
+		c := loopCore(t, t.TempDir())
+		if _, err := wire.ServeHub(filepath.Join(c.cfg.RunDir, svc.TelephonydSock), func(method string, _ json.RawMessage) (any, error) {
+			switch method {
+			case svc.TelDial:
+				return nil, errors.New(why)
+			case svc.TelStatus:
+				return telStatus{Radio: true}, nil
+			}
+			return map[string]bool{"ok": true}, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		toasts, errs := make(chan string, 4), make(chan error, 1)
+		dialer := &App{M: &Manifest{ID: appDialer, Name: "Phone", Permissions: []string{ui.PermPhone}}, running: true, ready: true,
+			out: make(chan outbound, appOutQueue)}
+		for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			var up bool
+			_ = c.onLoop(func() error { up = c.HasTelephony(); return nil })
+			if up {
+				break
+			}
+			if time.Now().After(end) {
+				t.Fatal("the Shell did not take telephonyd on")
+			}
+		}
+		_ = c.onLoop(func() error {
+			c.onToast = func(s string) { toasts <- s }
+			c.apps = append(c.apps, dialer)
+			c.emergencyCall("112")
+			c.broker.dispatchPhone(dialer, req(ui.CapTelDial, ui.DialArgs{Number: "10086"}), func(_ any, err error) { errs <- err })
+			return nil
+		})
+		select {
+		case s := <-toasts:
+			if s != tr.T("Cannot call %s: no phone service", "112") {
+				t.Errorf("%s: the emergency call says %q", why, s)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: the emergency call said nothing", why)
+		}
+		select {
+		case err := <-errs:
+			if err == nil || err.Error() != tr.T("Cannot call %s: no phone service", "10086") {
+				t.Errorf("%s: the dialer's call says %v", why, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: the dialer's call had no answer", why)
+		}
+	}
+}
+
+// telephonyd holds an emergency number dialled while ModemManager has no
+// modem (probing it at boot, or again as the SIM card comes or goes) and
+// places it once the modem is back (docs/04): the dial is answered with the
+// call, dialing. The locked keypad's emergency call shows the call screen,
+// and the status bar says the call is connecting, never "no phone service".
+func TestEmergencyCallWaitingForTheModem(t *testing.T) {
+	r := &callRig{t: t, c: loopCore(t, t.TempDir())}
+	hub, err := wire.ServeHub(filepath.Join(r.c.cfg.RunDir, svc.TelephonydSock), func(method string, params json.RawMessage) (any, error) {
+		switch method {
+		case svc.TelDial:
+			var dial ui.DialArgs
+			if json.Unmarshal(params, &dial) == nil && dial.Number == "112" {
+				return map[string]string{"call_id": "c1"}, nil
+			}
+			return nil, errors.New(svc.TelErrNoModem)
+		case svc.TelStatus:
+			return telStatus{Radio: true, Sim: "absent"}, nil
+		}
+		return map[string]bool{"ok": true}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.dialer = &App{M: &Manifest{ID: appDialer, Name: "Phone", Icon: "P", Permissions: []string{ui.PermPhone}}, running: true, ready: true,
+		out: make(chan outbound, appOutQueue)}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		var up bool
+		r.loop(func() { up = r.c.HasTelephony() })
+		if up {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the Shell did not take telephonyd on")
+		}
+	}
+	var toasts []string
+	r.loop(func() {
+		r.c.onToast = func(s string) { toasts = append(toasts, s) }
+		r.c.apps = append(r.c.apps, r.dialer)
+		r.dialer.stack = []*View{newView(ui.Screen{ID: "main"})}
+		r.c.emergencyCall("112")
+	})
+	hub.Broadcast(map[string]any{"event": svc.TelEventCall, "call": ui.TelCall{ID: "c1", Number: "112", Dir: "out", State: "dialing", Emergency: true}})
+	var status string
+	var sent []string
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		r.loop(func() {
+			status = r.c.cellStatus()
+			sent = append(sent, r.sent()...)
+		})
+		if status != "" && slices.Contains(sent, ui.EventOpen+" call:c1") {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("the emergency call waiting for the modem: status bar %q, the dialer sent %q", status, sent)
+		}
+	}
+	if status != tr.T("● Calling…") || len(toasts) > 0 {
+		t.Errorf("the emergency call waiting for the modem: status bar %q, toasts %q", status, toasts)
+	}
+}

@@ -1,0 +1,87 @@
+# Music's now-playing page from the key that plays a song (22-developer-api.md
+# §3.1), played into phone-paint by PHONE_PAINT_PLAY (paint/src/play.rs):
+#
+#   PHONE_PAINT_INPUTS=build/perf/inputs.jsonl sh tools/perf/host.sh --runs cpu-full --play tools/perf/music.play
+#
+# The last 24 lines of the inputs file are 12 pairs: the play key (OK on the
+# first song), then Back to the list.
+
+wait sys.idle 90000
+sleep 1000
+key enter
+wait sys.menu
+open music
+wait com.phone.music/list 10000
+sleep 2000
+
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list
+sleep 500
+key enter
+wait com.phone.music/now 5000
+sleep 500
+key esc
+wait com.phone.music/list

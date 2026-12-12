@@ -1,0 +1,15 @@
+# kario-bsp from a checkout of one's own instead of the commit
+# phone-fajita.yml pins, as it is (uncommitted changes too): working on
+# kario and kario-bsp at once (38-contributing.md). The Makefile mounts
+# KARIO_BSP at /kario-bsp in kas-container:
+#   make yocto-build WORK=$HOME/yocto/fajita-work KASFILE=yocto/kas/phone-fajita.yml SKU=oneplus-fajita-t9 \
+#       KARIO_BSP=../kario-bsp KASEXTRA=yocto/kas/local-bsp.yml
+# A tag of null drops phone-fajita.yml's (kas 4.6, header version 18).
+header:
+  version: 18
+
+repos:
+  kario-bsp:
+    url: null
+    tag: null
+    path: /kario-bsp

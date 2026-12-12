@@ -1,0 +1,15 @@
+# The developer link opened as a developer opens it (ota-test
+# reboot-recovery): developer mode on, the emulator's computer at the other
+# end of the cable trusted, as the selftest's developer mode cases do. The
+# Shell then stays for phone-dev's requests until the phone restarts.
+
+== 开发者模式：打开，信任数据线那头的电脑，然后等电脑经 phone-dev 发来的请求
+require-usb
+key f4
+setting developer_mode 1
+at sys.idle
+usb-cable on
+wait 信任这台电脑吗？ 30000
+key enter
+at sys.idle
+sleep 600000

@@ -1,0 +1,11 @@
+{
+  "Balance not read": "余额没读到",
+  "Balance ¥%d.%02d": "余额 ¥%d.%02d",
+  "Read the balance": "读余额",
+  "Refused: %s": "被拒绝：%s",
+  "The card is in the secure element: gates take it with the screen off, this app closed": "卡在安全芯片里：息屏、本应用没开也能过闸机",
+  "This phone has no secure element": "这台手机没有安全芯片",
+  "Top up ¥10": "充值 ¥10",
+  "Transit SE Sample": "芯片交通卡示例",
+  "the card answered %X": "卡回答了 %X"
+}

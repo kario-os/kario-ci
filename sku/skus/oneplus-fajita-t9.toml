@@ -1,0 +1,40 @@
+# The OnePlus 6T as a 9-key bar phone, the main test phone (24-sku-framework.md
+# §6): its panel and buttons are the board's, a USB or Bluetooth keyboard is
+# the keypad. The memory tier is what the Shell budgets for, as on the
+# products; the phone has 6 or 8 GB.
+id = "oneplus-fajita-t9"
+board = "oneplus-fajita"
+device = "bar-t9"
+memory = "2g"
+region = "cn"
+product = "kario-std"
+# The web view (WPE WebKit, yocto/kas/webview.yml): the browser and the
+# apps' web pages need it. Its pages render on the CPU, the path the QEMU
+# web image tested; WebKit on the Adreno has not run (39-oneplus-6t.md
+# §14.29).
+web = true
+web_gpu = false
+
+# The battery's rated capacity (its gauge reports about 2735 mAh full,
+# report 009). A test phone, not a product: no target (28-battery.md
+# §13.1); the standby report shows the days a night's rate gives.
+[battery]
+capacity_mah = 3700
+
+# The line's hardware test (40-testing.md §10): mediad's libcamera path is
+# not yet tried on the phone, so the cameras' checks may fail; the internal
+# disks of the 128 GB model hold at least this much (to confirm on the phone).
+[factory]
+optional = ["camera.*"]
+storage_gb = 100
+
+# Over the product's [profile] (24-sku-framework.md §3): the 6T's network
+# location is BeaconDB's (key-free; Wi-Fi it was told of, cells from Mozilla
+# Location Service's last dump), the one Nura's geoclue uses, so its
+# weather and maps have a position indoors and before the modem's GPS
+# fixes (39-oneplus-6t.md §14.30). BeaconDB takes clients that name
+# themselves and their version (the Shell's User-Agent does).
+[profile.location.network]
+provider = "http"
+url = "https://api.beacondb.net/v1/geolocate"
+max_per_hour = 30

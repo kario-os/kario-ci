@@ -1,0 +1,38 @@
+# tools/ucm_from_mixer_test.py's board: which paths of mixer_paths.xml make
+# phone-audiod's verbs and devices (20-audio.md §10).
+card = "kario-example"
+dir = "Kario/example"
+
+[reset]
+"Speaker Mode" = "Off"
+
+[verb.HiFi]
+paths = ["deep-buffer-playback"]
+comment = "Media"
+value = { TQ = "HiFi" }
+
+[verb.HiFi.device.Speaker]
+paths = ["speaker"]
+value = { PlaybackPCM = "hw:${CardId},2", PlaybackPriority = 100 }
+
+[verb.HiFi.device.Mic]
+paths = ["handset-mic"]
+value = { CapturePCM = "hw:${CardId},1" }
+
+[verb."Voice Call"]
+paths = ["voice-call"]
+comment = "A call"
+value = { TQ = "Voice" }
+
+[verb."Voice Call".device.Earpiece]
+paths = ["handset"]
+value = { PlaybackPCM = "hw:${CardId},0", PlaybackPriority = 200 }
+
+[verb."Voice Call".device.Speaker1]
+paths = ["voice-speaker"]
+comment = "Speaker"
+value = { PlaybackPCM = "hw:${CardId},2", PlaybackPriority = 100 }
+
+[verb."Voice Call".device.Mic]
+paths = ["handset-mic"]
+value = { CapturePCM = "hw:${CardId},1" }

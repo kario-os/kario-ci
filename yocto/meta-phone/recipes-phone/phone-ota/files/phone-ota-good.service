@@ -1,0 +1,25 @@
+[Unit]
+Description=Mark the running system slot good once the system came up healthy
+# Runs after the system is up: without default dependencies multi-user.target
+# does not order itself after this unit, which would be a cycle.
+DefaultDependencies=no
+After=multi-user.target
+Conflicts=shutdown.target
+Before=shutdown.target
+# Only on an A/B disk (phone-initramfs mounted its state partition there),
+# or a phone in the A/B layout (the bootloader keeps the slot,
+# 43-phone-partitions.md).
+ConditionPathExists=|/var/lib/slots/boot
+ConditionKernelCommandLine=|phone.layout=ab
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/phone/ota-healthy
+# The boots in a row that did not come up healthy, which phone-initramfs
+# counts towards rescue mode (its rescue).
+ExecStart=/bin/rm -f /var/lib/slots/rescue
+ExecStart=/usr/bin/rauc status mark-good
+
+[Install]
+WantedBy=multi-user.target

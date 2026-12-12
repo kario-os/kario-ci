@@ -1,0 +1,93 @@
+{
+  "id": "com.example.pay",
+  "name": "支付示例",
+  "icon": "付",
+  "icon_image": "icon.png",
+  "description": "付款示例：付款码、扫码、转账、替别的应用付款、NFC 卡（余额是模拟的）",
+  "exec": "phone-app-pay-sample",
+  "order": 20,
+  "permissions": [
+    "camera",
+    "keystore",
+    "attest",
+    "notifications",
+    "nfc",
+    "nfc_reader"
+  ],
+  "purposes": {
+    "camera": "扫收款码付款",
+    "nfc_reader": "读实体交通卡的余额"
+  },
+  "intents": [
+    {
+      "action": "pay",
+      "label": "付款"
+    }
+  ],
+  "nfc": [
+    {
+      "id": "transit",
+      "category": "other",
+      "description": "支付示例交通卡",
+      "aids": [
+        "F04B5354524E53"
+      ],
+      "express": true,
+      "locales": {
+        "zh-Hant": "支付範例交通卡",
+        "en": "Pay sample transit card",
+        "es": "Transporte de Pago de ejemplo"
+      }
+    },
+    {
+      "id": "pay",
+      "category": "payment",
+      "description": "支付示例付款",
+      "aids": [
+        "325041592E5359532E4444463031",
+        "F04B5350415901"
+      ],
+      "requires_unlock": true,
+      "locales": {
+        "zh-Hant": "支付範例付款",
+        "en": "Pay sample payments",
+        "es": "Pagos de Pago de ejemplo"
+      }
+    }
+  ],
+  "locales": {
+    "zh-Hant": {
+      "name": "支付範例",
+      "description": "付款範例：付款碼、掃碼、轉帳、替其他應用程式付款、NFC 卡（餘額是模擬的）",
+      "purposes": {
+        "camera": "掃描收款碼付款",
+        "nfc_reader": "讀實體交通卡的餘額"
+      },
+      "intents": {
+        "pay": "付款"
+      }
+    },
+    "en": {
+      "name": "Pay sample",
+      "description": "A payment sample: payment code, scan, transfer, pays for other apps, NFC cards (the balance is simulated)",
+      "purposes": {
+        "camera": "Scan a merchant's code to pay",
+        "nfc_reader": "Read a physical transit card's balance"
+      },
+      "intents": {
+        "pay": "Pay"
+      }
+    },
+    "es": {
+      "name": "Pago de ejemplo",
+      "description": "Un ejemplo de pagos: código de pago, escanear, transferir, paga por otras apps, tarjetas NFC (el saldo es simulado)",
+      "purposes": {
+        "camera": "Escanear el código de un comercio para pagar",
+        "nfc_reader": "Leer el saldo de una tarjeta de transporte física"
+      },
+      "intents": {
+        "pay": "Pagar"
+      }
+    }
+  }
+}

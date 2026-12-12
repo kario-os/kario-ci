@@ -1,0 +1,32 @@
+# QEMU's virtio-multitouch (x, y 0..32767) as evtest prints its events, on
+# CLOCK_MONOTONIC as WatchTouch asks for it: the harness's flick
+# "PHONE-SELFTEST-TOUCH: 4 swipe 1250 9000 1250 1500 100" (yocto/qemu_touch.py:
+# ten moves 10 ms apart, the lift 30 ms after the last), stamped by the guest's
+# kernel as each QMP command came in. Written after what the kernel passes on
+# (the slot select of slot 0 and the unchanged x dropped), not captured.
+Event: time 148.203117, type 3 (EV_ABS), code 57 (ABS_MT_TRACKING_ID), value 4
+Event: time 148.203117, type 3 (EV_ABS), code 53 (ABS_MT_POSITION_X), value 4096
+Event: time 148.203117, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 29490
+Event: time 148.203117, -------------- SYN_REPORT ------------
+Event: time 148.213329, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 27033
+Event: time 148.213329, -------------- SYN_REPORT ------------
+Event: time 148.223508, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 24575
+Event: time 148.223508, -------------- SYN_REPORT ------------
+Event: time 148.233235, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 22118
+Event: time 148.233235, -------------- SYN_REPORT ------------
+Event: time 148.243744, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 19660
+Event: time 148.243744, -------------- SYN_REPORT ------------
+Event: time 148.253421, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 17203
+Event: time 148.253421, -------------- SYN_REPORT ------------
+Event: time 148.263569, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 14745
+Event: time 148.263569, -------------- SYN_REPORT ------------
+Event: time 148.273998, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 12288
+Event: time 148.273998, -------------- SYN_REPORT ------------
+Event: time 148.283626, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 9830
+Event: time 148.283626, -------------- SYN_REPORT ------------
+Event: time 148.293850, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 7373
+Event: time 148.293850, -------------- SYN_REPORT ------------
+Event: time 148.303527, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 4915
+Event: time 148.303527, -------------- SYN_REPORT ------------
+Event: time 148.333739, type 3 (EV_ABS), code 57 (ABS_MT_TRACKING_ID), value -1
+Event: time 148.333739, -------------- SYN_REPORT ------------

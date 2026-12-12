@@ -1,0 +1,35 @@
+From: The Kario authors
+Subject: [PATCH] port-qmi: reset a QRTR port through its node
+
+mm_port_qmi_reset() opened the QMI device from /dev/<port name>, which a
+QRTR port (qrtr0) does not have, so the reset as ModemManager starts
+failed ("couldn't reset QMI port 'qrtr0' ... "/dev/qrtr0": No such file
+or directory") and the data interface was never brought down nor its
+links deleted: rmnet links of bearers left by a ModemManager that crashed
+stayed. Create the device from the port's QRTR node, as opening it does.
+
+Upstream-Status: Pending
+---
+ src/mm-port-qmi.c |   10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/mm-port-qmi.c b/src/mm-port-qmi.c
+--- a/src/mm-port-qmi.c
++++ b/src/mm-port-qmi.c
+@@ -1107,6 +1107,16 @@
+     ctx->data = g_object_ref (data);
+     g_task_set_task_data (task, ctx, (GDestroyNotify) reset_context_free);
+ 
++#if defined WITH_QRTR
++    /* A QRTR port has no device file: its device comes from its node */
++    if (self->priv->node) {
++        qmi_device_new_from_node (self->priv->node, NULL,
++                                  (GAsyncReadyCallback) reset_device_new_ready,
++                                  task);
++        return;
++    }
++#endif
++
+     fullpath = g_strdup_printf ("/dev/%s", mm_port_get_device (MM_PORT (self)));
+     file = g_file_new_for_path (fullpath);
+ 

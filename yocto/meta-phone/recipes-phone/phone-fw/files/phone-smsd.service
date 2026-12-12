@@ -1,0 +1,35 @@
+[Unit]
+Description=Phone messages service (SMS store, conversations, block list, emergency alerts)
+# Not after phone-telephonyd, which waits for the modem (on the 6T 23 s
+# at boot): the conversations are its own, and it connects to telephonyd
+# whenever that comes, every 0.5 s (39-oneplus-6t.md §16.13).
+After=systemd-tmpfiles-setup.service phone-factory-gate.service
+# Not in factory mode: no user data path (docs/31 §13).
+ConditionPathExists=!/run/phone/factory/on
+# Never given up for good: the Shell on the screen wants it
+# (phone-display.service).
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# It takes each message from phone-telephonyd and acknowledges it once
+# stored; until then telephonyd keeps it (32-messaging.md).
+ExecStart=/usr/bin/phone-smsd --run-dir /run/phone --state-dir /var/lib/phone
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=always
+RestartSec=1
+# Messages only pass between the two sockets and its own state: no network,
+# no devices, nothing writable but its state.
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/phone /run/phone
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

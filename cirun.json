@@ -1,0 +1,75 @@
+{
+  "agent": "kario",
+  "n": 71,
+  "commands": [
+    {
+      "id": 1,
+      "name": "1: go test -count=1 -run TestSetupOpensSettingsAndComesBack ./shell",
+      "run": "go test -count=1 -run TestSetupOpensSettingsAndComesBack ./shell",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "2: go test -count=1 -run \"TestZonePageAlone|TestAccountsPageAlone|TestWifiPageAlone...",
+      "run": "go test -count=1 -run \"TestZonePageAlone|TestAccountsPageAlone|TestWifiPageAlone\" -v ./apps/settings",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "3: make selftest ONLY=\u5f00\u673a\u5411\u5bfc",
+      "run": "make selftest ONLY=\u5f00\u673a\u5411\u5bfc",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ]
+    }
+  ],
+  "setup": {
+    "apt": [
+      "cmake",
+      "ffmpeg",
+      "g++-14",
+      "libcurl4-openssl-dev",
+      "libsystemd-dev",
+      "ninja-build",
+      "pkg-config"
+    ],
+    "node": "22",
+    "env": {
+      "CXX23": "g++-14",
+      "GOFLAGS": "-mod=vendor",
+      "ACTIONLINT_VERSION": "1.7.12",
+      "ACTIONLINT_SHA256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# phone-camerad runs with the video group, which owns the camera's media,
+# video and subdevice nodes (systemd's 50-udev-default.rules). libcamera's
+# software ISP allocates its buffers from the DMA heaps, root's only
+# without this.
+SUBSYSTEM=="dma_heap", GROUP="video", MODE="0660"

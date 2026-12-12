@@ -1,0 +1,11 @@
+# After yocto/kas/uboot-qemu.yml: U-Boot built with boot/policy's
+# all-permissive stub (permissive_test.c) in place of Kario's bootloader
+# rules, only to show that make yocto-uboot-test's cases fail without
+# them (43-phone-partitions.md §6). Never for an image anyone boots; a
+# build without this overlay puts the rules back.
+header:
+  version: 14
+
+local_conf_header:
+  uboot-qemu-stub: |
+    PHONE_UBOOT_POLICY_STUB = "1"

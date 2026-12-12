@@ -1,0 +1,48 @@
+From: The Kario authors
+Subject: [PATCH] shared-qmi: fix UAF when the location engine unlock request fails
+
+When the Set Engine Lock request sent at modem start gets no response
+(it times out, or the QMI transport fails because the modem goes away),
+loc_unlock_location_engine_ready() frees the error but goes on with a
+NULL output and a dangling error pointer:
+qmi_message_loc_set_engine_lock_output_get_result() fails its
+g_return_val_if_fail() check and returns FALSE without setting the
+error, so g_error_matches() and the warning read the freed error, which
+is then freed a second time. qmi_message_loc_set_engine_lock_output_unref()
+is called with NULL as well.
+
+Skip the result check when there is no output, and clear the error in
+one place before loading the capabilities. This also frees the error
+when the engine refuses the request with "no permission", which leaked.
+
+Fixes: 9c4aeeb33a1a ("shared-qmi: unlock location engine at modem start")
+
+Upstream-Status: Pending
+---
+ src/mm-shared-qmi.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/mm-shared-qmi.c b/src/mm-shared-qmi.c
+--- a/src/mm-shared-qmi.c
++++ b/src/mm-shared-qmi.c
+@@ -6650,17 +6650,18 @@ loc_unlock_location_engine_ready (QmiClientLoc *client,
+     output = qmi_client_loc_set_engine_lock_finish (client, res, &error);
+     if (!output) {
+         mm_obj_warn (self, "QMI operation failed: %s", error->message);
+-        g_error_free (error);
++        goto out;
+     }
+ 
+     if (!qmi_message_loc_set_engine_lock_output_get_result (output, &error)
+      && !g_error_matches (error, QMI_PROTOCOL_ERROR, QMI_PROTOCOL_ERROR_NO_PERMISSION)) {
+         mm_obj_warn (self, "Couldn't unlock GPS engine: %s", error->message);
+-        g_error_free (error);
+     }
+ 
+     qmi_message_loc_set_engine_lock_output_unref (output);
+ 
++out:
++    g_clear_error (&error);
+     location_load_capabilities (self, task);
+ }
+ 

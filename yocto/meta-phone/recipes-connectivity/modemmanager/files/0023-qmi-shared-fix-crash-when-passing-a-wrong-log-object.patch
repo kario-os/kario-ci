@@ -1,0 +1,70 @@
+From efe507c240eab538d48a4e87a9e15f0d7187a0e8 Mon Sep 17 00:00:00 2001
+From: shuihan-001 <xing1989093@outlook.com>
+Date: Thu, 27 Aug 2026 14:21:26 +0800
+Subject: [PATCH] qmi-shared: fix crash when passing a wrong log object
+
+The patch resolves a coredump caused by using 'client' instead of 'self'
+in mm_obj_warn() call when failing to register tracking events.
+
+Signed-off-by: shuihan-001 <xing1989093@outlook.com>
+Upstream-Status: Backport [https://gitlab.freedesktop.org/mobile-broadband/ModemManager/-/commit/efe507c240eab538d48a4e87a9e15f0d7187a0e8]
+---
+ src/mm-shared-qmi.c | 17 +++++++++--------
+ 1 file changed, 9 insertions(+), 8 deletions(-)
+
+diff --git a/src/mm-shared-qmi.c b/src/mm-shared-qmi.c
+index 82226d2..e2bb259 100644
+--- a/src/mm-shared-qmi.c
++++ b/src/mm-shared-qmi.c
+@@ -6582,21 +6582,22 @@ loc_unlock_location_engine_ready (QmiClientLoc *client,
+     QmiMessageLocSetEngineLockOutput *output;
+     GError                           *error = NULL;
+ 
++    self = g_task_get_source_object (task);
++
+     output = qmi_client_loc_set_engine_lock_finish (client, res, &error);
+     if (!output) {
+-        mm_obj_warn (client, "QMI operation failed: %s", error->message);
++        mm_obj_warn (self, "QMI operation failed: %s", error->message);
+         g_error_free (error);
+     }
+ 
+     if (!qmi_message_loc_set_engine_lock_output_get_result (output, &error)
+      && !g_error_matches (error, QMI_PROTOCOL_ERROR, QMI_PROTOCOL_ERROR_NO_PERMISSION)) {
+-        mm_obj_warn (client, "Couldn't unlock GPS engine: %s", error->message);
++        mm_obj_warn (self, "Couldn't unlock GPS engine: %s", error->message);
+         g_error_free (error);
+     }
+ 
+     qmi_message_loc_set_engine_lock_output_unref (output);
+ 
+-    self = g_task_get_source_object (task);
+     location_load_capabilities (self, task);
+ }
+ 
+@@ -6873,20 +6874,20 @@ loc_register_event_inject_req_ready (QmiClientLoc *client,
+     MMSharedQmi                                  *self;
+     Private                                      *priv;
+ 
++    self = g_task_get_source_object (task);
++    priv = get_private (self);
++
+     output = qmi_client_loc_register_events_finish (client, res, &error);
+     if (!output) {
+-        mm_obj_warn (client, "QMI operation failed: %s", error->message);
++        mm_obj_warn (self, "QMI operation failed: %s", error->message);
+         goto out;
+     }
+ 
+     if (!qmi_message_loc_register_events_output_get_result (output, &error)) {
+-        mm_obj_warn (client, "Couldn't not register tracking events: %s", error->message);
++        mm_obj_warn (self, "Couldn't not register tracking events: %s", error->message);
+         goto out;
+     }
+ 
+-    self = g_task_get_source_object (task);
+-    priv = get_private (self);
+-
+     g_assert (!priv->loc_assistance_inject_time_req_indication_id);
+     priv->loc_assistance_inject_time_req_indication_id =
+         g_signal_connect (client,

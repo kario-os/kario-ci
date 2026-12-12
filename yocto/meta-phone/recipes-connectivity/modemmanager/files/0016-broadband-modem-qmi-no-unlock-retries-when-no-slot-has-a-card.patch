@@ -1,0 +1,374 @@
+From: The Kario authors
+Subject: [PATCH] broadband-modem-qmi: no unlock retries when no slot has a card
+
+Without a SIM card the UIM card status has no primary GW session, which
+the unlock check takes for "SIM not inserted" and asks again, 7 times 2 s
+apart, before the modem fails for want of a SIM: a modem made anew after a
+card was taken out (or at boot without one) has no emergency calls for
+about 14 s more on the OnePlus 6T. The retries are for a card the modem
+has but has not made ready yet (soon after power-on, or before the
+provisioning session is opened).
+
+When the modem's slot status indications are monitored (a card coming has
+the modem probed again, as any change of an active slot does), the last
+physical slot status says no slot has a card and the card status lists
+every card absent, fail at once. A card present but not ready, a slot
+whose card state is unknown, or a modem without slot status indications
+keeps the retries. A card the modem reports absent for a moment at
+power-on fails the modem, which its slot status indication then has probed
+again with the card.
+
+Upstream-Status: Pending
+---
+ src/mm-broadband-modem-qmi.c       |  13 ++-
+ src/mm-modem-helpers-qmi.c         |  24 ++++
+ src/mm-modem-helpers-qmi.h         |   6 +
+ src/mm-shared-qmi.c                |   9 ++
+ src/mm-shared-qmi.h                |   3 +
+ src/tests/test-modem-helpers-qmi.c | 222 +++++++++++++++++++++++++++++++++++++
+ 6 files changed, 274 insertions(+), 3 deletions(-)
+
+diff --git a/src/mm-broadband-modem-qmi.c b/src/mm-broadband-modem-qmi.c
+--- a/src/mm-broadband-modem-qmi.c
++++ b/src/mm-broadband-modem-qmi.c
+@@ -910,10 +910,17 @@ unlock_required_uim_get_card_status_ready (QmiClientUim *client,
+          * card status soon after power on. We'll let the Modem interface generic
+          * logic retry loading the info a bit later if that's the case. This will
+          * make device detection slower when there's really no SIM card, but there's
+-         * no clear better way to handle it :/ */
++         * no clear better way to handle it :/
++         * Unless no slot has a card at all: then the slot status indication of a
++         * card coming probes the modem again, and asking again only delays the
++         * modem failed for want of a SIM (and its emergency calls). */
+         if (g_error_matches (error, MM_MOBILE_EQUIPMENT_ERROR, MM_MOBILE_EQUIPMENT_ERROR_SIM_NOT_INSERTED) && !ctx->last_attempt) {
+-            g_clear_error (&error);
+-            g_set_error (&error, MM_CORE_ERROR, MM_CORE_ERROR_RETRY, "No card found (retry)");
++            if (mm_qmi_uim_no_card_in_any_slot (output, mm_shared_qmi_peek_slots_status (MM_SHARED_QMI (self))))
++                mm_obj_msg (self, "no SIM card in any slot: unlock required not checked again");
++            else {
++                g_clear_error (&error);
++                g_set_error (&error, MM_CORE_ERROR, MM_CORE_ERROR_RETRY, "No card found (retry)");
++            }
+         }
+         g_prefix_error (&error, "QMI operation failed: ");
+         g_task_return_error (task, error);
+diff --git a/src/mm-modem-helpers-qmi.c b/src/mm-modem-helpers-qmi.c
+--- a/src/mm-modem-helpers-qmi.c
++++ b/src/mm-modem-helpers-qmi.c
+@@ -3166,6 +3166,30 @@ mm_qmi_uim_get_card_status_output_parse (gpointer                           log_
+     return TRUE;
+ }
+ 
++gboolean
++mm_qmi_uim_no_card_in_any_slot (QmiMessageUimGetCardStatusOutput *card_status,
++                                GArray                           *slots_status)
++{
++    GArray *cards = NULL;
++    guint   i;
++
++    if (!slots_status || !slots_status->len)
++        return FALSE;
++    for (i = 0; i < slots_status->len; i++) {
++        if (g_array_index (slots_status, QmiPhysicalSlotStatusSlot, i).physical_card_status != QMI_UIM_PHYSICAL_CARD_STATE_ABSENT)
++            return FALSE;
++    }
++
++    if (!qmi_message_uim_get_card_status_output_get_card_status (card_status, NULL, NULL, NULL, NULL, &cards, NULL) ||
++        !cards->len)
++        return FALSE;
++    for (i = 0; i < cards->len; i++) {
++        if (g_array_index (cards, QmiMessageUimGetCardStatusOutputCardStatusCardsElement, i).card_state != QMI_UIM_CARD_STATE_ABSENT)
++            return FALSE;
++    }
++    return TRUE;
++}
++
+ /*****************************************************************************/
+ 
+ gboolean
+diff --git a/src/mm-modem-helpers-qmi.h b/src/mm-modem-helpers-qmi.h
+--- a/src/mm-modem-helpers-qmi.h
++++ b/src/mm-modem-helpers-qmi.h
+@@ -244,6 +244,12 @@ gboolean mm_qmi_uim_get_card_status_output_parse (gpointer
+                                                   guint                             *o_pers_retries,
+                                                   GError                           **error);
+ 
++/* Whether no slot has a card: the physical slot status (NULL when not known)
++ * says every slot is empty, and the card status agrees. A card that is
++ * present but not ready yet keeps this FALSE. */
++gboolean mm_qmi_uim_no_card_in_any_slot (QmiMessageUimGetCardStatusOutput *card_status,
++                                         GArray                           *slots_status);
++
+ /*****************************************************************************/
+ /* UIM Get Configuration parsing */
+ 
+diff --git a/src/mm-shared-qmi.c b/src/mm-shared-qmi.c
+--- a/src/mm-shared-qmi.c
++++ b/src/mm-shared-qmi.c
+@@ -4371,6 +4371,15 @@ mm_shared_qmi_setup_sim_hot_swap (MMIfaceModem        *self,
+     setup_sim_hot_swap_step (task);
+ }
+ 
++GArray *
++mm_shared_qmi_peek_slots_status (MMSharedQmi *self)
++{
++    Private *priv;
++
++    priv = get_private (self);
++    return priv->uim_slot_status_indication_id ? priv->slots_status : NULL;
++}
++
+ /*****************************************************************************/
+ /* Set packet service state (3GPP interface)  */
+ 
+diff --git a/src/mm-shared-qmi.h b/src/mm-shared-qmi.h
+--- a/src/mm-shared-qmi.h
++++ b/src/mm-shared-qmi.h
+@@ -199,6 +199,9 @@ void               mm_shared_qmi_setup_sim_hot_swap                 (MMIfaceMode
+ gboolean           mm_shared_qmi_setup_sim_hot_swap_finish          (MMIfaceModem         *self,
+                                                                      GAsyncResult         *res,
+                                                                      GError              **error);
++/* The physical slot status as last read, NULL unless the modem reports it and
++ * its slot status indications are monitored (a card coming probes it again). */
++GArray            *mm_shared_qmi_peek_slots_status                  (MMSharedQmi          *self);
+ 
+ /* Shared QMI location support */
+ 
+diff --git a/src/tests/test-modem-helpers-qmi.c b/src/tests/test-modem-helpers-qmi.c
+--- a/src/tests/test-modem-helpers-qmi.c
++++ b/src/tests/test-modem-helpers-qmi.c
+@@ -1929,6 +1929,220 @@ test_registration_state_from_qmi_system_info_5g_5gs_home (void)
+                                                          MM_MODEM_ACCESS_TECHNOLOGY_5GNR);
+ }
+ 
++/*****************************************************************************/
++/* No card in any slot */
++
++/* A UIM Get Card Status response with one card per state given; a present
++ * card has a USIM application, ready when the primary GW session points at
++ * it, else only detected. */
++static QmiMessageUimGetCardStatusOutput *
++card_status_output (guint16                index_gw_primary,
++                    const QmiUimCardState *card_states,
++                    guint                  n_cards)
++{
++    static const guint8   header[] = {
++        0x01, 0x00, 0x00, 0x80, /* marker, qmux length (set below), qmux flags */
++        0x0B,                   /* service: UIM */
++        0x01,                   /* client id */
++        0x02,                   /* service flags: response */
++        0x01, 0x00,             /* transaction */
++        0x2F, 0x00,             /* message id: Get Card Status */
++        0x00, 0x00,             /* all tlvs length (set below) */
++        0x02, 0x04, 0x00,       /* TLV 0x02: Result */
++        0x00, 0x00, 0x00, 0x00,
++        0x10, 0x00, 0x00,       /* TLV 0x10: Card Status (length set below) */
++    };
++    g_autoptr(GByteArray) buffer = NULL;
++    g_autoptr(QmiMessage) message = NULL;
++    g_autoptr(GError)     error = NULL;
++    QmiMessageUimGetCardStatusOutput *output;
++    guint                 i;
++    guint8                n = n_cards;
++
++    buffer = g_byte_array_append (g_byte_array_new (), header, sizeof (header));
++    for (i = 0; i < 4; i++) {
++        guint16 index = i ? 0xFFFF : index_gw_primary;
++        guint8  le[] = { index & 0xFF, index >> 8 };
++
++        g_byte_array_append (buffer, le, sizeof (le));
++    }
++    g_byte_array_append (buffer, &n, 1);
++    for (i = 0; i < n_cards; i++) {
++        /* card state, UPIN state, UPIN retries, UPUK retries, error code, applications */
++        guint8 card[] = { card_states[i], 0x00, 0x00, 0x00, 0x00, 0x00 };
++
++        if (card_states[i] == QMI_UIM_CARD_STATE_PRESENT) {
++            gboolean ready = (index_gw_primary >> 8) == i;
++            guint8   app[] = {
++                QMI_UIM_CARD_APPLICATION_TYPE_USIM,
++                ready ? QMI_UIM_CARD_APPLICATION_STATE_READY : QMI_UIM_CARD_APPLICATION_STATE_DETECTED,
++                0x00, 0x00, 0x00, 0x00, /* personalization state, feature, retries, unblock retries */
++                0x00,                   /* application identifier length */
++                0x00,                   /* UPIN replaces PIN1 */
++                QMI_UIM_PIN_STATE_DISABLED, 0x03, 0x0A,
++                QMI_UIM_PIN_STATE_DISABLED, 0x03, 0x0A,
++            };
++
++            card[5] = 1;
++            g_byte_array_append (buffer, card, sizeof (card));
++            g_byte_array_append (buffer, app, sizeof (app));
++        } else
++            g_byte_array_append (buffer, card, sizeof (card));
++    }
++    buffer->data[1] = (buffer->len - 1) & 0xFF;
++    buffer->data[2] = (buffer->len - 1) >> 8;
++    buffer->data[11] = (buffer->len - 13) & 0xFF;
++    buffer->data[12] = (buffer->len - 13) >> 8;
++    buffer->data[21] = (buffer->len - 23) & 0xFF;
++    buffer->data[22] = (buffer->len - 23) >> 8;
++
++    message = qmi_message_new_from_raw (buffer, &error);
++    g_assert_no_error (error);
++    g_assert (message);
++    output = qmi_message_uim_get_card_status_response_parse (message, &error);
++    g_assert_no_error (error);
++    g_assert (output);
++    return output;
++}
++
++/* The slot status, one slot per card state given, the first slot active. */
++static GArray *
++slots_status_new (const QmiUimPhysicalCardState *card_states,
++                  guint                          n_slots)
++{
++    GArray *slots;
++    guint   i;
++
++    slots = g_array_new (FALSE, TRUE, sizeof (QmiPhysicalSlotStatusSlot));
++    for (i = 0; i < n_slots; i++) {
++        QmiPhysicalSlotStatusSlot slot = {
++            .physical_card_status = card_states[i],
++            .physical_slot_status = i ? QMI_UIM_SLOT_STATE_INACTIVE : QMI_UIM_SLOT_STATE_ACTIVE,
++            .logical_slot         = i ? 0 : 1,
++            .iccid                = g_array_new (FALSE, FALSE, sizeof (guint8)),
++        };
++
++        g_array_append_val (slots, slot);
++    }
++    return slots;
++}
++
++static void
++slots_status_free (GArray *slots)
++{
++    guint i;
++
++    for (i = 0; i < slots->len; i++)
++        g_array_unref (g_array_index (slots, QmiPhysicalSlotStatusSlot, i).iccid);
++    g_array_unref (slots);
++}
++
++static void
++common_test_no_card_in_any_slot (guint16                        index_gw_primary,
++                                 const QmiUimCardState         *cards,
++                                 guint                          n_cards,
++                                 const QmiUimPhysicalCardState *slots,
++                                 guint                          n_slots,
++                                 gboolean                       expected_not_inserted,
++                                 gboolean                       expected_no_card)
++{
++    g_autoptr(QmiMessageUimGetCardStatusOutput) output = NULL;
++    g_autoptr(GError)                           error = NULL;
++    GArray                                     *slots_status = NULL;
++    MMModemLock                                 lock = MM_MODEM_LOCK_UNKNOWN;
++    gboolean                                    parsed;
++
++    output = card_status_output (index_gw_primary, cards, n_cards);
++    parsed = mm_qmi_uim_get_card_status_output_parse (NULL, output, &lock, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &error);
++    if (expected_not_inserted) {
++        g_assert (!parsed);
++        g_assert_error (error, MM_MOBILE_EQUIPMENT_ERROR, MM_MOBILE_EQUIPMENT_ERROR_SIM_NOT_INSERTED);
++    } else {
++        g_assert_no_error (error);
++        g_assert (parsed);
++        g_assert_cmpuint (lock, ==, MM_MODEM_LOCK_NONE);
++    }
++
++    if (slots)
++        slots_status = slots_status_new (slots, n_slots);
++    g_assert_cmpint (mm_qmi_uim_no_card_in_any_slot (output, slots_status), ==, expected_no_card);
++    if (slots_status)
++        slots_status_free (slots_status);
++}
++
++/* The OnePlus 6T booted without a card: no primary GW session, both slots
++ * and both cards absent (39-oneplus-6t.md §14.26). */
++static void
++test_no_card_in_any_slot_none (void)
++{
++    static const QmiUimCardState         cards[] = { QMI_UIM_CARD_STATE_ABSENT, QMI_UIM_CARD_STATE_ABSENT };
++    static const QmiUimPhysicalCardState slots[] = { QMI_UIM_PHYSICAL_CARD_STATE_ABSENT, QMI_UIM_PHYSICAL_CARD_STATE_ABSENT };
++
++    common_test_no_card_in_any_slot (0xFFFF, cards, 2, slots, 2, TRUE, TRUE);
++}
++
++/* A card in slot 1 whose provisioning session is not open yet (the 6T's
++ * report 009): "SIM not inserted" too, but the card is there and will be
++ * ready, so the unlock check is asked again. */
++static void
++test_no_card_in_any_slot_present_no_session (void)
++{
++    static const QmiUimCardState         cards[] = { QMI_UIM_CARD_STATE_PRESENT, QMI_UIM_CARD_STATE_ABSENT };
++    static const QmiUimPhysicalCardState slots[] = { QMI_UIM_PHYSICAL_CARD_STATE_PRESENT, QMI_UIM_PHYSICAL_CARD_STATE_ABSENT };
++
++    common_test_no_card_in_any_slot (0xFFFF, cards, 2, slots, 2, TRUE, FALSE);
++}
++
++/* At power-on the slot status has seen the card, the card status not yet. */
++static void
++test_no_card_in_any_slot_card_status_behind (void)
++{
++    static const QmiUimCardState         cards[] = { QMI_UIM_CARD_STATE_ABSENT, QMI_UIM_CARD_STATE_ABSENT };
++    static const QmiUimPhysicalCardState slots[] = { QMI_UIM_PHYSICAL_CARD_STATE_PRESENT, QMI_UIM_PHYSICAL_CARD_STATE_ABSENT };
++
++    common_test_no_card_in_any_slot (0xFFFF, cards, 2, slots, 2, TRUE, FALSE);
++}
++
++/* The slot status read before a card came, the card status after. */
++static void
++test_no_card_in_any_slot_slot_status_behind (void)
++{
++    static const QmiUimCardState         cards[] = { QMI_UIM_CARD_STATE_ABSENT, QMI_UIM_CARD_STATE_PRESENT };
++    static const QmiUimPhysicalCardState slots[] = { QMI_UIM_PHYSICAL_CARD_STATE_ABSENT, QMI_UIM_PHYSICAL_CARD_STATE_ABSENT };
++
++    common_test_no_card_in_any_slot (0xFFFF, cards, 2, slots, 2, TRUE, FALSE);
++}
++
++/* A slot whose card state the modem does not know yet may have one. */
++static void
++test_no_card_in_any_slot_slot_unknown (void)
++{
++    static const QmiUimCardState         cards[] = { QMI_UIM_CARD_STATE_ABSENT, QMI_UIM_CARD_STATE_ABSENT };
++    static const QmiUimPhysicalCardState slots[] = { QMI_UIM_PHYSICAL_CARD_STATE_UNKNOWN, QMI_UIM_PHYSICAL_CARD_STATE_ABSENT };
++
++    common_test_no_card_in_any_slot (0xFFFF, cards, 2, slots, 2, TRUE, FALSE);
++}
++
++/* No slot status (the modem does not report it, or its indications are not
++ * monitored): nothing would say a card came, so the check is asked again. */
++static void
++test_no_card_in_any_slot_no_slot_status (void)
++{
++    static const QmiUimCardState cards[] = { QMI_UIM_CARD_STATE_ABSENT };
++
++    common_test_no_card_in_any_slot (0xFFFF, cards, 1, NULL, 0, TRUE, FALSE);
++}
++
++/* A ready card in slot 1. */
++static void
++test_no_card_in_any_slot_ready (void)
++{
++    static const QmiUimCardState         cards[] = { QMI_UIM_CARD_STATE_PRESENT, QMI_UIM_CARD_STATE_ABSENT };
++    static const QmiUimPhysicalCardState slots[] = { QMI_UIM_PHYSICAL_CARD_STATE_PRESENT, QMI_UIM_PHYSICAL_CARD_STATE_ABSENT };
++
++    common_test_no_card_in_any_slot (0x0000, cards, 2, slots, 2, FALSE, FALSE);
++}
++
+ /*****************************************************************************/
+ 
+ int main (int argc, char **argv)
+@@ -2007,5 +2221,13 @@ int main (int argc, char **argv)
+     g_test_add_func ("/MM/qmi/registration-state-from-system-info/4g/eps-home",      test_registration_state_from_qmi_system_info_4g_eps_home);
+     g_test_add_func ("/MM/qmi/registration-state-from-system-info/5g/5gs-home",      test_registration_state_from_qmi_system_info_5g_5gs_home);
+ 
++    g_test_add_func ("/MM/qmi/no-card-in-any-slot/none",                test_no_card_in_any_slot_none);
++    g_test_add_func ("/MM/qmi/no-card-in-any-slot/present-no-session",  test_no_card_in_any_slot_present_no_session);
++    g_test_add_func ("/MM/qmi/no-card-in-any-slot/card-status-behind",  test_no_card_in_any_slot_card_status_behind);
++    g_test_add_func ("/MM/qmi/no-card-in-any-slot/slot-status-behind",  test_no_card_in_any_slot_slot_status_behind);
++    g_test_add_func ("/MM/qmi/no-card-in-any-slot/slot-unknown",        test_no_card_in_any_slot_slot_unknown);
++    g_test_add_func ("/MM/qmi/no-card-in-any-slot/no-slot-status",      test_no_card_in_any_slot_no_slot_status);
++    g_test_add_func ("/MM/qmi/no-card-in-any-slot/ready",               test_no_card_in_any_slot_ready);
++
+     return g_test_run ();
+ }

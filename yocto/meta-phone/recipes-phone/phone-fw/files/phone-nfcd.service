@@ -1,0 +1,28 @@
+[Unit]
+Description=Phone NFC service (the NFC controller, the cards, which card a reader sees)
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# The controller is the board's (sku.json "nfc"): simulated on the emulator,
+# none (the service exits) on boards without NFC (30-nfc.md).
+ExecStart=/usr/bin/phone-nfcd --run-dir /run/phone --state-dir /var/lib/phone
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=on-failure
+# Card UIDs and the user's choices only: no network, nothing writable but its
+# own state (a raw NCI controller adds its device node here). A board whose
+# controller is the kernel's NFC subsystem (nfc = "netlink", the 6T), which
+# exists only in the initial network namespace, gets phone-sku's drop-in
+# phone-nfcd.service.d/netlink.conf (tools/sku.py) lifting these two for it.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/phone /run/phone
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

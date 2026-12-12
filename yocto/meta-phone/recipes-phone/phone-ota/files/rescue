@@ -1,0 +1,409 @@
+# Sourced by phone-initramfs' /init (slot-init): rescue mode
+# (43-phone-partitions.md §8.4) on an A/B disk, before any slot starts.
+# It comes when the board's rescue keys are held at power-on, when the
+# bootloader asks for it (kario.rescue=1 on the command line), when the
+# good slot has not come up healthy RESCUE_BOOTS boots in a row, when
+# no slot passes verification, or, where the bootloader keeps the slot,
+# when a slot marked successful fails it with no other marked so to turn
+# to (slot-init's give_up). Its screen is phone-rescue's (text on a VT
+# in the console font); from it: a factory reset (data-wipe's
+# wipe_format), an update bundle from USB storage or an SD card installed
+# by RAUC into the slot that is not the good one, the boot logs shown or
+# saved to that storage, a restart or a power-off. The data partition is
+# mounted only to erase it; a slot only as RAUC writes it.
+# PHONE_SYSFS, PHONE_DEV, PHONE_RUN and PHONE_SLOTS stand for /sys, /dev,
+# /run and /var/lib/slots in the tests (tools/rescue_test.py).
+# shellcheck disable=SC2154 # slot-abl and slot-choose, sourced first, set slots, data_part, slot and good
+
+# The keys held at power-on that start rescue mode (all of them at once),
+# phone-rescue's names: the board's (rescue_keys_conf), else Android's
+# recovery chord.
+RESCUE_KEYS="volumedown power"
+# The names phone-rescue looks for (cmd/phone-rescue's keyNames).
+RESCUE_NAMES="esc backspace enter home up down volumedown volumeup power menu back camera ok select"
+# Boots of the good slot in a row that never came up healthy before rescue
+# mode comes instead; phone-ota-good.service takes the count away.
+RESCUE_BOOTS=3
+
+rescue_run() { echo "${PHONE_RUN:-/run}/rescue"; }
+
+# rescue_keys_conf <file>: the board's keys from its partitions.conf
+# (rescue_keys=, tools/sku.py); none where the line names none (the
+# initramfs reads none of its keys). Without the line, or with a name
+# phone-rescue does not look for, RESCUE_KEYS as it is. Parsed, never
+# run: names from RESCUE_NAMES only.
+rescue_keys_conf() {
+	line=$(sed -n 's/^rescue_keys=/=/p' "$1" 2> /dev/null | head -n 1)
+	[ -n "$line" ] || return 0
+	line=${line#=}
+	case $line in
+	*[!a-z\ ]*)
+		log "rescue mode: the board's rescue keys are not names: $RESCUE_KEYS instead"
+		return 0
+		;;
+	esac
+	keys=
+	for k in $line; do
+		case " $RESCUE_NAMES " in
+		*" $k "*) ;;
+		*)
+			log "rescue mode: the board's rescue key $k is no key phone-rescue looks for: $RESCUE_KEYS instead"
+			return 0
+			;;
+		esac
+		keys="$keys${keys:+ }$k"
+	done
+	RESCUE_KEYS=$keys
+	[ -n "$RESCUE_KEYS" ] || log "rescue mode: the board names no keys for it"
+}
+
+# rescue_keys_start: phone-rescue looks for the keys in the background
+# while the partitions come up; rescue_keys_held has its answer.
+rescue_keys_start() {
+	rescue_keys_pid=
+	command -v phone-rescue > /dev/null || return 0
+	[ -n "$RESCUE_KEYS" ] || return 0
+	# shellcheck disable=SC2086 # the key names, split
+	phone-rescue held -wait 2s -window 500ms $RESCUE_KEYS 2> /dev/null &
+	rescue_keys_pid=$!
+}
+
+rescue_keys_held() {
+	[ -n "$rescue_keys_pid" ] || return 1
+	wait "$rescue_keys_pid"
+}
+
+# rescue_counts <command line>: whether this boot counts towards
+# RESCUE_BOOTS: charger mode and factory mode never mark a slot healthy.
+rescue_counts() {
+	! grep -qE '(^| )(androidboot\.mode=charger|kario\.factory=1)( |$)' "$1" 2> /dev/null
+}
+
+# rescue_asked <command line>: whether the bootloader asked for rescue
+# mode (kario.rescue=1: a recovery reboot reason or its own keys,
+# 43-phone-partitions.md §8.2); on a locked phone the command line is
+# under the signature, so only our bootloader can add it.
+rescue_asked() {
+	grep -qE '(^| )kario\.rescue=1( |$)' "$1" 2> /dev/null
+}
+
+# rescue_due <persistent area>: one more boot of the good slot that has not
+# come up healthy (yet); whether RESCUE_BOOTS before it never did: rescue
+# mode then, and the count starts over. Parsed, never run.
+rescue_due() {
+	n=$(sed -n 's/^unhealthy=\([0-9]\{1,4\}\)$/\1/p' "$1/rescue" 2> /dev/null)
+	n=${n:-0}
+	if [ "$n" -ge "$RESCUE_BOOTS" ]; then
+		rm -f "$1/rescue"
+		sync
+		rescue_boots=$n
+		return 0
+	fi
+	printf 'unhealthy=%s\n' $((n + 1)) > "$1/rescue.new" && sync && mv "$1/rescue.new" "$1/rescue"
+	sync
+	return 1
+}
+
+# rescue_kind <device>: vfat or exfat by the boot sector, else none
+# (magic, slot-abl).
+rescue_kind() {
+	if [ "$(magic "$1" 3 8)" = "105 130 106 101 124 040 040 040" ]; then
+		echo exfat
+	elif [ "$(magic "$1" 510 2)" = "125 252" ] &&
+		{ [ "$(magic "$1" 54 3)" = "106 101 124" ] || [ "$(magic "$1" 82 3)" = "106 101 124" ]; }; then
+		echo vfat
+	else
+		echo none
+	fi
+}
+
+# rescue_storage: "<device> <file system>" of each block device on a USB
+# bus or an SD card with FAT or exFAT on it: never the phone's own storage
+# (UFS, eMMC, the emulator's virtio disk).
+rescue_storage() {
+	for b in "${PHONE_SYSFS:-/sys}"/class/block/*; do
+		[ -e "$b" ] || continue
+		path=$(readlink -f "$b")
+		case $path in
+		*/usb[0-9]*/*) ;;
+		*/mmc_host/*)
+			[ "$(cat "${path%/block/*}/type" 2> /dev/null)" = SD ] || continue
+			;;
+		*) continue ;;
+		esac
+		dev=${PHONE_DEV:-/dev}/${b##*/}
+		kind=$(rescue_kind "$dev")
+		[ "$kind" = none ] || echo "$dev $kind"
+	done
+}
+
+# rescue_mount <rw|ro>: the first USB storage or SD card mounted on
+# $(rescue_run)/usb (mnt), waiting up to 10 s for one plugged in just
+# now; rescue_dev is its device.
+rescue_mount() {
+	rw=$1
+	mnt=$(rescue_run)/usb
+	mkdir -p "$mnt"
+	i=0
+	while :; do
+		# shellcheck disable=SC2046 # the device and its file system
+		set -- $(rescue_storage | head -n 1)
+		[ $# = 2 ] && break
+		[ $i -lt 10 ] || return 1
+		sleep 1
+		i=$((i + 1))
+	done
+	rescue_dev=$1
+	if ! mount -t "$2" -o "$rw,nosuid,nodev,noexec" "$1" "$mnt" 2> /dev/kmsg; then
+		log "rescue mode: $1 ($2) does not mount"
+		return 1
+	fi
+	log "rescue mode: $1 ($2) on $mnt, $rw"
+}
+
+# rescue_logs <dir>: what the boot logs are, as files in <dir>: this boot's
+# kernel log, the previous boot's from pstore (a warm reboot keeps it), the
+# command line, and the slots' state, RAUC's and the count. Where the
+# bootloader keeps the slot, both slots' attributes as it reads them and
+# the boot state this start would write (keep_booted): without a state
+# partition the only slot information there is. Nothing of the data
+# partition.
+rescue_logs() {
+	mkdir -p "$1" || return 1
+	dmesg > "$1/kernel.txt" 2>&1
+	cat /proc/cmdline > "$1/cmdline.txt" 2>&1
+	pstore=${PHONE_SYSFS:-/sys}/fs/pstore
+	if [ -d "$pstore" ] && { [ -n "$(ls "$pstore" 2> /dev/null)" ] || mount -t pstore pstore "$pstore" 2> /dev/null; }; then
+		for f in "$pstore"/*; do
+			[ -f "$f" ] && cp "$f" "$1/pstore-${f##*/}.txt"
+		done
+	fi
+	{
+		echo "rescue mode: $rescue_why"
+		for f in boot rescue rollback_index; do
+			[ -f "$rescue_persist/$f" ] && echo "--- $f" && cat "$rescue_persist/$f"
+		done
+		for f in "$rescue_persist"/rauc/*.raucs; do
+			[ -f "$f" ] && echo "--- rauc/${f##*/}" && cat "$f"
+		done
+		t=$(slot_tool)
+		if [ -n "$t" ]; then
+			echo "--- $t status"
+			$t status
+			case $slot in
+			a | b) echo "--- $t --booted $slot slots" && $t --booted "$slot" slots ;;
+			esac
+		fi
+	} > "$1/slots.txt" 2>&1
+	sync
+}
+
+# rescue_view: the logs as one text to scroll through.
+rescue_view() {
+	d=$(rescue_run)/logs
+	rm -rf "$d"
+	rescue_logs "$d"
+	for f in "$d/slots.txt" "$d/cmdline.txt" "$d/kernel.txt" "$d"/pstore-*.txt; do
+		[ -f "$f" ] && echo "=== ${f##*/}" && cat "$f" && echo
+	done > "$(rescue_run)/logs.txt"
+	rui view "$(rescue_run)/logs.txt" > /dev/null
+}
+
+rescue_save() {
+	rui busy looking
+	if ! rescue_mount rw; then
+		rui message no-storage > /dev/null
+		return
+	fi
+	rui busy saving
+	name=kario-rescue-$(date +%Y%m%d-%H%M%S)
+	# A directory of its own: nothing on the storage is changed.
+	while [ -e "$mnt/$name" ]; do name=$name-1; done
+	if rescue_logs "$mnt/$name" 2> "$(rescue_run)/save.err" && umount "$mnt"; then
+		log "rescue mode: the boot logs saved in $name on ${rescue_dev##*/}"
+		rui message saved "$name" "${rescue_dev##*/}" > /dev/null
+	else
+		umount "$mnt" 2> /dev/null
+		rui message save-failed "$(tail -n 1 "$(rescue_run)/save.err")" > /dev/null
+	fi
+}
+
+# rescue_request <persistent area>: the factory reset's request, as the
+# Shell leaves it: a wipe cut short is done again by the next boot.
+rescue_request() {
+	mkdir -p "$1/wipe" && printf 'kario-wipe/1 rescue %s\n' "$(date +%s)" > "$1/wipe/request.new" && sync &&
+		mv "$1/wipe/request.new" "$1/wipe/request" && sync
+}
+
+# rescue_oem_off: "Allow OEM unlocking" off (frp's bit, phone-oemunlock's
+# code in phone-rescue), as every factory reset the Shell makes leaves it
+# (31-lock-and-biometrics.md §11.4). Once the request is down, before the
+# wipe: a wipe cut short and done again by the next boot finds it off. A
+# board without frp (status 3) has none; a failure is logged and the
+# reset goes on, as the Shell's does.
+rescue_oem_off() {
+	said=$(phone-rescue oemunlock off 2>&1)
+	case $? in
+	0) log "rescue mode: OEM unlocking off: $said" ;;
+	3) ;;
+	*) log "rescue mode: OEM unlocking could not be turned off: $said" ;;
+	esac
+	return 0
+}
+
+# rescue_erase <data partition>: data-wipe's steps, as the board's own
+# factory reset does them. With a state partition: the data partition
+# made anew (wipe_format). Without one the persistent area is the data
+# partition's slots/, which the wipe leaves: emptied in place
+# (wipe_empty), so the identity and the anti-theft record are never only
+# in memory.
+rescue_erase() {
+	command -v wipe_format > /dev/null || . "${PHONE_DATA_WIPE:-/usr/lib/phone/data-wipe}"
+	m=$(rescue_run)/data
+	mkdir -p "$m"
+	if [ -n "$rescue_persist" ]; then
+		rescue_request "$rescue_persist" && rescue_oem_off && wipe_format "$1" "$m" "$rescue_persist"
+		return
+	fi
+	mount -t ext4 "$1" "$m" || return 1
+	rescue_request "$m/slots" && rescue_oem_off && wipe_empty "$m" "$m/slots"
+	rc=$?
+	umount "$m"
+	return $rc
+}
+
+# rescue_wipe: the factory reset, confirmed.
+rescue_wipe() {
+	[ "$(rui wipe)" = wipe ] || return 0
+	rui busy wiping
+	data=$(part "$data_part")
+	err=$(rescue_run)/wipe.err
+	if [ -z "$data" ]; then
+		echo "no partition $data_part" > "$err"
+	elif rescue_erase "$data" 2> "$err"; then
+		log "rescue mode: factory reset done"
+		rui message wiped > /dev/null
+		rescue_off reboot
+	fi
+	log "rescue mode: factory reset failed: $(tail -n 1 "$err")"
+	rui message wipe-failed "$(tail -n 1 "$err")" > /dev/null
+}
+
+# rescue_install: a bundle at the top of the storage, chosen and
+# confirmed, installed by RAUC (rauc-rescue: no D-Bus service) with the
+# system's own configuration and keyring: signature, compatible and
+# version checked as for an update from the server. The good slot stands
+# for the booted one, so RAUC writes the other and makes it primary; the
+# good one stays to come back to.
+rescue_install() {
+	if ! command -v rauc-rescue > /dev/null || [ -z "$rescue_persist" ]; then
+		rui message no-installer > /dev/null
+		return
+	fi
+	rui busy looking
+	if ! rescue_mount ro; then
+		rui message no-storage > /dev/null
+		return
+	fi
+	bundles=
+	for f in "$mnt"/*.raucb; do
+		n=${f##*/}
+		case $n in
+		*[!A-Za-z0-9._+-]*) ;;
+		*) [ -f "$f" ] && bundles="$bundles $n" ;;
+		esac
+	done
+	if [ -z "$bundles" ]; then
+		umount "$mnt"
+		rui message no-bundles "${rescue_dev##*/}" > /dev/null
+		return
+	fi
+	# shellcheck disable=SC2086 # the names, split (no spaces in them)
+	pick=$(rui bundles "${rescue_dev##*/}" $bundles)
+	case " $bundles " in
+	*" $pick "*) ;;
+	*)
+		umount "$mnt"
+		return
+		;;
+	esac
+	if [ "$(rui install "$pick")" != install ]; then
+		umount "$mnt"
+		return
+	fi
+	rui busy installing "$pick"
+	rescue_partlabels
+	state "$rescue_persist/boot"
+	log "rescue mode: installing $pick from ${rescue_dev##*/}, slot $good standing for the booted one"
+	if rauc-rescue install --override-boot-slot="$good" "$mnt/$pick" > "$(rescue_run)/install.log" 2>&1; then
+		umount "$mnt"
+		log "rescue mode: $pick installed"
+		rui message installed > /dev/null
+		return
+	fi
+	umount "$mnt"
+	log "rescue mode: $pick not installed: $(tail -n 3 "$(rescue_run)/install.log" | tr '\n' ' ')"
+	rui message install-failed "$(grep -v '^ *[0-9]*% ' "$(rescue_run)/install.log" | tail -n 1)" > /dev/null
+}
+
+# rescue_partlabels: the links udev would make, by which system.conf names
+# the slots (/dev/disk/by-partlabel/<name>).
+rescue_partlabels() {
+	d=${PHONE_DEV:-/dev}/disk/by-partlabel
+	mkdir -p "$d"
+	for u in "${PHONE_SYSFS:-/sys}"/class/block/*/uevent; do
+		name=$(sed -n 's/^PARTNAME=\([A-Za-z0-9_]\{1,36\}\)$/\1/p' "$u" 2> /dev/null)
+		dev=$(sed -n 's/^DEVNAME=//p' "$u" 2> /dev/null)
+		[ -n "$name" ] && [ -n "$dev" ] && ln -sfn "../../$dev" "$d/$name"
+	done
+}
+
+# rui <screen> [<arg>]...: phone-rescue's screen in the user's language
+# (the persistent area's copy, where there is one).
+rui() {
+	if [ -n "$rescue_lang" ]; then
+		phone-rescue ui -lang "$rescue_lang" "$@"
+	else
+		phone-rescue ui "$@"
+	fi
+}
+
+# rescue_off <reboot|poweroff>
+rescue_off() {
+	rui busy "$1"
+	sync
+	"$1" -f 2> /dev/null || echo b > /proc/sysrq-trigger
+	exit 0
+}
+
+# rescue <why> [<persistent area>]: rescue mode until the phone restarts or
+# powers off; returns where this initramfs has no phone-rescue. why is
+# keys, asked, boots, verify, nowhere or stuck; the persistent area (the state partition, mounted)
+# is where the wipe's request goes and RAUC keeps the slots' state ("" for
+# none: the board keeps it on the data partition).
+rescue() {
+	command -v phone-rescue > /dev/null || {
+		log "rescue mode ($1): this initramfs has no phone-rescue"
+		return 1
+	}
+	rescue_why=$1 rescue_persist=$2
+	log "rescue mode: $rescue_why${rescue_boots:+ ($rescue_boots boots)}"
+	mkdir -p "$(rescue_run)"
+	if [ -n "$rescue_persist" ]; then
+		# RAUC's state and its backend (rauc-boot) are where the system has them.
+		s=${PHONE_SLOTS:-/var/lib/slots}
+		mkdir -p "$s" && mount --bind "$rescue_persist" "$s" 2> /dev/null
+	fi
+	rescue_lang=$(persist_lang "$rescue_persist")
+	while :; do
+		case $(rui -idle 10m main "$rescue_why" "$rescue_boots") in
+		wipe) rescue_wipe ;;
+		install) rescue_install ;;
+		logs) rescue_view ;;
+		save) rescue_save ;;
+		reboot) rescue_off reboot ;;
+		poweroff | idle) rescue_off poweroff ;;
+		*) sleep 1 ;;
+		esac
+	done
+}

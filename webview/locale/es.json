@@ -1,0 +1,22 @@
+{
+  ": ": ": ",
+  "Choose file": "Elegir archivo",
+  "Insecure connection": "Conexión no segura",
+  "No network: turn on Wi-Fi or mobile data.": "Sin red: activa el Wi-Fi o los datos móviles.",
+  "Reloading it…": "Recargándola…",
+  "Reloading stopped.": "Se dejó de recargar.",
+  "The phone could not look up the site's address: check that it is online (Wi-Fi or mobile data).": "El teléfono no pudo buscar la dirección del sitio: revisa que tenga conexión (Wi-Fi o datos móviles).",
+  "The site did not answer in time.": "El sitio no respondió a tiempo.",
+  "The site refused the connection.": "El sitio rechazó la conexión.",
+  "The site's address was not found: check the address.": "No se encontró la dirección del sitio: revisa la dirección.",
+  "The site's certificate does not fit the phone's date: check the date and time.": "El certificado del sitio no coincide con la fecha del teléfono: revisa la fecha y la hora.",
+  "The site's certificate is for another site.": "El certificado del sitio es de otro sitio.",
+  "The site's certificate is not from an authority this phone trusts.": "El certificado del sitio no es de una autoridad en la que confíe este teléfono.",
+  "This app may not use this network: check its mobile data setting.": "Esta aplicación no puede usar esta red: revisa su ajuste de datos móviles.",
+  "This page cannot be opened": "No se puede abrir esta página",
+  "This page crashed": "Esta página falló",
+  "This page crashed repeatedly": "Esta página falló varias veces",
+  "This page used too much memory": "Esta página usó demasiada memoria",
+  "This phone's system cannot make secure (https) connections.": "El sistema de este teléfono no puede establecer conexiones seguras (https).",
+  "This site's certificate is not trusted, so it was not opened.": "El certificado de este sitio no es de confianza, así que no se abrió."
+}

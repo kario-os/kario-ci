@@ -1,0 +1,23 @@
+# The power cut test's install after the cut (ota-test retry): 设置 ›
+# 系统更新 says the last install did not finish and offers the same update
+# again, without a new check; installed from there.
+
+== 系统更新：断电后设置里说上次安装没有完成，不用再检查就能重新安装，装好后提示重启
+type /
+type 设置
+key enter
+at root 30000
+type /
+type 设置 · 系统更新
+key enter
+key enter
+wait 正在运行 30000
+wait 没有完成 10000
+wait 可安装 10000
+type /
+type 可安装
+key enter
+wait 安装这个系统更新 10000
+key enter
+wait 安装完成，重启后生效 900000
+wait 下次启动 10000

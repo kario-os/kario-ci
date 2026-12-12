@@ -1,0 +1,99 @@
+From: The Kario Authors
+Subject: [PATCH] fastboot: a board's own commands and rules
+
+fastboot_board_command(), weak, asked before U-Boot's own handling of
+every command: a board answers the commands U-Boot does not have (on
+Kario's emulator: flashing lock and unlock, the shipped flag, flash and
+erase on a virtio disk) and refuses the ones its rules do not allow (a
+locked device). Plus the Kconfig and Makefile entries of Kario's
+kario_fastboot, whose source the recipe copies into cmd/.
+
+Upstream-Status: Inappropriate [Kario-specific]
+Signed-off-by: The Kario Authors
+---
+diff --git a/cmd/Kconfig b/cmd/Kconfig
+index d3b964ef..7935ed1e 100644
+--- a/cmd/Kconfig
++++ b/cmd/Kconfig
+@@ -1226,6 +1226,17 @@ config CMD_FASTBOOT
+ 
+ 	  See doc/android/fastboot.rst for more information.
+ 
++config CMD_KARIO_FASTBOOT
++	bool "kario_boot's fastboot under Kario's bootloader rules"
++	depends on CMD_KARIO_BOOT_BOOTCTL && CMD_FASTBOOT && UDP_FUNCTION_FASTBOOT && CMD_DHCP
++	help
++	  Fastboot over UDP when misc's bootloader message says
++	  bootonce-bootloader: every command put to Kario's bootloader rules
++	  first (a locked device refuses flash, erase, boot, set_active and
++	  oem), flashing lock and unlock with the wipe of userdata, the
++	  factory's shipped flag, set_active, flash and erase on the disk's
++	  GPT partitions.
++
+ config CMD_FLASH
+ 	bool "flinfo, erase, protect"
+ 	default y
+diff --git a/cmd/Makefile b/cmd/Makefile
+index 68f03fc6..96529858 100644
+--- a/cmd/Makefile
++++ b/cmd/Makefile
+@@ -210,6 +210,7 @@ obj-$(CONFIG_CMD_USB) += usb.o disk.o
+ obj-$(CONFIG_CMD_VIDCONSOLE) += video.o
+ 
+ obj-$(CONFIG_CMD_FASTBOOT) += fastboot.o
++obj-$(CONFIG_CMD_KARIO_FASTBOOT) += kario_fastboot.o
+ obj-$(CONFIG_CMD_FS_UUID) += fs_uuid.o
+ 
+ obj-$(CONFIG_CMD_USB_MASS_STORAGE) += usb_mass_storage.o
+diff --git a/drivers/fastboot/fb_command.c b/drivers/fastboot/fb_command.c
+index 791088bc..320ef0e5 100644
+--- a/drivers/fastboot/fb_command.c
++++ b/drivers/fastboot/fb_command.c
+@@ -129,6 +129,11 @@ static const struct {
+ 	},
+ };
+ 
++bool __weak fastboot_board_command(const char *cmd_string, char *response, int *cmd)
++{
++	return false;
++}
++
+ /**
+  * fastboot_handle_command - Handle fastboot command
+  *
+@@ -142,6 +147,9 @@ int fastboot_handle_command(char *cmd_string, char *response)
+ 	int i;
+ 	char *cmd_parameter;
+ 
++	if (fastboot_board_command(cmd_string, response, &i))
++		return i;
++
+ 	cmd_parameter = cmd_string;
+ 	strsep(&cmd_parameter, ":");
+ 
+diff --git a/include/fastboot.h b/include/fastboot.h
+index b106d617..ec20aaff 100644
+--- a/include/fastboot.h
++++ b/include/fastboot.h
+@@ -156,6 +156,21 @@ void fastboot_handle_boot(int command, bool success);
+  */
+ int fastboot_handle_command(char *cmd_string, char *response);
+ 
++/**
++ * fastboot_board_command() - A board's answer, asked before U-Boot's
++ *
++ * A board overrides this for commands U-Boot does not have, and to refuse
++ * commands (a locked device).
++ *
++ * @cmd_string: The command as the host sent it
++ * @response: Pointer to fastboot response buffer
++ * @cmd: When the board answered: the command whose reaction follows the
++ *	response (a boot, a reboot), or -1
++ *
++ * Return: true when the board answered, false to leave it to U-Boot
++ */
++bool fastboot_board_command(const char *cmd_string, char *response, int *cmd);
++
+ /**
+  * fastboot_data_remaining() - return bytes remaining in current transfer
+  *

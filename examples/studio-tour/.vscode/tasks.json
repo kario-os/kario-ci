@@ -1,0 +1,37 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "kario: debug",
+      "type": "process",
+      "command": "kario",
+      "args": [
+        "run",
+        "-device",
+        "bar-t9",
+        "-preview",
+        "127.0.0.1:8790",
+        "-watch",
+        "-inspect",
+        "127.0.0.1:9229",
+        "-brk",
+        "${workspaceFolder}"
+      ],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "kario",
+        "pattern": {
+          "regexp": "^(.+):(\\d+):(\\d+): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "message": 4
+        },
+        "background": {
+          "beginsPattern": "^kario run: .* under Node\\.js",
+          "endsPattern": "^PHONE-PREVIEW: "
+        }
+      }
+    }
+  ]
+}

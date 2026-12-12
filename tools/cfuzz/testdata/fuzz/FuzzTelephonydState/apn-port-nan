@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\x10\x00\x00\x00\x00{\"carriers\":{\"46000\":{\"apns\":[{\"id\":\"u1\",\"name\":\"x\",\"apn\":\"x\",\"types\":[\"mms\"],\"mms_port\":nan}]}}}\x00\x00\x00")

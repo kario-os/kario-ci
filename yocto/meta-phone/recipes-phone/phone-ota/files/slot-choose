@@ -1,0 +1,196 @@
+# choose <dir>: the slot to boot, from <dir>/boot (sourced by slot-init and
+# phone-ota's rauc-boot; the delta hook, ota-test, kario-bsp's rauc-abl and
+# phone-bootctl's rauc-bootctl read and write the boot state with
+# state_read and state_save).
+# A newly installed slot has tries; each boot of it spends one, and once
+# they are spent without the slot being marked good, the last good slot
+# boots again. The decision is written back before the slot starts.
+# The state is parsed, never run: a slot is a or b, tries a number. It is
+# written whole and twice (state_save): <file> and its copy <file>.bak,
+# each the four lines older systems read and an md5= line over them
+# (busybox here has md5sum, not sha256sum or cksum).
+
+# state <file>: slot, good, tries and booted from <file>, else from its
+# copy. With neither whole, the slot known to have booted is all three:
+# the one running, else the one a booted= line still names, else the only
+# one with a descriptor (a half-written slot has none); slot a only when
+# none is. It says so on stderr, and fails when neither copy was whole.
+# A copy older than <file> (state_copy_older) is read all the same: it is
+# what this system last wrote, at a start or a change; the older system's
+# changes since are lost.
+state() {
+	if state_read "$1"; then
+		return 0
+	fi
+	if state_read "$1.bak"; then
+		if state_copy_older "$1"; then
+			echo "$1 is damaged: read its copy, which is older (an older system wrote $1 alone since)" >&2
+		else
+			echo "$1 is damaged: read its copy" >&2
+		fi
+		return 0
+	fi
+	known=$(state_running) why="the slot running"
+	if ! state_one "$known"; then
+		known=$(sed -n 's/^booted=\([ab]\)$/\1/p' "$1" 2> /dev/null) why="the slot that booted last"
+		state_one "$known" || known=$(sed -n 's/^booted=\([ab]\)$/\1/p' "$1.bak" 2> /dev/null)
+	fi
+	if ! state_one "$known"; then
+		known='' why="the only slot with a descriptor"
+		for s in a b; do
+			[ ! -f "${1%/*}/rootfs_$s.verity" ] || known=$known$s
+		done
+	fi
+	state_one "$known" || known=a why="no slot is known to have booted"
+	echo "$1 and its copy are damaged: slot $known, $why" >&2
+	slot=$known good=$known tries=0 booted=$known
+	return 1
+}
+
+# state_read <file>: slot, good, tries and booted if <file> is whole: its
+# md5= line sums them as state_save writes them, or (an older system's)
+# it has no md5= line, and a slot and a good one; tries are 0 and booted
+# the slot where such a file does not say, as older systems read it.
+state_read() {
+	slot=$(sed -n 's/^slot=\([ab]\)$/\1/p' "$1" 2> /dev/null)
+	good=$(sed -n 's/^good=\([ab]\)$/\1/p' "$1" 2> /dev/null)
+	tries=$(sed -n 's/^tries=\([0-9]\{1,2\}\)$/\1/p' "$1" 2> /dev/null)
+	booted=$(sed -n 's/^booted=\([ab]\)$/\1/p' "$1" 2> /dev/null)
+	if grep -q '^md5=' "$1" 2> /dev/null; then
+		[ "$(sed -n 's/^md5=//p' "$1")" = "$(state_sum)" ] && state_valid
+		return
+	fi
+	if ! state_one "$slot" || ! state_one "$good"; then
+		return 1
+	fi
+	state_one "$booted" || booted=$slot
+	state_valid || tries=0
+}
+
+# state_save <file>: slot, good, tries and booted into <file> and its copy
+# <file>.bak. Both new files are synced before either rename, and <file>
+# is renamed (and synced) before its copy: a power cut, or storage that
+# damages one of them, leaves at least one whole.
+state_save() {
+	state_valid || return 1
+	sum=$(state_sum)
+	[ ${#sum} = 32 ] || return 1
+	for f in "$1.new" "$1.bak.new"; do
+		printf 'slot=%s\ngood=%s\ntries=%s\nbooted=%s\nmd5=%s\n' "$slot" "$good" "$tries" "$booted" "$sum" > "$f" || return 1
+	done
+	sync && mv "$1.new" "$1" && sync && mv "$1.bak.new" "$1.bak" && sync
+}
+
+# state_copy_older <file>: <file> was written after its copy (state_save
+# writes the copy last), so by an older system, which writes <file> alone.
+# In whole seconds, as busybox's test compares them.
+state_copy_older() {
+	# shellcheck disable=SC3013 # busybox's test has -nt
+	[ "$1" -nt "$1.bak" ]
+}
+
+state_sum() {
+	printf 'slot=%s\ngood=%s\ntries=%s\nbooted=%s\n' "$slot" "$good" "$tries" "$booted" | md5sum | sed 's/ .*//'
+}
+
+state_one() {
+	case $1 in a | b) return 0 ;; esac
+	return 1
+}
+
+state_valid() {
+	if ! state_one "$slot" || ! state_one "$good" || ! state_one "$booted"; then
+		return 1
+	fi
+	case $tries in [0-9] | [0-9][0-9]) return 0 ;; esac
+	return 1
+}
+
+# state_running: the slot whose dm-verity device is open, the running
+# system's (nothing in the initramfs before it opens one).
+state_running() {
+	r=
+	for s in a b; do
+		[ ! -e "${PHONE_SLOT_DEVICES:-/dev/mapper}/root_$s" ] || r=$r$s
+	done
+	if state_one "$r"; then
+		echo "$r"
+	fi
+}
+
+choose() {
+	state "$1/boot"
+	if [ "$slot" != "$good" ]; then
+		if [ "$tries" -gt 0 ]; then
+			tries=$((tries - 1))
+		else
+			echo "slot $slot never came up healthy, back to slot $good" >&2
+			slot=$good
+		fi
+	fi
+	save_state "$1"
+	echo "$slot"
+}
+
+# refuse <dir>: the slot choose picked failed verification; the last good one
+# boots instead and stays primary, the refused slot gets no more tries.
+refuse() {
+	state "$1/boot"
+	echo "slot $slot failed verification, back to slot $good" >&2
+	slot=$good
+	tries=0
+	save_state "$1"
+	echo "$slot"
+}
+
+# save_state <dir>: the state, the slot chosen being the one booted.
+save_state() {
+	booted=$slot
+	state_save "$1/boot" || echo "cannot write $1/boot" >&2
+}
+
+# A slot marked good keeps the root hash it had then in
+# <dir>/rootfs_<slot>.good (rauc-boot; the factory's state partition has
+# both slots', phone-verity.bbclass): the slot slot-init falls back to when
+# the good one fails verification must have been good as it is now. RAUC's
+# backend drops it before the slot is written; a slot written by a system
+# that does not has another root hash.
+
+# good_mark <dir> <slot>: the slot as it is now, marked good.
+good_mark() {
+	h=$(root_hash "$1/rootfs_$2.verity")
+	[ -n "$h" ] || return 1
+	printf 'root_hash=%s\n' "$h" > "$1/rootfs_$2.good.new" && sync && mv "$1/rootfs_$2.good.new" "$1/rootfs_$2.good" && sync
+}
+
+# ever_good <dir> <slot>: the slot as it is now was marked good.
+ever_good() {
+	h=$(root_hash "$1/rootfs_$2.verity")
+	[ -n "$h" ] && [ "$(root_hash "$1/rootfs_$2.good")" = "$h" ]
+}
+
+root_hash() {
+	sed -n 's/^root_hash=\([0-9a-f]\{64\}\)$/\1/p' "$1" 2> /dev/null
+}
+
+# fell_back <dir> <from> <to>: the good slot <from> failed verification and
+# <to> started instead (slot-init): <to> is the good slot and primary,
+# <from> loses its good mark, so it is never fallen back to before it is
+# marked good again, and the fallback is recorded (fallback_note). The
+# record goes first: a power cut before the state is written falls back
+# again at the next start.
+fell_back() {
+	rm -f "$1/rootfs_$2.good"
+	fallback_note "$@"
+	echo "slot $2 failed verification, slot $3 started instead" >&2
+	slot=$3 good=$3 tries=0
+	save_state "$1"
+}
+
+# fallback_note <dir> <from> <to>: <dir>/fallback names both slots and the
+# boot (the kernel's boot_id) for the system to tell; parsed, never run.
+fallback_note() {
+	id=$(cat "${PHONE_BOOT_ID:-/proc/sys/kernel/random/boot_id}" 2> /dev/null)
+	printf 'from=%s\nto=%s\nboot=%s\n' "$2" "$3" "$id" > "$1/fallback.new" && sync && mv "$1/fallback.new" "$1/fallback" && sync ||
+		echo "cannot write $1/fallback" >&2
+}

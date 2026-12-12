@@ -1,0 +1,745 @@
+# CI for the platform repository (docs/38-contributing.md). It runs for pull
+# requests and by hand only: scripts/ci-plan.py maps a pull request's changed
+# files to the jobs that must run; a run by hand runs them all (after
+# publishing to main: gh workflow run platform). The cheap checks run
+# first, the builds and tests after them; checks and libfuzzer-replay run
+# whatever changed. Branch protection requires one check, pr-ok: it passes
+# only if every job passed or was left out by the plan. Every pull request
+# must also be signed off (DCO).
+name: platform
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CXX23: g++-14
+  GOFLAGS: -mod=vendor
+  ACTIONLINT_VERSION: 1.7.12
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      all: ${{ steps.plan.outputs.all }}
+      go: ${{ steps.plan.outputs.go }}
+      go_packages: ${{ steps.plan.outputs.go_packages }}
+      go_make: ${{ steps.plan.outputs.go_make }}
+      go_files: ${{ steps.plan.outputs.go_files }}
+      selftest: ${{ steps.plan.outputs.selftest }}
+      cts: ${{ steps.plan.outputs.cts }}
+      pixel: ${{ steps.plan.outputs.pixel }}
+      telephonyd: ${{ steps.plan.outputs.telephonyd }}
+      mm: ${{ steps.plan.outputs.mm }}
+      capi: ${{ steps.plan.outputs.capi }}
+      jsrt: ${{ steps.plan.outputs.jsrt }}
+      paint: ${{ steps.plan.outputs.paint }}
+      gui: ${{ steps.plan.outputs.gui }}
+      ts: ${{ steps.plan.outputs.ts }}
+      node: ${{ steps.plan.outputs.node }}
+      sku: ${{ steps.plan.outputs.sku }}
+      yocto: ${{ steps.plan.outputs.yocto }}
+      docs: ${{ steps.plan.outputs.docs }}
+      workflows: ${{ steps.plan.outputs.workflows }}
+      shell_scripts: ${{ steps.plan.outputs.shell_scripts }}
+      shell_scripts_new: ${{ steps.plan.outputs.shell_scripts_new }}
+      race: ${{ steps.plan.outputs.race }}
+      race_packages: ${{ steps.plan.outputs.race_packages }}
+      race_shell: ${{ steps.plan.outputs.race_shell }}
+      jsrt_sanitize: ${{ steps.plan.outputs.jsrt_sanitize }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      # A pull request's checkout is its merge commit: HEAD^1 is the base it
+      # merges into.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: What this change needs (scripts/ci-plan.py)
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+        run: python3 scripts/ci-plan.py --event "$EVENT" --base HEAD^1 --head HEAD --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
+  checks:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      - name: phone-paint's crates for all platforms (license-check reads their licences)
+        run: cd paint && cargo fetch --locked
+      - name: Repository conventions (make test runs them too)
+        run: |
+          rc=0
+          check() { echo "::group::$*"; "$@" || rc=1; echo "::endgroup::"; }
+          check python3 scripts/no-chinese.py
+          check python3 scripts/i18n-check.py --strict zh-Hant --strict es
+          check python3 scripts/const-check.py
+          check python3 scripts/license-check.py
+          check python3 scripts/docs-links.py docs
+          check python3 scripts/docs-en-check.py
+          check python3 scripts/binary-check.py
+          check python3 scripts/statefile-check.py
+          check python3 tools/gomodinc.py --check yocto/meta-phone/recipes-phone/phone-fw phone-fw
+          exit $rc
+      - name: The bootloader's rules (boot/policy, with the sanitizers)
+        run: make bootpolicy-test
+      - name: The CI and build scripts' tests
+        run: |
+          python3 -m unittest scripts/ci_plan_test.py scripts/ai_review_test.py scripts/yocto_check_test.py \
+            scripts/yocto_jobs_test.py scripts/doctor_test.py scripts/coverage_test.py scripts/binary_check_test.py \
+            scripts/docs_links_test.py scripts/docs_en_check_test.py scripts/kario_bsp_test.py scripts/i18n_check_test.py scripts/statefile_check_test.py tools/gomodinc_test.py \
+            tools/kernel_contract_test.py tools/ucm_from_mixer_test.py
+      - name: gofmt (changed Go files)
+        if: needs.plan.outputs.go_files != ''
+        env:
+          FILES: ${{ needs.plan.outputs.go_files }}
+        run: |
+          rc=0
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            if [ -n "$(gofmt -l -- "$f")" ]; then echo "::error file=$f::not formatted: gofmt -w $f"; rc=1; fi
+          done <<< "$FILES"
+          exit $rc
+      - name: go vet (the packages the plan tests)
+        if: needs.plan.outputs.go == 'true'
+        env:
+          PKGS: ${{ needs.plan.outputs.go_packages }}
+        run: |
+          read -ra pkgs <<< "$PKGS"
+          go vet -composites=false "${pkgs[@]}"
+      - name: shellcheck (changed scripts; errors fail, and warnings too in a new script)
+        if: needs.plan.outputs.shell_scripts != ''
+        env:
+          FILES: ${{ needs.plan.outputs.shell_scripts }}
+          NEW: ${{ needs.plan.outputs.shell_scripts_new }}
+        run: |
+          rc=0
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            opts=(--format=gcc)
+            head -c2 -- "$f" | grep -q '^#!' || opts+=(--shell=sh)
+            sev=error
+            if grep -qxF -- "$f" <<< "$NEW"; then sev=warning; fi
+            shellcheck "${opts[@]}" --severity=warning -- "$f" | sed -E 's/^(.+):([0-9]+):([0-9]+): [a-z]+: /::warning file=\1,line=\2,col=\3::/' || true
+            shellcheck "${opts[@]}" --severity="$sev" -- "$f" > /dev/null || { echo "::error file=$f::shellcheck --severity=$sev fails"; rc=1; }
+          done <<< "$FILES"
+          exit $rc
+      - name: actionlint (workflows)
+        if: needs.plan.outputs.workflows == 'true'
+        run: |
+          curl -fsSL -o /tmp/actionlint.tar.gz "https://github.com/rhysd/actionlint/releases/download/v$ACTIONLINT_VERSION/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "$ACTIONLINT_SHA256  /tmp/actionlint.tar.gz" | sha256sum -c --quiet
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+          /tmp/actionlint -color
+      # paint/ and gui/ are not rustfmt-formatted yet: a crate's formatting is
+      # enforced once it has a rustfmt.toml (its style, after one cargo fmt).
+      - name: rustfmt (paint/, gui/)
+        if: needs.plan.outputs.paint == 'true' || needs.plan.outputs.gui == 'true'
+        env:
+          PAINT: ${{ needs.plan.outputs.paint }}
+          GUI: ${{ needs.plan.outputs.gui }}
+        run: |
+          rc=0
+          for c in paint gui; do
+            if [ "$c" = paint ] && [ "$PAINT" != true ]; then continue; fi
+            if [ "$c" = gui ] && [ "$GUI" != true ]; then continue; fi
+            if out=$(cd "$c" && cargo fmt --check 2>&1); then
+              echo "$c: formatted"
+            elif [ -f "$c/rustfmt.toml" ] || [ -f "$c/.rustfmt.toml" ]; then
+              printf '%s\n' "$out"
+              echo "::error::$c: cargo fmt --check fails (cd $c && cargo fmt)"
+              rc=1
+            else
+              n=$(grep -c '^Diff in' <<< "$out" || true)
+              echo "::warning::$c: rustfmt would change $n places; not enforced until $c/ has a rustfmt.toml"
+            fi
+          done
+          exit $rc
+
+  dco:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Every commit signed off (git commit -s)
+        env:
+          BASE: ${{ github.base_ref }}
+        run: sh scripts/check-dco.sh "origin/$BASE..HEAD"
+
+  go:
+    needs: [plan, checks]
+    if: needs.plan.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      KARIO_JSRT_REQUIRED: ${{ contains(needs.plan.outputs.go_make, 'jsrt') && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # The Node.js the tests start (jsrt's node engine, cmd/kario, the
+      # shell's, tools/cfuzz's, the calendar's): the oldest major kario
+      # supports, not whichever the runner image has; node-newest runs the
+      # runtime's tests on the newest.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Toolchain for telephonyd, the C SDK and kario-jsrt; ffmpeg for the media tests
+        run: sudo apt-get update && sudo apt-get install -y g++-14 cmake ninja-build pkg-config libsystemd-dev libcurl4-openssl-dev ffmpeg
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      - name: What the tests run, built and unit-tested as make test does
+        if: needs.plan.outputs.go_make != ''
+        env:
+          TARGETS: ${{ needs.plan.outputs.go_make }}
+        run: |
+          read -ra targets <<< "$TARGETS"
+          make "${targets[@]}"
+      - name: Go tests of the changed packages and of those that depend on them
+        env:
+          PKGS: ${{ needs.plan.outputs.go_packages }}
+        run: |
+          read -ra pkgs <<< "$PKGS"
+          # The shell's scenario runs its parts at once, each a stack of
+          # processes: beside it the other packages' timed tests starve on
+          # the runner's few cores, so it runs after them.
+          mapfile -t all < <(go list "${pkgs[@]}")
+          rest=() shell=()
+          for p in "${all[@]}"; do
+            if [ "$p" = github.com/kario-os/kario/shell ]; then shell+=("$p"); else rest+=("$p"); fi
+          done
+          [ ${#rest[@]} -eq 0 ] || go test -count=1 -timeout 30m "${rest[@]}"
+          [ ${#shell[@]} -eq 0 ] || go test -count=1 -timeout 30m "${shell[@]}"
+
+  # The race-clean packages' tests again under the race detector, those of
+  # them the go job runs (scripts/ci-plan.py RACE_PKGS: every package with
+  # tests but the RACE_LEFT_OUT names, which stop in opus-go): the shell's in
+  # race-shell, every other one here, each on a runner of its own: under it
+  # the shell's take about 2.6 times as long as without, and beside its
+  # scenario the other packages' timed tests starve (docs/38-contributing.md
+  # §2, docs/40-testing.md §7).
+  race:
+    needs: [plan, checks]
+    if: needs.plan.outputs.race == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      KARIO_JSRT_REQUIRED: ${{ contains(needs.plan.outputs.go_make, 'jsrt') && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # The shell's tests start Node.js: the go job's.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Toolchain for telephonyd, the C SDK and kario-jsrt; ffmpeg for the media tests
+        run: sudo apt-get update && sudo apt-get install -y g++-14 cmake ninja-build pkg-config libsystemd-dev libcurl4-openssl-dev ffmpeg
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      - name: What the tests run, built as make test does
+        if: needs.plan.outputs.go_make != ''
+        env:
+          TARGETS: ${{ needs.plan.outputs.go_make }}
+        run: |
+          read -ra targets <<< "$TARGETS"
+          make "${targets[@]}"
+      - name: Their tests with -race
+        env:
+          PKGS: ${{ needs.plan.outputs.race_packages }}
+        run: |
+          read -ra pkgs <<< "$PKGS"
+          go test -race -count=1 -timeout 30m "${pkgs[@]}"
+
+  race-shell:
+    needs: [plan, checks]
+    if: needs.plan.outputs.race_shell == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      KARIO_JSRT_REQUIRED: ${{ contains(needs.plan.outputs.go_make, 'jsrt') && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # The shell's tests start Node.js: the go job's.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Toolchain for telephonyd, the C SDK and kario-jsrt; ffmpeg for the media tests
+        run: sudo apt-get update && sudo apt-get install -y g++-14 cmake ninja-build pkg-config libsystemd-dev libcurl4-openssl-dev ffmpeg
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      - name: What the tests run, built as make test does
+        if: needs.plan.outputs.go_make != ''
+        env:
+          TARGETS: ${{ needs.plan.outputs.go_make }}
+        run: |
+          read -ra targets <<< "$TARGETS"
+          make "${targets[@]}"
+      - name: The shell's tests with -race
+        run: go test -race -count=1 -timeout 30m ./shell
+
+  # kario-jsrt's tests again against its builds with AddressSanitizer and
+  # UBSan and with ThreadSanitizer, each on a runner of its own beside the go
+  # job when that runs them (docs/40-testing.md §8).
+  jsrt-sanitize:
+    needs: [plan, checks]
+    if: needs.plan.outputs.jsrt_sanitize == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [asan, tsan]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # jsrt's node engine cases run here too: the go job's Node.js.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Toolchain for kario-jsrt
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build pkg-config libcurl4-openssl-dev
+      # The sanitizers' shadow memory needs the address space the kernel's
+      # widest randomization may hand out.
+      - name: Address randomization the sanitizers' runtimes can live with
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      - name: kario-jsrt's tests under the sanitizer
+        env:
+          SANITIZER: ${{ matrix.sanitizer }}
+        run: make "jsrt-$SANITIZER"
+
+  # The Node.js runtime's tests again on the newest Node.js major, the other
+  # jobs' being on the oldest: the two majors' fetch differ (undici 6 and 7,
+  # jsrt/fetchhead_test.go). kario-jsrt is not built, so its own cases skip
+  # here; the go job runs them.
+  node-newest:
+    needs: [plan, checks]
+    if: needs.plan.outputs.node == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      - name: jsrt's node engine cases and cmd/kario's tests
+        run: |
+          rc=0
+          go test -count=1 -timeout 8m -run 'Node|Fetch' ./jsrt || rc=1
+          go test -count=1 -timeout 8m ./cmd/kario || rc=1
+          exit $rc
+
+  telephonyd:
+    needs: [plan, checks]
+    if: needs.plan.outputs.telephonyd == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (C++23; sd-bus for the ModemManager backend)
+        run: sudo apt-get update && sudo apt-get install -y g++-14 cmake ninja-build pkg-config libsystemd-dev
+      - name: telephonyd builds and its unit test passes
+        run: make telephonyd
+
+  # Every run, whatever the plan: each libFuzzer target once over its
+  # committed seeds (tools/cfuzz/testdata/libfuzzer), no fuzzing; a crash,
+  # leak or timeout fails it. The fuzzing itself is fuzz-weekly's and
+  # fuzz's (docs/17-app-sandbox.md §9.2).
+  libfuzzer-replay:
+    needs: [plan, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASAN_SYMBOLIZER_PATH: /usr/lib/llvm-19/bin/llvm-symbolizer
+    steps:
+      - uses: actions/checkout@v4
+      # clang 19 at least, as fuzz.yml says; llvm-19 for the symbolizer.
+      - name: Toolchain (the harnesses' C++23; clang and its libFuzzer runtime)
+        run: sudo apt-get update && sudo apt-get install -y g++-14 clang-19 libclang-rt-19-dev llvm-19
+      - name: Each libFuzzer target over its seeds (make fuzz-libfuzzer-replay)
+        run: make fuzz-libfuzzer-replay LF_CC=clang-19 LF_CXX=clang++-19 FUZZBIN="$RUNNER_TEMP/bin" FUZZOUT="$RUNNER_TEMP/crashers"
+      # A seed that fails is written as <target>-crash-<its sha1> (or leak-,
+      # timeout-): the same bytes as the seed file with that sha1sum.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: libfuzzer-replay-crashers
+          path: ${{ runner.temp }}/crashers/
+          if-no-files-found: ignore
+
+  mm:
+    needs: [plan, checks]
+    if: needs.plan.outputs.mm == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: The ModemManager backend against mock_mm.py over D-Bus (Podman)
+        run: make mm-selftest
+
+  capi:
+    needs: [plan, checks]
+    if: needs.plan.outputs.capi == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: sudo apt-get update && sudo apt-get install -y g++-14 cmake ninja-build
+      - name: The C SDK and its C++ sample app build, its test passes
+        run: make capi
+
+  sku:
+    needs: [plan, checks]
+    if: needs.plan.outputs.sku == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # tools/slot_avb_test.py builds cmd/phone-avb.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      # make sku-check fetches kario-bsp at the commit yocto/kas/phone-fajita.yml
+      # pins (scripts/kario-bsp.py), and fails when it cannot.
+      - name: Every SKU checks out, the 6T's machine in kario-bsp's layers
+        run: make sku-check
+
+  paint:
+    needs: [plan, checks]
+    if: needs.plan.outputs.paint == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            paint/target
+          key: cargo-paint-${{ runner.os }}-${{ hashFiles('paint/Cargo.lock') }}
+          restore-keys: cargo-paint-${{ runner.os }}-
+      - name: clippy (its default levels; an error fails)
+        working-directory: paint
+        run: cargo clippy --locked --all-targets
+      # The text, snapshot and warm-up tests draw with the device's Noto Sans
+      # CJK, the GPU path's tests with Mesa's EGL and GLES 2 on llvmpipe
+      # (gpu.rs opens libEGL.so.1, whose surfaceless platform is Mesa's
+      # libEGL_mesa.so.0, and libGLESv2.so.2); without them each prints
+      # "no fonts: skipped" or "no GPU (...): skipped" and passes. A test
+      # that cannot run on llvmpipe says why in other words.
+      - name: CJK fonts (the device's Noto Sans CJK); Mesa's EGL and GLES 2 (llvmpipe)
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk libegl1 libegl-mesa0 libgles2
+      - name: phone-paint's tests (none skipped for want of a font or a GPU)
+        working-directory: paint
+        shell: bash
+        run: |
+          cargo test --profile checked --locked -- --show-output 2>&1 | tee "$RUNNER_TEMP/paint-test.log"
+          rc=0
+          n=$(grep -c 'no fonts: skipped' "$RUNNER_TEMP/paint-test.log" || true)
+          if [ "$n" != 0 ]; then
+            echo "::error::$n of phone-paint's tests skipped for want of a font"
+            rc=1
+          fi
+          n=$(grep -c 'no GPU' "$RUNNER_TEMP/paint-test.log" || true)
+          if [ "$n" != 0 ]; then
+            echo "::error::$n of phone-paint's tests skipped for want of a GPU (Mesa's EGL on llvmpipe)"
+            rc=1
+          fi
+          exit "$rc"
+
+  gui:
+    needs: [plan, checks]
+    if: needs.plan.outputs.gui == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            gui/target
+          key: cargo-gui-${{ runner.os }}-${{ hashFiles('gui/Cargo.lock') }}
+          restore-keys: cargo-gui-${{ runner.os }}-
+      - name: clippy (its default levels; an error fails)
+        working-directory: gui
+        run: cargo clippy --locked --all-targets
+      # The auth screen tests measure Chinese lines; without a CJK font a line
+      # of only Chinese draws nothing.
+      - name: CJK fonts (the device's Noto Sans CJK)
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+      - name: phone-gui builds and its tests pass
+        working-directory: gui
+        run: cargo build --release --locked && cargo test --release --locked
+
+  ts:
+    needs: [plan, checks]
+    if: needs.plan.outputs.ts == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ide/vscode/package-lock.json
+      - name: Kario Studio builds and its tests pass
+        working-directory: ide/vscode
+        run: npm ci && npm test
+      # cmd/kario/template is a project kario new writes; cmd/kario's tests
+      # check what it writes.
+      - name: The TypeScript projects type-check (tsc of ide/vscode's lockfile)
+        run: |
+          rc=0
+          while IFS= read -r -d '' c; do
+            d=$(dirname -- "$c")
+            case "$d" in ide/vscode|cmd/kario/template) continue;; esac
+            echo "tsc -p $d"
+            ide/vscode/node_modules/.bin/tsc -p "$d" || rc=1
+          done < <(git ls-files -z -- '*tsconfig.json')
+          exit $rc
+
+  selftest:
+    needs: [plan, checks]
+    if: needs.plan.outputs.selftest == 'true' || needs.plan.outputs.cts == 'true'
+    runs-on: ubuntu-24.04
+    # The tests' own limits are on their steps: a slow package mirror (apt
+    # once took 41 minutes) must not cut a test short.
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Toolchain for telephonyd (C++23, sd-bus for its ModemManager backend); ffmpeg for the video case
+        run: sudo apt-get update && sudo apt-get install -y g++-14 cmake ninja-build pkg-config libsystemd-dev libcurl4-openssl-dev ffmpeg
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      # Each suite runs its cases one after another and grows with every
+      # release: 24-25 minutes each on the runner at 326 cases (2026-12).
+      - name: Built-in selftest (text renderer), its snapshots compared with shell/testdata/snapshots
+        if: needs.plan.outputs.selftest == 'true'
+        timeout-minutes: 40
+        run: make selftest
+      - name: Compatibility run, signed report verified
+        if: needs.plan.outputs.cts == 'true'
+        timeout-minutes: 40
+        run: make cts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cts-report
+          path: build/cts-report*.json*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-junit
+          path: build/selftest-junit.xml
+      # diff/: how the snapshots that differ from their baselines differ.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-snapshots
+          path: build/snapshots/
+
+  pixel:
+    needs: [plan, checks]
+    if: needs.plan.outputs.pixel == 'true'
+    runs-on: ubuntu-24.04
+    # As the selftest job's: the limit that matters is the test step's.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            paint/target
+          key: cargo-pixel-${{ runner.os }}-${{ hashFiles('paint/Cargo.lock') }}
+          restore-keys: cargo-pixel-${{ runner.os }}-
+      - name: Toolchain; the CJK font the renderers draw with
+        run: sudo apt-get update && sudo apt-get install -y g++-14 cmake ninja-build pkg-config libsystemd-dev libcurl4-openssl-dev ffmpeg fonts-noto-cjk
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      # The PNGs of the pixel baselines (git holds their hashes): a passing
+      # run saves them, a failing one draws its differences against them.
+      - uses: actions/cache@v4
+        with:
+          path: build/pixel-baseline
+          key: pixel-baseline-${{ runner.os }}-${{ hashFiles('shell/testdata/snapshots/pixel/**') }}
+          restore-keys: pixel-baseline-${{ runner.os }}-
+      # shell/testdata/snapshots has no pixel baselines for this runner's
+      # fonts yet: PIXEL_NO_BASELINES=1 draws the screens and compares none
+      # rather than failing (docs/40-testing.md §2, §7).
+      - name: The selftest drawn by phone-paint on the three form factors, compared with shell/testdata/snapshots
+        timeout-minutes: 45
+        run: make pixel-selftest PIXEL_NO_BASELINES=1
+      # <form factor>/diff/: the snapshots that differ; snapshots.json: this
+      # run's hashes, which become the baselines copied over the file the
+      # log names (docs/40-testing.md §2, §7).
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pixel-snapshots
+          path: build/pixel/
+
+  yocto:
+    needs: [plan, checks]
+    if: needs.plan.outputs.yocto == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: The layer without an image build (scripts/yocto-check.py)
+        run: python3 scripts/yocto-check.py
+      - name: The bring-up wake lock held only while a computer has the USB console configured, against a fake sysfs (yocto/bringup-awake-test.py)
+        run: python3 yocto/bringup-awake-test.py
+      - name: The OnePlus 6T's flashing, backup and restore against a simulated phone (yocto/fajita-flash-test.py)
+        run: python3 yocto/fajita-flash-test.py
+      - name: The image check of kernel module signatures (yocto/modsig-test.py)
+        run: python3 yocto/modsig-test.py
+      - name: kario-bsp at the commit yocto/kas/phone-fajita.yml pins (scripts/kario-bsp.py)
+        run: make bsp-fetch
+      - name: The image check that each service can run as its user on the system bus, with kario-bsp's q6voiced (yocto/svcusers-test.py)
+        run: KARIO_BSP_LAYERS=$(python3 scripts/kario-bsp.py layers build/kario-bsp) python3 yocto/svcusers-test.py
+      - name: The image check that an image on phone-paint's GPU path has a Mesa driver for its board's GPU (yocto/gpu-check-test.py)
+        run: python3 yocto/gpu-check-test.py
+      - name: binutils' AArch64 objdump, for the image check of the board's processor
+        run: sudo apt-get update && sudo apt-get install -y binutils-aarch64-linux-gnu
+      - name: The image check that no program uses instructions the board's processor lacks (yocto/cpu-check-test.py)
+        run: python3 yocto/cpu-check-test.py
+      - name: The firmware built-in drivers load from the initramfs, the OnePlus 6T's GPU with kario-bsp's firmware (yocto/initramfs-firmware-test.py)
+        run: KARIO_BSP_LAYERS=$(python3 scripts/kario-bsp.py layers build/kario-bsp) python3 yocto/initramfs-firmware-test.py
+      - name: The delta bundle's padding against dm-verity's read-ahead (yocto/verity-pad-test.py)
+        run: sudo apt-get update && sudo apt-get install -y squashfs-tools && python3 yocto/verity-pad-test.py
+      - name: The super image of dynamic partitions and the initramfs mapping the root slots from it (yocto/super-test.py)
+        run: python3 yocto/super-test.py
+      - name: The slots' vbmeta image made with the vendored avbtool and checked by its verify_image (yocto/avb-test.py)
+        run: python3 yocto/avb-test.py
+      - name: The update test's label of this tree, a new file counting as a change (yocto/qemu-ota-delta-test.py)
+        run: python3 yocto/qemu-ota-delta-test.py
+      - name: The comparison of two GUI runs' screendumps (yocto/gui-compare-test.py)
+        run: python3 yocto/gui-compare-test.py
+      - name: The GUI drive's waiting for a slow renderer's screen to settle and its reading of the console (yocto/qemu-gui-drive-test.py)
+        run: python3 yocto/qemu-gui-drive-test.py
+      - name: The selftest's plan of emulators, their parts and time limits (yocto/selftest-plan-test.py)
+        run: python3 yocto/selftest-plan-test.py
+      - name: The selftest's emulators cut off at their own limits and named in the report, against a made-up runqemu (yocto/qemu-selftest-test.py)
+        run: python3 yocto/qemu-selftest-test.py
+      - name: The selftest's button presses from the QEMU monitor (yocto/qemu-buttons-test.py)
+        run: python3 yocto/qemu-buttons-test.py
+      - name: The files a QEMU machine hands over its console, with kernel lines printed inside them (yocto/qemu-console-test.py)
+        run: sudo apt-get update && sudo apt-get install -y busybox && python3 yocto/qemu-console-test.py
+      - name: btvirt with the layer's BlueZ patches under AddressSanitizer (yocto/btvirt-test.py)
+        run: python3 yocto/btvirt-test.py
+      - name: ModemManager's location engine unlock with the layer's patches under AddressSanitizer (yocto/mm-loc-unlock-test.py)
+        run: python3 yocto/mm-loc-unlock-test.py
+      - name: Rescue mode's QEMU driver against a fake QMP and console (yocto/qemu-rescue-test.py)
+        run: python3 yocto/qemu-rescue-test.py
+      - name: The U-Boot test's disk, records and boot runs, its records against the bootloader's rules (yocto/qemu-uboot-test.py)
+        run: python3 yocto/qemu-uboot-test.py
+      - name: The OnePlus 6T's U-Boot boot image check, kario_boot's boot image, GPT and ABL readers, against kario-bsp's machine (yocto/fajita-uboot-test.py)
+        run: KARIO_BSP_LAYERS=$(python3 scripts/kario-bsp.py layers build/kario-bsp) python3 yocto/fajita-uboot-test.py
+
+  # The one check branch protection requires. A job the plan left out is
+  # skipped, which GitHub would also report for a job skipped because one
+  # it needs failed: so every job is listed here, none may have failed or
+  # been cancelled, and each the plan asked for must have succeeded.
+  pr-ok:
+    if: always()
+    needs: [plan, checks, dco, go, race, race-shell, jsrt-sanitize, node-newest, telephonyd, libfuzzer-replay, mm, capi, sku, paint, gui, ts, selftest, pixel, yocto]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was left out by the plan
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          REQUIRED: ${{ needs.plan.outputs.jobs }}
+        run: |
+          {
+            echo "### pr-ok"
+            echo
+            echo "| Job | Result | The plan needs it |"
+            echo "|-----|--------|-------------------|"
+            jq -r --argjson r "${REQUIRED:-[]}" 'to_entries[] | .key as $k | "| \($k) | \(.value.result) | \(if ($r | any(. == $k)) then "yes" else "" end) |"' <<< "$NEEDS"
+          } >> "$GITHUB_STEP_SUMMARY"
+          bad=$(jq -r --argjson r "${REQUIRED:-[]}" '
+            . as $n
+            | [ (to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"),
+                ($r[] | select(($n[.].result // "missing") != "success") | "\(.): the plan needs it, but it is \($n[.].result // "not in this workflow")"),
+                (if $n.plan.result != "success" then "plan: \($n.plan.result)" else empty end),
+                (if $n.checks.result != "success" then "checks: \($n.checks.result)" else empty end) ]
+            | unique | .[]' <<< "$NEEDS")
+          if [ -n "$bad" ]; then
+            printf 'pr-ok: FAIL\n%s\n' "$bad"
+            exit 1
+          fi
+          echo "pr-ok: every job passed or was left out by the plan"
+
+  # The run history: only the newest 3 runs of each workflow stay, with
+  # their logs and artifacts (scripts/ci-prune.sh). A pull request from a
+  # fork has no token that may delete runs.
+  prune:
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [pr-ok]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete the runs past the newest 3 of each workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci-prune.sh "$GITHUB_REPOSITORY" 3

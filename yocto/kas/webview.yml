@@ -1,0 +1,45 @@
+header:
+  version: 14
+
+# The web view (WPE WebKit and phone-webview: web nodes, 14 §5), what an
+# image needs to show pages and nothing else. A SKU with web = true
+# includes it through its generated overlay (tools/sku.py); web.yml adds
+# what the QEMU web image compares and measures with.
+repos:
+  meta-openembedded:
+    url: https://git.openembedded.org/meta-openembedded
+    branch: wrynose
+    layers:
+      meta-oe:
+
+  # The commit the QEMU web image was built and tested with (WPE 2.52.6).
+  meta-webkit:
+    url: https://github.com/Igalia/meta-webkit
+    branch: wrynose
+    commit: 0546cc09a47bf900fc663026fc9e05d52cd9663f
+
+local_conf_header:
+  zz-web: |
+    PREFERRED_PROVIDER_virtual/wpebackend = "wpebackend-fdo"
+    # WPE renders through Mesa's EGL on its Wayland platform (wpebackend-fdo):
+    # Mesa gets back what phone-qemuarm64.yml's gpu section leaves out, its
+    # recipe's defaults for this distribution.
+    PACKAGECONFIG:append:pn-mesa = " video-codecs x11 vulkan wayland zink virtio"
+    # Only what a chat page needs plus video: WPE 2.52 image decoders include
+    # GStreamer headers unconditionally, and "video" is what pulls GStreamer in.
+    # Accessibility, WebRTC, inspector and speech stay off.
+    PACKAGECONFIG:pn-wpewebkit = "dfg-jit gbm jit unified-builds video woff2 wpe-legacy-api"
+    # PulseAudio would pull in bash (GPLv3, kept out of the image): pages play
+    # sound through the ALSA sink, and of GStreamer's good and bad plugins only
+    # those wpewebkit itself depends on are installed, not every plugin.
+    PACKAGECONFIG:remove:pn-gstreamer1.0-plugins-good = "pulseaudio"
+    PACKAGECONFIG:remove:pn-mpg123 = "pulseaudio"
+    # DejaVu Sans comes from meta-phone (the renderers' fallback face); meta-oe's
+    # full DejaVu recipe ships a package of the same name, so its mono and serif
+    # faces stay out (pages fall back to Noto CJK).
+    PREFERRED_RPROVIDER_ttf-dejavu-sans = "ttf-dejavu-sans"
+    RRECOMMENDS:wpewebkit:remove = "gstreamer1.0-plugins-good-meta gstreamer1.0-plugins-bad-meta ttf-dejavu-sans-mono ttf-dejavu-serif"
+    # WebKit unified sources need up to ~5.5 GB per compiler and the build user's
+    # cgroup is capped at 48 GB; 24 jobs got OOM-killed.
+    PARALLEL_MAKE:pn-wpewebkit = "-j 8"
+    PHONE_IMAGE_PACKAGES:append = " phone-webview"

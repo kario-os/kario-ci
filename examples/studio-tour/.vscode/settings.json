@@ -1,0 +1,6 @@
+{
+  // Preview the Views on Every Form Factor: the three form factors, a touch
+  // phone's screen (OnePlus 6T, 1080x2180 at 4.5x) and the flip phone SKU.
+  "kario.previewDevices": "bar-t9,bar-qwerty,communicator,bar-t9:1080x2180@4.5",
+  "kario.previewSkus": "ref-flip-qcm6490-4g"
+}

@@ -1,0 +1,44 @@
+{
+  "id": "com.example.setransit",
+  "name": "芯片交通卡示例",
+  "icon": "芯",
+  "description": "示例第三方应用：交通卡在安全芯片里，息屏、应用没开也能过闸机；经 se.* 读余额、充值（自测用）",
+  "version": "1.0",
+  "exec": "phone-app-setransit",
+  "order": 63,
+  "permissions": [
+    "nfc",
+    "secure_element"
+  ],
+  "nfc": [
+    {
+      "id": "transit",
+      "category": "other",
+      "description": "芯片交通卡",
+      "aids": ["F04B4152494F5345"],
+      "express": true,
+      "se": true,
+      "locales": {
+        "zh-Hant": "晶片交通卡",
+        "en": "Chip transit card",
+        "es": "Tarjeta de transporte en chip"
+      }
+    }
+  ],
+  "se_aids": ["F04B4152494F5345"],
+  "privacy": {},
+  "locales": {
+    "zh-Hant": {
+      "name": "晶片交通卡範例",
+      "description": "範例第三方應用程式：交通卡在安全晶片裡，螢幕關閉、應用程式沒開也能過閘機；經 se.* 讀餘額、儲值（自我測試用）"
+    },
+    "en": {
+      "name": "Transit SE Sample",
+      "description": "A sample third-party app whose transit card is in the secure element: gates take it with the screen off and the app closed; it reads the balance and tops up through se.* (for the selftest)"
+    },
+    "es": {
+      "name": "Ejemplo de transporte en chip",
+      "description": "Una app de terceros de ejemplo con la tarjeta de transporte en el elemento seguro: los tornos la aceptan con la pantalla apagada y la app cerrada; lee el saldo y recarga con se.* (para la autoprueba)"
+    }
+  }
+}

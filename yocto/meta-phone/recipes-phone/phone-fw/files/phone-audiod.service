@@ -1,0 +1,21 @@
+[Unit]
+# Socket-activated (phone-audiod.socket): started when the shell first connects.
+Requires=phone-audiod.socket
+After=phone-audiod.socket
+Description=Phone audio service (mixer, audio focus, system tones)
+# Never given up for good: the Shell on the screen wants it
+# (phone-display.service).
+StartLimitIntervalSec=0
+# The boot selftest starts its own instance, which needs the sound card.
+ConditionKernelCommandLine=!phone.selftest=1
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+ExecStart=/usr/bin/phone-audiod --run-dir /run/phone --sink auto
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=on-failure
+RestartSec=1

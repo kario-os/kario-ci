@@ -1,0 +1,418 @@
+#!/bin/sh
+# phone-initramfs' /init. On an A/B disk: the slot the state partition chooses
+# (slot-choose), opened read-only through dm-verity after its verity
+# descriptor's signature checks out against the update CA and its vbmeta
+# image against Kario's AVB key (slot-avb); a slot that fails boots the last
+# good one instead, and the good one that fails the other, once, if that
+# was marked good as it is (open_other). The data partition goes on /var/lib (made
+# anew first when a factory reset asked, data-wipe), the state partition on
+# /var/lib/slots. In every layout the data partition is checked before it is
+# mounted when it was not unmounted cleanly (slot-abl's data_check), and the
+# check's repairs are recorded in /var/lib/slots for the Shell to tell
+# (data_told). Without a state partition (a single root file system):
+# root= from the command line, read-write.
+# On an A/B disk rescue mode (rescue) comes instead of a slot when its keys
+# are held at power-on, when the bootloader asks for it (kario.rescue=1),
+# when the good slot has not come up healthy several boots in a row, and
+# when no slot passes verification.
+# Where the bootloader keeps the slot (slots=abl or slots=bootctl in the
+# board's partitions.conf, 43-phone-partitions.md; slotctl reads and changes
+# it): the root slot of the slot it started, checked against the descriptor
+# in this initramfs (the boot image and the root slot are written together,
+# and the descriptor is the one of the root file system built with this
+# kernel) and, where the bootloader verifies the slot (avb=bootloader), the
+# descriptor against the vbmeta pair it verified (slot-avb's avb_chain); a
+# slot that fails reboots,
+# for the bootloader to count the try and turn to the other slot once its
+# tries are spent; one marked successful, whose tries it does not count,
+# is first given up for the other where that is marked successful too
+# (give_up; rescue mode instead of the reboot where it is not), and the
+# other's start records that for the Shell to tell, as a fallback is
+# recorded on an A/B disk (given_up). The data partition
+# goes on /var/lib, made on the first boot; the persistent area is the
+# state partition where the board has one, else /var/lib/slots on the
+# data partition.
+# In the userdata layout (the boot image's ramdisk says so, phone-bootimg):
+# the root file system is all of the data partition, found by its name and
+# mounted read-write. OnePlus's bootloader appends a root= naming Android's
+# system partition after the boot image's own (39-oneplus-6t.md §1), and
+# may add init=, ro and skip_initramfs: the command line is written to the
+# kernel log, which the next boot finds in pstore, and never read here.
+# shellcheck disable=SC2154 # slot-abl and slot-choose, sourced, set slots, *_part and good
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+
+log() { echo "phone-initramfs: $*" > /dev/kmsg; }
+
+# debug_hold <why>: with phone.debug=hold on the command line (first tries of
+# a layout on a phone, yocto/kas/ab-debug.yml), a start that fails stays up
+# instead of rebooting: the bootloader counts no further try, the reason stays on the
+# screen (console=tty0), and a shell waits on the console (the command line's
+# last console=, a serial port where that is one) and on a USB serial console
+# (the computer's /dev/ttyACM0). Returns at once without phone.debug=hold.
+debug_hold() {
+	grep -qw 'phone.debug=hold' /proc/cmdline || return 0
+	log "DEBUG HOLD: $1"
+	log "not rebooting; a shell is on the console and on the USB serial console (picocom /dev/ttyACM0 on the computer, then Enter); hold power to restart"
+	while :; do
+		sh -i < /dev/console > /dev/console 2>&1
+		sleep 1
+	done &
+	grep -q ' /sys/kernel/config ' /proc/mounts || mount -t configfs configfs /sys/kernel/config
+	g=/sys/kernel/config/usb_gadget/kario-debug
+	udc=
+	i=0
+	while [ $i -lt 30 ] && [ -z "$udc" ]; do
+		for d in /sys/class/udc/*; do
+			[ -e "$d" ] && udc=${d##*/} && break
+		done
+		[ -n "$udc" ] || sleep 1
+		i=$((i + 1))
+	done
+	if [ -z "$udc" ]; then
+		log "no USB device controller after 30 s: no USB serial console"
+	elif mkdir -p $g/strings/0x409 $g/configs/c.1/strings/0x409 $g/functions/acm.GS0; then
+		echo 0x1d6b > $g/idVendor
+		echo 0x0104 > $g/idProduct
+		echo Kario > $g/strings/0x409/manufacturer
+		echo "Kario initramfs debug console" > $g/strings/0x409/product
+		echo "debug" > $g/configs/c.1/strings/0x409/configuration
+		[ -e $g/configs/c.1/acm.GS0 ] || ln -s $g/functions/acm.GS0 $g/configs/c.1/
+		if echo "$udc" > $g/UDC; then
+			log "USB serial console up on $udc"
+		else
+			log "the USB serial console does not start on $udc"
+		fi
+	else
+		log "no USB serial function in the kernel (USB_CONFIGFS_ACM): no USB serial console"
+	fi
+	# The shell starts on a line from the computer: a prompt waiting on the
+	# cable reaches the computer's tty as it opens, before picocom makes it
+	# raw, and is echoed back to the shell as commands.
+	while :; do
+		[ -c /dev/ttyGS0 ] && read -r _ < /dev/ttyGS0 && sh -i < /dev/ttyGS0 > /dev/ttyGS0 2>&1
+		sleep 1
+	done
+}
+
+# open_slot <slot> <device> <descriptor> [<vbmeta>]: verify slot <slot>
+# (and its vbmeta image, slot-avb) and mount it read-only on /root.
+open_slot() {
+	dev=$2
+	desc=$3
+	if [ ! -b "$dev" ] || [ ! -f "$desc" ] || [ ! -f "$desc.sig" ]; then
+		log "slot $1: no partition or no verity descriptor"
+		return 1
+	fi
+	# -no_check_time: a phone may boot before its clock is set.
+	if ! openssl cms -verify -binary -inform DER -in "$desc.sig" -content "$desc" -CAfile /etc/phone/update-ca.pem \
+		-purpose any -no_check_time -out /dev/null 2> /dev/null; then
+		log "slot $1: the verity descriptor's signature does not check out"
+		return 1
+	fi
+	blocks=$(sed -n 's/^data_blocks=\([0-9]\{1,12\}\)$/\1/p' "$desc")
+	offset=$(sed -n 's/^hash_offset=\([0-9]\{1,15\}\)$/\1/p' "$desc")
+	salt=$(sed -n 's/^salt=\([0-9a-f]\{1,128\}\)$/\1/p' "$desc")
+	hash=$(sed -n 's/^root_hash=\([0-9a-f]\{64\}\)$/\1/p' "$desc")
+	if [ -z "$blocks" ] || [ -z "$offset" ] || [ -z "$salt" ] || [ -z "$hash" ]; then
+		log "slot $1: malformed verity descriptor"
+		return 1
+	fi
+	avb_check "$1" "$desc" "$4" || return 1
+	if ! veritysetup open --no-superblock --format=1 --hash=sha256 --data-block-size=4096 --hash-block-size=4096 \
+		--data-blocks="$blocks" --hash-offset="$offset" --salt="$salt" "$dev" "root_$1" "$dev" "$hash" 2> /dev/kmsg; then
+		log "slot $1: dm-verity refused it"
+		return 1
+	fi
+	if ! mount -t ext4 -o ro,noload "/dev/mapper/root_$1" /root 2> /dev/kmsg; then
+		if veritysetup status "root_$1" 2> /dev/null | grep -q 'status:.*corrupted'; then
+			log "slot $1: its data does not match the root hash"
+		else
+			log "slot $1: its file system does not mount"
+		fi
+		veritysetup close "root_$1"
+		return 1
+	fi
+	log "slot $1 ($dev, verified)"
+}
+
+# open_state_slot <slot>: a slot of the A/B disk, with its descriptor and
+# vbmeta image from the state partition.
+open_state_slot() {
+	open_slot "$1" "$(part "${root_part}_$1")" "/state/rootfs_$1.verity" "/state/vbmeta_$1.img"
+}
+
+# open_other <slot>: slot <slot>, chosen, failed verification. A new slot
+# on trial is refused for the good one (slot-choose's refuse). The good one
+# falls back to the other, once, and only to a slot marked good as it is
+# now (ever_good): the factory's slots, or one marked good since it was
+# last written. The boot state then names the other slot good and primary
+# and records the fallback for the Shell to tell (fell_back); the slot
+# fallen back from loses its mark, so a failure of the other later goes to
+# rescue mode, never back.
+open_other() {
+	state /state/boot
+	if [ "$1" != "$good" ]; then
+		open_state_slot "$(refuse /state 2> /dev/kmsg)"
+		return
+	fi
+	to=a
+	[ "$1" = a ] && to=b
+	if ! ever_good /state "$to"; then
+		log "slot $1, the good one, failed verification; slot $to was never marked good as it is: not tried"
+		return 1
+	fi
+	log "slot $1, the good one, failed verification: trying slot $to, marked good before"
+	open_state_slot "$to" || return 1
+	fell_back /state "$1" "$to" 2> /dev/kmsg
+}
+
+# keep_booted <dir> <slot>: where the bootloader keeps the slot, the running
+# slot's descriptor and the boot state into <dir>, where the rest of the
+# system reads them as on an A/B disk: the descriptor for the delta hook
+# and the Shell, the boot state for RAUC's backend (rauc-abl, rauc-bootctl). Each is
+# synced before its rename: a power cut leaves the old file or the new.
+# slotctl prints the boot state's four lines, read as an older
+# system's file and written whole with its copy (slot-choose's state_save).
+keep_booted() {
+	cp /etc/phone/rootfs.verity "$1/rootfs_$2.verity.new" && cp /etc/phone/rootfs.verity.sig "$1/rootfs_$2.verity.sig.new" && sync &&
+		mv "$1/rootfs_$2.verity.new" "$1/rootfs_$2.verity" &&
+		mv "$1/rootfs_$2.verity.sig.new" "$1/rootfs_$2.verity.sig" || log "cannot keep slot $2's descriptor"
+	$slotctl --booted "$2" slots > "$1/boot.new" 2> /dev/kmsg && state_read "$1/boot.new" && state_save "$1/boot" ||
+		log "cannot write the boot state"
+	sync
+}
+
+# give_up <slot>: where the bootloader keeps the slot, slot <slot> failed
+# verification and the phone reboots. ABL counts no tries of a slot marked
+# successful (43-phone-partitions.md §3.3), nor does U-Boot's
+# ab_select_slot, and would start it again at every boot, so that slot is
+# marked unbootable (no longer successful) and the other made active (with
+# ABL on trial with all its tries as fastboot set_active leaves it; in
+# bootloader_control still successful, as AOSP's boot control leaves it),
+# for the bootloader to start next. Only when the other is marked
+# successful (the system before; OxygenOS or the userdata layout's Kario
+# after the first A/B flash), when the root slot was there to fail
+# (not a partition the kernel had not found), when boot_<slot> carries
+# this very boot image, its descriptor's root hash: an A/B boot image
+# started from RAM with fastboot boot over another system writes nothing;
+# and, where the bootloader verifies the slot (avb=bootloader), when it
+# gave the vbmeta digest it verified: this very image started with
+# fastboot boot, which it verifies against no vbmeta, writes nothing either.
+# Returns 1 where the other is not marked successful: nowhere to turn, and
+# ABL would start this slot again at every boot, so rescue mode comes
+# instead of the reboot. Returns 2 where set-active failed: nothing was
+# written, ABL would start this slot again just the same. Where only the
+# mark failed the other is active with its tries, and ABL starts it.
+give_up() {
+	[ "$($slotctl get-state "$1" 2> /dev/null)" = good ] || return 0
+	to=a
+	[ "$1" = a ] && to=b
+	hash=$(sed -n 's/^root_hash=\([0-9a-f]\{64\}\)$/\1/p' /etc/phone/rootfs.verity 2> /dev/null)
+	boot=$(part "boot_$1")
+	if [ -z "$(part "${root_part}_$1")" ]; then
+		log "slot $1, marked successful: no partition ${root_part}_$1, the slots left as they are"
+	elif [ -z "$hash" ] || [ -z "$boot" ] || ! grep -q "root_hash=$hash" "$boot" 2> /dev/null; then
+		log "slot $1, marked successful: boot_$1 is not this boot image (started with fastboot boot?), the slots left as they are"
+	elif [ -n "$avb_vbmeta" ] && [ -z "$(avb_digest /proc/cmdline)" ]; then
+		log "slot $1, marked successful: the bootloader verified no vbmeta (started with fastboot boot?), the slots left as they are"
+	elif [ "$($slotctl get-state "$to" 2> /dev/null)" != good ]; then
+		log "slot $1, marked successful, failed verification; slot $to is not marked successful: nowhere to turn, the slots left as they are"
+		return 1
+	elif ! $slotctl set-active "$to" > /dev/null 2> /dev/kmsg; then
+		log "slot $1, marked successful, failed verification: cannot make slot $to active, the slots left as they are"
+		return 2
+	elif $slotctl mark-unbootable "$1" > /dev/null 2> /dev/kmsg; then
+		log "slot $1, marked successful, failed verification: marked unbootable, slot $to made active for the bootloader to start"
+	else
+		log "slot $1, marked successful, failed verification: slot $to made active for the bootloader to start; cannot mark slot $1 unbootable"
+	fi
+}
+
+# given_up <dir> <slot>: where the bootloader keeps the slot, it started
+# <slot> while the boot state in <dir>, as the last start or change wrote
+# it, names the other slot both to start and good, and that one is no
+# longer marked successful: given up when it failed verification
+# (give_up), for ABL turns from a slot marked successful for nothing else;
+# set_active by hand leaves it marked. slotctl names a slot on trial
+# good too where neither is marked successful (both set active by hand):
+# the bootloader turning from it once its tries are spent is recorded so as well.
+# Recorded as on an A/B disk (slot-choose's fallback_note) for the Shell
+# to tell, before keep_booted writes the boot state anew.
+given_up() {
+	from=a
+	[ "$2" = a ] && from=b
+	[ "$({ state_read "$1/boot" || state_read "$1/boot.bak"; } && echo "$slot$good")" = "$from$from" ] || return 0
+	[ "$($slotctl get-state "$from" 2> /dev/null)" = bad ] || return 0
+	log "slot $from, the good one, was given up when it failed verification: slot $2 started instead"
+	fallback_note "$1" "$from" "$2" 2> /dev/kmsg
+}
+
+. /usr/lib/phone/slot-abl
+. /usr/lib/phone/slot-avb
+. /usr/lib/phone/slot-choose
+parts_conf /etc/phone/partitions.conf
+avb_conf /etc/phone/partitions.conf
+layout=$(boot_layout /etc/phone/layout)
+log_cmdline /proc/cmdline
+
+if [ "$slots" = abl ] && [ "$layout" = userdata ]; then
+	log "the userdata layout (the boot image's): the root file system is all of the partition $data_part, read-write;" \
+		"not used from the command line: $(root_words /proc/cmdline)"
+	# A warm reboot keeps this boot's kernel log in pstore; a phone that
+	# never comes up ends in fastboot once the bootloader has counted its
+	# tries (or with volume up held).
+	if ! userdata_root /root 2> /dev/kmsg; then
+		debug_hold "the userdata layout's root file system did not mount"
+		log "the system cannot start: rebooting in 10 s"
+		sleep 10
+		reboot -f 2> /dev/null || echo b > /proc/sysrq-trigger
+		exec sh
+	fi
+	data_told /root/var/lib/slots
+	log "starting /sbin/init"
+	mount --move /dev /root/dev
+	umount /sys /proc
+	exec switch_root /root /sbin/init
+fi
+
+# Rescue mode (rescue): its keys, the board's, looked for while the
+# partitions come up.
+. /usr/lib/phone/rescue
+rescue_keys_conf /etc/phone/partitions.conf
+rescue_keys_start
+
+# Root slots that are logical partitions of super: mapped, then found by
+# their names as GPT root slots are (slot-super).
+. /usr/lib/phone/slot-super
+super_conf /etc/phone/partitions.conf
+[ -z "$super_part" ] || super_map 2> /dev/kmsg || :
+
+# As the kernel would take it: the last root=.
+root=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^root=//p' | tail -n 1)
+if [ -n "$slotctl" ]; then
+	wait_part "${root_part}_b" 30 || :
+else
+	i=0
+	while [ $i -lt 10 ] && [ -z "$(part "$state_part")" ] && [ ! -b "$root" ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+fi
+
+state=$(part "$state_part")
+if [ -n "$slotctl" ]; then
+	slot=$($slotctl booted 2> /dev/kmsg)
+	case $slot in
+	a | b) ;;
+	*)
+		log "the bootloader's slot is unknown: trying a"
+		slot=a
+		;;
+	esac
+	# Rescue mode for the keys held, for the bootloader's kario.rescue=1,
+	# or for a slot the bootloader takes for good (it counts no tries of
+	# it) that has not come up healthy RESCUE_BOOTS boots in a row:
+	# counted where the board has a state partition.
+	why=
+	if rescue_keys_held; then
+		why=keys
+	elif rescue_asked /proc/cmdline; then
+		why=asked
+	fi
+	if [ -n "$state" ] && data_ready "$state" "$state_part" && mount -t ext4 "$state" /state; then
+		if [ -z "$why" ] && rescue_counts /proc/cmdline && [ "$($slotctl get-state "$slot" 2> /dev/null)" = good ] && rescue_due /state; then
+			why=boots
+		fi
+		[ -z "$why" ] || rescue "$why" /state
+		umount /state
+	elif [ -n "$why" ]; then
+		rescue "$why" ""
+	fi
+	if ! open_slot "$slot" "$(part "${root_part}_$slot")" /etc/phone/rootfs.verity; then
+		stay=
+		give_up "$slot" || case $? in 1) stay=nowhere ;; *) stay=stuck ;; esac
+		debug_hold "slot $slot does not start (${root_part}_$slot: $(part "${root_part}_$slot"))"
+		if [ -n "$stay" ] && [ -n "$state" ] && data_ready "$state" "$state_part" && mount -t ext4 "$state" /state; then
+			rescue "$stay" /state
+			umount /state
+		elif [ -n "$stay" ]; then
+			rescue "$stay" ""
+		fi
+		log "slot $slot does not start: rebooting in 10 s"
+		sleep 10
+		reboot -f 2> /dev/null || echo b > /proc/sysrq-trigger
+		exec sh
+	fi
+	data=$(part "$data_part")
+	if [ -n "$state" ]; then
+		data_ready "$state" "$state_part" && mount -t ext4 "$state" /state
+		. /usr/lib/phone/data-wipe
+		if [ -n "$data" ] && wipe_requested /state; then
+			log "factory reset: making the data partition anew"
+			wipe_format "$data" /root/var/lib /state || log "factory reset: the wipe failed; it is tried again at the next boot"
+		fi
+		# shellcheck disable=SC2034 # slot-abl's data_check reads it
+		data_lang=$(persist_lang /state)
+		umount /state
+	fi
+	if [ -n "$data" ] && data_ready "$data" "$data_part" && data_check "$data" "$data_part" && data_mount "$data" /root/var/lib "$data_part"; then
+		mkdir -p /root/var/lib/slots /root/var/lib/phone
+	else
+		log "cannot mount the data partition: /var/lib stays read-only"
+	fi
+	if [ -n "$state" ]; then
+		mount -t ext4 "$state" /root/var/lib/slots || log "cannot mount the state partition"
+	fi
+	given_up /root/var/lib/slots "$slot"
+	keep_booted /root/var/lib/slots "$slot"
+	data_told /root/var/lib/slots
+elif [ -z "$state" ]; then
+	if ! mount -t ext4 "$root" /root; then
+		log "cannot mount $root"
+		exec sh
+	fi
+else
+	. /usr/lib/phone/data-wipe
+	mount -t ext4 "$state" /state
+	# Rescue mode before a slot is chosen, so a new slot's tries stay: for
+	# the keys held, for the bootloader's kario.rescue=1, or for the good
+	# slot (no new one on trial) not up healthy RESCUE_BOOTS boots in a row.
+	state /state/boot
+	if rescue_keys_held; then
+		rescue keys /state
+	elif rescue_asked /proc/cmdline; then
+		rescue asked /state
+	elif { [ "$slot" = "$good" ] || [ "$tries" = 0 ]; } && rescue_counts /proc/cmdline && rescue_due /state; then
+		rescue boots /state
+	fi
+	slot=$(choose /state 2> /dev/kmsg)
+	if ! open_state_slot "$slot" && ! open_other "$slot"; then
+		log "no system slot passes verification"
+		rescue verify /state
+		exec sh
+	fi
+	data=$(part "$data_part")
+	# A factory reset the Shell asked for (docs/31 §11): the data partition
+	# made anew before anything mounts it, the device's keys and the
+	# factory's certificates kept.
+	if [ -n "$data" ] && wipe_requested /state; then
+		log "factory reset: making the data partition anew"
+		wipe_format "$data" /root/var/lib /state || log "factory reset: the wipe failed; it is tried again at the next boot"
+	fi
+	# shellcheck disable=SC2034 # slot-abl's data_check reads it
+	data_lang=$(persist_lang /state)
+	umount /state
+	if [ -n "$data" ] && data_check "$data" "$data_part" && data_mount "$data" /root/var/lib "$data_part"; then
+		mkdir -p /root/var/lib/slots /root/var/lib/phone
+	else
+		log "cannot mount the data partition: /var/lib stays read-only"
+	fi
+	mount -t ext4 "$state" /root/var/lib/slots || log "cannot mount the state partition"
+	data_told /root/var/lib/slots
+fi
+mount --move /dev /root/dev
+umount /sys /proc
+exec switch_root /root /sbin/init

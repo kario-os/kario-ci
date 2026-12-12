@@ -1,0 +1,28 @@
+[Unit]
+# Socket-activated (phone-imed.socket): started when the shell first connects,
+# restarted after a crash; the shell types with its built-in engine meanwhile.
+Requires=phone-imed.socket
+After=phone-imed.socket
+Description=Phone input method (pinyin, English, 9-key; the dictionary is mapped from /usr/share/phone/ime.dict)
+# Never given up for good: the Shell on the screen wants it
+# (phone-display.service).
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+ExecStart=/usr/bin/phone-imed --run-dir /run/phone --state-dir /var/lib/phone
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=always
+RestartSec=1
+# Only keys and the user dictionary pass through here: no network, no
+# devices, nothing writable but its own state.
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/phone /run/phone
+NoNewPrivileges=yes

@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+/*
+ * Copyright The Kario Authors
+ *
+ * U-Boot's additions to the OnePlus 6T's device tree, which ABL hands back
+ * to U-Boot: the panel ABL lit, as a simple framebuffer (the
+ * sdm845-mainline kernel's, 1080x2340), so that kario_boot's lines show
+ * on it, and its memory reserved but mapped (U-Boot draws into it).
+ */
+
+/ {
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		framebuffer@9d400000 {
+			compatible = "simple-framebuffer";
+			reg = <0 0x9d400000 0 (2340 * 1080 * 4)>;
+			width = <1080>;
+			height = <2340>;
+			stride = <(1080 * 4)>;
+			format = "a8r8g8b8";
+		};
+	};
+};
+
+&{/reserved-memory} {
+	cont_splash_mem: memory@9d400000 {
+		reg = <0 0x9d400000 0 0x2400000>;
+	};
+};

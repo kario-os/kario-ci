@@ -1,0 +1,127 @@
+# Scratch test runs of a kario tree (github.com/kario-os/kario), one run per
+# pushed branch run/<agent>-<n>. cirun.sh pushes the tree with this file as
+# .github/workflows/run.yml and cirun.json at its root: the commands, each
+# one job on a runner of its own, all at once; each job's limit and apt
+# packages; the toolchain cirun.sh read from the tree's
+# .github/workflows/ci.yml (a command's packages are those of its go,
+# race-shell and selftest jobs or of all its jobs, and of the jobs working in
+# a directory the command names: the paint job's fonts for make paint; the go
+# job's Node.js, its env). Go comes from go.mod and Rust is
+# the runner image's, as in ci.yml. Each job uploads its command's log and
+# result as the artifact cirun-<id>, and fails when the command does. Runs of
+# different branches run at once; a new push to a branch cancels the run
+# still going on it. cirun.sh checks that the actions and the runner here
+# are ci.yml's before each push.
+name: cirun
+
+on:
+  push:
+    branches: ['run/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cirun-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      commands: ${{ steps.plan.outputs.commands }}
+      node: ${{ steps.plan.outputs.node }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: cirun.json
+          sparse-checkout-cone-mode: false
+      - name: The commands and the toolchain (cirun.json)
+        id: plan
+        run: |
+          jq -e '.commands | type == "array" and length > 0 and all(.apt | type == "array")' cirun.json > /dev/null
+          {
+            echo "commands=$(jq -c '.commands' cirun.json)"
+            echo "node=$(jq -r '.setup.node // ""' cirun.json)"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### cirun $(jq -r '"\(.agent) \(.n)"' cirun.json)"
+            echo
+            jq -r '.commands[] | "- \(.id): `\(.run)` (\(.timeout) min)"' cirun.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  run:
+    needs: plan
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    # The command's own limit is on its step, the job's is that plus the
+    # setup's (cirun.py's SETUP_MINUTES), so the setup never eats the
+    # command's time.
+    timeout-minutes: ${{ matrix.job_timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.commands) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # No cache: a run/* branch can restore only its own caches and the
+      # default branch's, and every run is a new branch.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        if: needs.plan.outputs.node != ''
+        with:
+          node-version: ${{ needs.plan.outputs.node }}
+      # A job's setup, nearly all of it apt, took about a minute, over 10
+      # minutes in one job of ten and once 26 (121 jobs, 2026-12-07/08); a
+      # mirror slower than this limit makes the command NORUN (cirun.sh: run
+      # it again), not a 45-minute wait that reads as its failure.
+      - name: Toolchain (kario's ci.yml's packages)
+        timeout-minutes: 20
+        env:
+          APT: ${{ join(matrix.apt, ' ') }}
+        run: |
+          read -ra pkgs <<< "$APT"
+          [ ${#pkgs[@]} -gt 0 ] || exit 0
+          for i in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y "${pkgs[@]}"; then exit 0; fi
+            echo "apt-get failed (attempt $i)"
+            sleep 30
+          done
+          exit 1
+      - name: Environment (ci.yml's)
+        run: jq -r '.setup.env | to_entries[] | "\(.key)=\(.value)"' cirun.json >> "$GITHUB_ENV"
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      - name: The command
+        timeout-minutes: ${{ matrix.step_timeout }}
+        env:
+          CMD: ${{ matrix.run }}
+          ID: ${{ matrix.id }}
+          LIMIT: ${{ matrix.timeout }}
+          OUT: ${{ runner.temp }}/cirun
+        run: |
+          mkdir -p "$OUT"
+          printf '%s\n' "$CMD" > "$OUT/command.txt"
+          start=$(date +%s)
+          set +e
+          timeout -k 60 "${LIMIT}m" bash -c "$CMD" 2>&1 | tee "$OUT/log.txt"
+          rc=${PIPESTATUS[0]}
+          set -e
+          jq -n --argjson id "$ID" --argjson rc "$rc" --argjson seconds "$(( $(date +%s) - start ))" \
+            --argjson timedout "$([ "$rc" = 124 ] && echo true || echo false)" \
+            '{id: $id, rc: $rc, seconds: $seconds, timed_out: $timedout}' > "$OUT/result.json"
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cirun-${{ matrix.id }}
+          path: ${{ runner.temp }}/cirun/
+          retention-days: 3
+          if-no-files-found: ignore

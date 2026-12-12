@@ -1,0 +1,16 @@
+# The OnePlus 6T's boot chain (39-oneplus-6t.md §5.1), on top of
+# phone-fajita.yml: upstream U-Boot with Kario's verified A/B boot
+# (kario_boot in its ABL mode, yocto/meta-phone/recipes-bsp/u-boot), which
+# OnePlus's ABL starts as an Android boot image (u-boot-oneplus-fajita.img
+# in the deploy directory). make yocto-fajita-uboot builds it with
+# bitbake u-boot and checks it (yocto/fajita-uboot.py); the phone image
+# does not take it.
+header:
+  version: 14
+
+local_conf_header:
+  fajita-uboot: |
+    PHONE_UBOOT_KARIO = "1"
+    UBOOT_MACHINE:oneplus-fajita = "qcom_defconfig"
+    # One commit of U-Boot's history, not all of it.
+    BB_GIT_SHALLOW:pn-u-boot = "1"

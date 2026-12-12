@@ -1,0 +1,21 @@
+# The emulator on a kernel that is not mainline (make yocto-gki-test,
+# 24-sku-framework.md §8.10): phone-qemuarm64.yml with meta-phone-gkitest's
+# Android common kernel android12-5.10, built as a vendor's GKI kernel
+# (gki_defconfig, phone-kernel.inc's fragments, tier 2), in place of
+# linux-yocto; the image is the emulator's as it is. On 5.10 the kernel
+# has no reserve_mem= (6.11), so the ramoops region of phone-qemuarm64.yml's
+# command line is not set aside and the emulator keeps no crash log.
+#   make yocto-gki-test WORK=$HOME/yocto/gui-work
+header:
+  version: 14
+  includes:
+    - yocto/kas/phone-qemuarm64.yml
+
+repos:
+  kario:
+    layers:
+      yocto/meta-phone-gkitest:
+
+local_conf_header:
+  gkitest: |
+    PREFERRED_PROVIDER_virtual/kernel = "linux-ack"

@@ -1,0 +1,16 @@
+[Unit]
+Description=The Shell's watchdog test on the emulator (phone.shellwatchdog-test=1, yocto/qemu-shellwatchdog.sh)
+# Only with phone.shellwatchdog-test, which only the emulator's test passes
+# (beside phone.gui=1): it stops the Shell, waits for systemd's watchdog to
+# restart it, then restarts it cleanly (shellwatchdog-test.sh).
+ConditionKernelCommandLine=phone.shellwatchdog-test
+After=phone-display.service phone-lastboot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/phone/shellwatchdog-test.sh
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

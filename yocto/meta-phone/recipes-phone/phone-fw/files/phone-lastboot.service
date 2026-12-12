@@ -1,0 +1,24 @@
+[Unit]
+Description=Phone last restart: how the boot before ended, and what the kernel's pstore kept of it, into the Shell's crash store
+# At every boot (charger mode's too), beside sysinit rather than before
+# it: only the Shell waits, which shows the reason in Settings › About.
+# Before systemd-pstore (where the image has it), which would move the
+# files away first; phone-lastboot empties pstore once they are kept.
+# After phone-clock: the record's time.
+# At shutdown it marks the boot as ended as it should; a boot without that
+# mark ended by a panic, a reset or a power loss.
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/phone
+After=local-fs.target phone-clock.service
+Before=phone-display.service systemd-pstore.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/phone-lastboot boot
+ExecStop=/usr/bin/phone-lastboot shutdown
+StandardOutput=journal+console
+
+[Install]
+WantedBy=sysinit.target

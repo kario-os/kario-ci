@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!-- A small mixer paths file of our own in the style of a Qualcomm audio
+     HAL's (a WCD934x codec on SLIMbus, a speaker amplifier on QUAT_MI2S),
+     for tools/ucm_from_mixer_test.py. No vendor's file: the control names
+     are the mainline kernel's for such a card. -->
+<mixer>
+    <!-- The settings at start -->
+    <ctl name="SLIMBUS_0_RX Audio Mixer MultiMedia1" value="0" />
+    <ctl name="QUAT_MI2S_RX Audio Mixer MultiMedia3" value="0" />
+    <ctl name="MultiMedia2 Mixer SLIMBUS_0_TX" value="0" />
+    <ctl name="SLIMBUS_0_RX Voice Mixer VoiceMMode1" value="0" />
+    <ctl name="QUAT_MI2S_RX Voice Mixer VoiceMMode1" value="0" />
+    <ctl name="VoiceMMode1 Capture Mixer SLIMBUS_0_TX" value="0" />
+    <ctl name="SLIM RX0 MUX" value="ZERO" />
+    <ctl name="RX INT0_1 MIX1 INP0" value="ZERO" />
+    <ctl name="RX INT0 DEM MUX" value="NORMAL_DSM_OUT" />
+    <ctl name="AIF1_CAP Mixer SLIM TX7" value="0" />
+    <ctl name="CDC_IF TX7 MUX" value="ZERO" />
+    <ctl name="ADC MUX7" value="ZERO" />
+    <ctl name="RX0 Digital Volume" value="84" />
+    <ctl name="Speaker Boost" value="0" />
+    <ctl name="Voice Rx Gain" id="0" value="0" />
+    <ctl name="Voice Rx Gain" id="1" value="0" />
+
+    <!-- Media to the card -->
+    <path name="deep-buffer-playback">
+        <ctl name="QUAT_MI2S_RX Audio Mixer MultiMedia3" value="1" />
+    </path>
+
+    <path name="speaker">
+        <ctl name="Speaker Boost" value="1" />
+        <ctl name="Speaker Mode" value="Music Mode" />
+    </path>
+
+    <!-- The earpiece's codec route, which both call outputs pass -->
+    <path name="slim-rx0">
+        <ctl name="SLIM RX0 MUX" value="AIF1_PB" />
+        <ctl name="RX INT0 DEM MUX" value="CLSH_DSM_OUT" />
+    </path>
+
+    <path name="handset">
+        <path name="slim-rx0" />
+        <ctl name="RX INT0_1 MIX1 INP0" value="RX0" />
+        <ctl name="RX0 Digital Volume" value="84" />
+    </path>
+
+    <path name="voice-call">
+        <ctl name="SLIMBUS_0_RX Voice Mixer VoiceMMode1" value="1" />
+        <ctl name="VoiceMMode1 Capture Mixer SLIMBUS_0_TX" value="1" />
+        <ctl name="Voice Rx Gain" id="1" value="2" />
+    </path>
+
+    <!-- The call on the speaker: the voice moves to the amplifier's port -->
+    <path name="voice-speaker">
+        <path name="slim-rx0" />
+        <ctl name="SLIMBUS_0_RX Voice Mixer VoiceMMode1" value="0" />
+        <ctl name="QUAT_MI2S_RX Voice Mixer VoiceMMode1" value="1" />
+        <ctl name="Speaker Boost" value="1" />
+        <ctl name="Speaker Mode" value="Voice Mode" />
+    </path>
+
+    <path name="handset-mic">
+        <ctl name="AIF1_CAP Mixer SLIM TX7" value="1" />
+        <ctl name="CDC_IF TX7 MUX" value="DEC7" />
+        <ctl name="ADC MUX7" value="AMIC" />
+        <ctl name="MultiMedia2 Mixer SLIMBUS_0_TX" value="1" />
+    </path>
+</mixer>

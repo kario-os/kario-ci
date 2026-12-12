@@ -1,0 +1,42 @@
+# RAUC on a phone whose bootloader keeps the A/B slot (43-phone-partitions.md):
+# the root slots by GPT partition name, written raw (a slot image is ext4
+# plus its dm-verity hash tree), each with its boot slot, which carries the
+# kernel the root slot's modules are signed for and the root's verity
+# descriptor (phone-abboot.bbclass). The boot loader backend is rauc-abl
+# where Qualcomm's ABL keeps the slot in the GPT attributes of boot_a and
+# boot_b, rauc-bootctl where U-Boot keeps it in AOSP's bootloader_control
+# in misc; the backend and the partition names are the board file's
+# (tools/sku.py: PHONE_SLOT_KEEPER, PHONE_ROOT_SLOTS and PHONE_BOOT_SLOTS).
+# Where the bootloader verifies the slot, rauc-conf.bbappend adds the vbmeta
+# and vbmeta_system pairs as child slots too (PHONE_VBMETA_SLOTS,
+# PHONE_VBMETA_SYSTEM_SLOTS).
+[system]
+compatible=@COMPATIBLE@
+bootloader=custom
+data-directory=/var/lib/slots/rauc
+
+[handlers]
+bootloader-custom-backend=/usr/lib/phone/@BACKEND@
+
+[keyring]
+path=/usr/lib/rauc/ca.cert.pem
+
+[slot.rootfs.0]
+device=/dev/disk/by-partlabel/@ROOT_A@
+type=raw
+bootname=a
+
+[slot.rootfs.1]
+device=/dev/disk/by-partlabel/@ROOT_B@
+type=raw
+bootname=b
+
+[slot.boot.0]
+device=/dev/disk/by-partlabel/@BOOT_A@
+type=raw
+parent=rootfs.0
+
+[slot.boot.1]
+device=/dev/disk/by-partlabel/@BOOT_B@
+type=raw
+parent=rootfs.1

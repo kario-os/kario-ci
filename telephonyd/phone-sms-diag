@@ -1,0 +1,202 @@
+#!/bin/sh
+# phone-sms-diag: what the phone knows about receiving SMS, in one report
+# (39-oneplus-6t.md, "SMS that never arrive"): ModemManager's modem, its
+# message storages and the messages it holds, the IMS (VoLTE) registration
+# and its SMS service, the modem's SMS routes (QMI WMS), telephonyd's,
+# phone-smsd's and ModemManager's journal since boot, then ModemManager's
+# debug log (with its QMI messages) for a minute while a text is sent to
+# the phone, and the same again.
+#
+#   phone-sms-diag [-s SECONDS] [-o FILE] [-t NUMBER]
+#
+# -s: how long to listen (60); -o: the report (/var/lib/phone/sms-diag.txt);
+# -t: also send a text to NUMBER (the phone's own: it comes back) as the
+# minute starts. Run as root: ModemManager takes --set-logging from root
+# alone. Its log level is put back as the minute ends, or as the run is
+# interrupted.
+#
+# No number or text goes into the report: a message is its state, storage,
+# class, time and lengths; runs of seven digits or more (numbers, IMEI,
+# ICCID, IMSI) are written <number>, and lines with cell identities are
+# left out. The phone's busybox has no timeout: every program asked
+# answers by itself or fails.
+set -u
+
+secs=60
+out=/var/lib/phone/sms-diag.txt
+to=
+while getopts s:o:t: opt; do
+	case $opt in
+	s) secs=$OPTARG ;;
+	o) out=$OPTARG ;;
+	t) to=$OPTARG ;;
+	*) echo "usage: phone-sms-diag [-s SECONDS] [-o FILE] [-t NUMBER]" >&2; exit 2 ;;
+	esac
+done
+case $secs in '' | *[!0-9]*) echo "phone-sms-diag: -s takes whole seconds" >&2; exit 2 ;; esac
+case $to in *[!0-9+]*) echo "phone-sms-diag: -t takes a phone number" >&2; exit 2 ;; esac
+
+qmi_dev=${PHONE_SMS_DIAG_QMI:-qrtr://0}
+ims_status=${PHONE_SMS_DIAG_IMS_STATUS:-/usr/libexec/phone-telephonyd/ims-status}
+smsd_log=${PHONE_SMS_DIAG_SMSD_LOG:-/var/lib/phone/smsd/log}
+
+raw=$(mktemp) || exit 1
+restore=
+say() { echo "phone-sms-diag: $*" >&2; }
+have() { command -v "$1" >/dev/null 2>&1; }
+mask() { sed -E 's/(^|[^0-9A-Za-z])\+?[0-9]{7,}/\1<number>/g'; }
+finish() {
+	if [ -n "$restore" ] && mmcli -G "$restore" >/dev/null 2>&1; then
+		echo "ModemManager's log level back to $restore" >>"$raw"
+		say "ModemManager's log level back to $restore"
+	fi
+	restore=
+	mask <"$raw" >"$out" && say "written to $out"
+	rm -f "$raw"
+}
+trap finish EXIT
+trap 'exit 130' INT TERM HUP
+
+section() { printf '\n== %s\n' "$*" >>"$raw"; }
+# run CMD...: the command line, then what it printed.
+run() {
+	printf '$ %s\n' "$*" >>"$raw"
+	"$@" >>"$raw" 2>&1 || echo "(exit $?)" >>"$raw"
+}
+keys() { grep -E "^($1) +:" >>"$raw"; }
+journal() {
+	have journalctl || { echo "no journalctl" >>"$raw"; return; }
+	journalctl -o short-iso --no-pager "$@" 2>&1
+}
+
+# A message as ModemManager holds it, without its number or text.
+show_sms() {
+	k=$(mmcli -s "$1" -K 2>&1) || { printf '%s: %s\n' "$1" "$k" >>"$raw"; return; }
+	v() { printf '%s\n' "$k" | sed -n "s/^sms\.$1 *: *//p" | head -n 1; }
+	len() { if [ "$1" = "--" ]; then echo 0; else printf '%s' "$1" | wc -c | tr -d ' '; fi; }
+	digits=$(v content.number | tr -cd '0-9' | wc -c | tr -d ' ')
+	printf '%s: state %s, pdu-type %s, storage %s, class %s, timestamp %s, delivery-state %s, number of %s digits, text %s bytes, data %s\n' \
+		"$1" "$(v properties.state)" "$(v properties.pdu-type)" "$(v properties.storage)" "$(v properties.class)" \
+		"$(v properties.timestamp)" "$(v properties.delivery-state)" "$digits" "$(len "$(v content.text)")" \
+		"$(len "$(v content.data)")" >>"$raw"
+}
+
+messages() {
+	section "ModemManager's messages"
+	if ! have mmcli; then
+		echo "no mmcli" >>"$raw"
+		return
+	fi
+	run mmcli -m any --messaging-status
+	paths=$(mmcli -m any --messaging-list-sms -K 2>/dev/null | sed -n 's/^modem\.messaging\.sms\.value\[[0-9]*\] *: *//p')
+	[ -n "$paths" ] || echo "none" >>"$raw"
+	for p in $paths; do show_sms "$p"; done
+}
+
+[ "$(id -u)" = 0 ] || say "not root: ModemManager may refuse --set-logging"
+
+{
+	up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+	echo "phone-sms-diag $(date -u '+%Y-%m-%dT%H:%M:%SZ'), up $((${up:-0} / 60)) min"
+	head -n 1 /usr/share/phone/source.txt 2>/dev/null
+	have ModemManager && ModemManager --version 2>/dev/null | head -n 1
+} >>"$raw"
+
+section "services"
+for u in ModemManager phone-telephonyd phone-smsd 81voltd; do
+	printf '%s: %s\n' "$u" "$(systemctl is-active "$u" 2>&1)" >>"$raw"
+done
+
+section "modem"
+if have mmcli; then
+	run mmcli -L
+	mmcli -m any -K 2>&1 | keys 'modem\.generic\.(state|state-failed-reason|power-state|access-technologies|signal-quality\.value|current-modes|current-capabilities)|modem\.3gpp\.(registration-state|operator-code|operator-name|packet-service-state|eps\.ue-mode-operation|eps\.initial-bearer\.settings\.apn)'
+fi
+messages
+
+section "IMS (VoLTE)"
+if [ -x "$ims_status" ]; then run "$ims_status"; else echo "no $ims_status" >>"$raw"; fi
+# IMSA answers a client bound to the SIM's subscription alone; the client
+# goes with qmicli's run unless kept (through qmi-proxy), and the last run
+# lets it go (as ims-status does).
+if have qmicli; then
+	bound=$(qmicli -p -d "$qmi_dev" --client-no-release-cid --imsa-bind=0 2>&1)
+	ok=$?
+	printf '%s\n' "$bound" >>"$raw"
+	cid=$(printf '%s\n' "$bound" | sed -n "s/^[[:space:]]*CID: '\([0-9]*\)'.*/\1/p" | head -n 1)
+	if [ "$ok" = 0 ] && [ -n "$cid" ]; then
+		run qmicli -p -d "$qmi_dev" --client-cid="$cid" --client-no-release-cid --imsa-get-ims-registration-status
+		run qmicli -p -d "$qmi_dev" --client-cid="$cid" --imsa-get-ims-services-status
+	elif [ -n "$cid" ]; then
+		qmicli -p -d "$qmi_dev" --client-cid="$cid" --imsa-noop >/dev/null 2>&1
+	fi
+	section "the modem's SMS routes and network (QMI)"
+	run qmicli -p -d "$qmi_dev" --wms-get-routes
+	printf '$ qmicli -p -d %s --nas-get-system-info\n' "$qmi_dev" >>"$raw"
+	qmicli -p -d "$qmi_dev" --nas-get-system-info 2>&1 | grep -v -i -E 'cell id|tac|lac|location' >>"$raw"
+else
+	echo "no qmicli" >>"$raw"
+fi
+
+section "journal since boot: telephonyd (SMS, SIM, modem, IMS)"
+journal -b -u phone-telephonyd | grep -E ' sms|SIM:|modem |ModemManager|IMS' | tail -n 80 >>"$raw"
+section "journal since boot: phone-smsd"
+journal -b -u phone-smsd | tail -n 40 >>"$raw"
+section "journal since boot: ModemManager (messaging, IMS, errors)"
+journal -b -u ModemManager | grep -i -E 'sms|messag|storage|route|wms|ims|could not|couldn|error|warn' | tail -n 80 >>"$raw"
+section "phone-smsd's store log, last lines"
+tail -n 10 "$smsd_log" >>"$raw" 2>&1
+
+# ModemManager as started: --debug or --log-level, else its MSG.
+level=MSG
+pid=$(pidof ModemManager 2>/dev/null | cut -d' ' -f1)
+if [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ]; then
+	cmd=" $(tr '\0' ' ' <"/proc/$pid/cmdline") "
+	case $cmd in *" --debug "*) level=DEBUG ;; esac
+	l=$(printf '%s\n' "$cmd" | sed -n 's/.* --log-level=\([A-Z]*\) .*/\1/p')
+	[ -n "$l" ] && level=$l
+fi
+
+section "the minute: ModemManager in DEBUG for $secs s"
+since=$(date '+%Y-%m-%d %H:%M:%S')
+echo "from $since" >>"$raw"
+if have mmcli && mmcli -G DEBUG >>"$raw" 2>&1; then
+	restore=$level
+else
+	echo "ModemManager's log level unchanged" >>"$raw"
+	say "could not set ModemManager's log level; listening all the same"
+fi
+if [ -n "$to" ]; then
+	created=$(mmcli -m any --messaging-create-sms="number='$to',text='Kario phone-sms-diag $(date '+%H:%M:%S')'" 2>&1)
+	path=$(printf '%s\n' "$created" | sed -n 's|.*\(/org/freedesktop/ModemManager1/SMS/[0-9]*\).*|\1|p' | head -n 1)
+	if [ -n "$path" ]; then
+		mmcli -s "$path" --send >>"$raw" 2>&1 && echo "a text sent with -t ($path)" >>"$raw"
+		mmcli -m any --messaging-delete-sms="$path" >/dev/null 2>&1
+	else
+		printf '%s\n' "$created" >>"$raw"
+	fi
+fi
+say ">>> send a text to this phone now; listening for $secs s"
+left=$secs
+while [ "$left" -gt 0 ]; do
+	step=10
+	[ "$left" -lt "$step" ] && step=$left
+	sleep "$step"
+	left=$((left - step))
+	[ "$left" -gt 0 ] && say "$left s left"
+done
+if [ -n "$restore" ] && mmcli -G "$restore" >/dev/null 2>&1; then
+	echo "ModemManager's log level back to $restore" >>"$raw"
+	say "ModemManager's log level back to $restore"
+	restore=
+fi
+
+section "the minute: telephonyd"
+journal -u phone-telephonyd --since "$since" >>"$raw"
+section "the minute: phone-smsd"
+journal -u phone-smsd --since "$since" >>"$raw"
+section "the minute: ModemManager"
+journal -u ModemManager --since "$since" >>"$raw"
+messages
+section "phone-smsd's store log, last lines"
+tail -n 10 "$smsd_log" >>"$raw" 2>&1

@@ -1,0 +1,21 @@
+{
+  "* cycles + − × ÷   # decimal point   OK calculates": "* 切換 + − × ÷   # 小數點   OK 計算",
+  "Calculator": "計算機",
+  "Clear": "清除",
+  "Delete": "刪除",
+  "Divide": "除",
+  "Division by zero": "除數為零",
+  "Equals": "等於",
+  "Equals %s": "等於 %s",
+  "Error: %s": "錯誤：%s",
+  "Incomplete expression": "運算式不完整",
+  "Left parenthesis": "左括號",
+  "Minus": "減",
+  "Missing closing parenthesis": "缺少右括號",
+  "Multiply": "乘",
+  "Not a number: %s": "不是數字：%s",
+  "Number out of range: %s": "數字超出範圍：%s",
+  "Plus": "加",
+  "Point": "點",
+  "Right parenthesis": "右括號"
+}

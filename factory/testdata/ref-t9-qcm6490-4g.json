@@ -1,0 +1,132 @@
+{
+  "id": "ref-t9-qcm6490-4g",
+  "board": "qcm6490-ref",
+  "device": "bar-t9",
+  "display": "dmt028",
+  "keypad": "t9-v1",
+  "memory_mb": 4096,
+  "web_gpu": true,
+  "modem": "modemmanager",
+  "region": "",
+  "product": "ref",
+  "leds": {
+    "notify": {
+      "name": "white:status"
+    }
+  },
+  "backlight": "backlight",
+  "keyboard_backlight": "white:kbd_backlight",
+  "light_sensor": "vcnl4000",
+  "proximity": true,
+  "suspend": true,
+  "power_key": true,
+  "gnss": "modemmanager",
+  "rtc": {
+    "read_only": true,
+    "offset": true,
+    "alarm": "relative"
+  },
+  "usb": {
+    "host": true,
+    "vbus_ma": 500
+  },
+  "battery": {
+    "capacity_mah": 2500,
+    "use_target_days": 7
+  },
+  "factory": {
+    "keys": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "back",
+      "call",
+      "clear",
+      "down",
+      "end",
+      "left",
+      "ok",
+      "pound",
+      "power",
+      "right",
+      "soft-left",
+      "soft-right",
+      "star",
+      "up",
+      "vol-down",
+      "vol-up"
+    ],
+    "panel": [
+      480,
+      640
+    ],
+    "parts": [
+      "accelerometer",
+      "amplifier",
+      "backlight",
+      "bluetooth",
+      "buttons",
+      "camera-back",
+      "camera-front",
+      "camera-receiver",
+      "charger",
+      "codec",
+      "display",
+      "flash",
+      "focus",
+      "fuel-gauge",
+      "gnss",
+      "gpu",
+      "haptics",
+      "headphone-jack",
+      "isp",
+      "keyboard-backlight",
+      "led",
+      "light",
+      "mobile-data",
+      "modem",
+      "nfc",
+      "proximity",
+      "rtc",
+      "sound-card",
+      "typec",
+      "video-codec",
+      "wifi"
+    ],
+    "keypad": {
+      "chip": "tca8418",
+      "codes": [
+        1,
+        14,
+        28,
+        59,
+        60,
+        62,
+        63,
+        103,
+        105,
+        106,
+        108,
+        512,
+        513,
+        514,
+        515,
+        516,
+        517,
+        518,
+        519,
+        520,
+        521,
+        522,
+        523
+      ]
+    }
+  }
+}

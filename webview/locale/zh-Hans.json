@@ -1,0 +1,22 @@
+{
+  ": ": "：",
+  "Choose file": "选择文件",
+  "Insecure connection": "连接不安全",
+  "No network: turn on Wi-Fi or mobile data.": "没有网络：请打开 Wi-Fi 或移动数据。",
+  "Reloading it…": "正在重新加载…",
+  "Reloading stopped.": "已停止重新加载。",
+  "The phone could not look up the site's address: check that it is online (Wi-Fi or mobile data).": "手机查不了这个网站的地址：请确认手机已联网（Wi-Fi 或移动数据）。",
+  "The site did not answer in time.": "网站没有及时响应。",
+  "The site refused the connection.": "网站拒绝了连接。",
+  "The site's address was not found: check the address.": "找不到这个网站的地址：请检查网址。",
+  "The site's certificate does not fit the phone's date: check the date and time.": "网站的证书与手机的日期不符：请检查日期和时间。",
+  "The site's certificate is for another site.": "网站的证书属于另一个网站。",
+  "The site's certificate is not from an authority this phone trusts.": "网站的证书不是这台手机信任的机构签发的。",
+  "This app may not use this network: check its mobile data setting.": "这个应用不能使用当前网络：请检查它的移动数据设置。",
+  "This page cannot be opened": "打不开这个网页",
+  "This page crashed": "这个网页崩溃了",
+  "This page crashed repeatedly": "这个网页多次崩溃",
+  "This page used too much memory": "这个网页占用的内存太多",
+  "This phone's system cannot make secure (https) connections.": "这台手机的系统无法建立安全（https）连接。",
+  "This site's certificate is not trusted, so it was not opened.": "这个网站的证书不可信，没有打开。"
+}

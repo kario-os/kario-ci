@@ -1,0 +1,19 @@
+{
+  "Arrived: %d%%": "已到 %d%%",
+  "Buffering": "緩衝中",
+  "Cannot play: %s": "無法播放：%s",
+  "Download and play": "下載並播放",
+  "Finished": "已播完",
+  "Forward 5 s": "快轉 5 秒",
+  "Network on (N pauses)": "網路正常（按 N 暫停）",
+  "Network on or off": "網路開關",
+  "Network paused (N goes on)": "網路已暫停（按 N 繼續）",
+  "Opening…": "正在開啟…",
+  "Pause": "暫停",
+  "Paused": "已暫停",
+  "Play": "播放",
+  "Playing": "正在播放",
+  "Replay": "重新播放",
+  "Streaming Video Sample": "邊下載邊播放範例",
+  "The player waits for byte %d": "播放器在等第 %d 位元組"
+}

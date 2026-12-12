@@ -1,0 +1,19 @@
+# The open reference phone with the full keyboard (24-sku-framework.md §9):
+# a landscape screen over a QWERTY candybar. The 2.8" portrait panel is
+# mounted sideways and the renderer turns its frames (rotate); no region:
+# the user's or the SIM's.
+id = "ref-qwerty-qcm6490-4g"
+board = "qcm6490-ref"
+display = "dmt028"
+rotate = 90
+keypad = "qwerty-v1"
+memory = "4g"
+product = "ref"
+
+# The battery (28-battery.md §13.1): the least cell the design takes (the
+# owner, 2026-12-05: 24-sku-framework.md §9.6) and its target, a week of
+# light use, which needs deep standby (§13.3). The standby report measures
+# a night against it.
+[battery]
+capacity_mah = 2500
+use_target_days = 7

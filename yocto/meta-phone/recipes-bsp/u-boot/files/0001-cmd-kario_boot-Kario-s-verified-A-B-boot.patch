@@ -1,0 +1,87 @@
+From: The Kario Authors
+Subject: [PATCH] cmd: kario_boot: Kario's verified A/B boot
+
+The command's Kconfig and Makefile entries; its sources (kario_boot.c,
+kario_bootimg.c and Kario's bootloader rules) are copied into cmd/ by the
+recipe.
+
+Upstream-Status: Inappropriate [Kario-specific]
+Signed-off-by: The Kario Authors
+---
+--- a/cmd/Kconfig
++++ b/cmd/Kconfig
+@@ -1096,6 +1096,61 @@
+ 	  Shows ADC device info and permit printing one-shot analog converted
+ 	  data from a named Analog to Digital Converter.
+ 
++config CMD_KARIO_BOOT
++	bool "kario_boot"
++	depends on LIBAVB && PARTITION_UUIDS && CMD_BOOTI
++	help
++	  Kario's verified A/B boot: the boot image of a slot verified with
++	  libavb against Kario's AVB key, the decisions from Kario's
++	  bootloader rules.
++
++choice
++	prompt "Who keeps the A/B slot and the lock state"
++	depends on CMD_KARIO_BOOT
++	default CMD_KARIO_BOOT_BOOTCTL
++
++config CMD_KARIO_BOOT_BOOTCTL
++	bool "kario_boot, in misc and NOR flash"
++	depends on ANDROID_AB && MTD_NOR_FLASH
++	help
++	  Kario's emulator: the slot from AOSP's bootloader_control in
++	  misc, the lock state and rollback indexes in a record in NOR
++	  flash.
++
++config CMD_KARIO_BOOT_ABL
++	bool "Qualcomm's ABL, which starts U-Boot"
++	help
++	  A phone whose ABL starts U-Boot as an Android boot image: the
++	  slot from ABL's command line and GPT attributes, the lock state
++	  from its verifiedbootstate, nothing written.
++
++endchoice
++
++config CMD_KARIO_BOOT_STORE_ADDR
++	hex "Address of the lock state and rollback index record in NOR flash"
++	depends on CMD_KARIO_BOOT_BOOTCTL
++	default 0x05fc0000
++
++config CMD_KARIO_BOOT_STORE_SECT
++	hex "Size of the flash sector holding that record"
++	depends on CMD_KARIO_BOOT_BOOTCTL
++	default 0x40000
++
++config CMD_KARIO_BOOT_LOAD_ADDR
++	hex "Where the boot partition is read and verified"
++	depends on CMD_KARIO_BOOT_BOOTCTL
++	default 0x50000000
++
++config CMD_KARIO_BOOT_LOAD_SIZE
++	hex "Largest boot image"
++	depends on CMD_KARIO_BOOT_BOOTCTL
++	default 0x4000000
++
++config CMD_KARIO_BOOT_RAMDISK_ADDR
++	hex "Where the kernel finds its ramdisk"
++	depends on CMD_KARIO_BOOT_BOOTCTL
++	default 0x48000000
++
+ config CMD_BCB
+ 	bool "bcb"
+ 	depends on PARTITIONS
+--- a/cmd/Makefile
++++ b/cmd/Makefile
+@@ -26,6 +26,10 @@
+ obj-$(CONFIG_CMD_BOOTSTD) += bootstd.o
+ obj-$(CONFIG_CMD_SOURCE) += source.o
+ obj-$(CONFIG_CMD_BCB) += bcb.o
++obj-$(CONFIG_CMD_KARIO_BOOT) += kario_boot.o kario_bootpolicy.o kario_bootimg.o
++# Kario's rules take their fixed-width types from <stdint.h>, U-Boot's from linux/types.h.
++CFLAGS_kario_bootpolicy.o += -include linux/types.h
++CFLAGS_kario_bootimg.o += -include linux/types.h
+ obj-$(CONFIG_CMD_BDI) += bdinfo.o
+ obj-$(CONFIG_CMD_BIND) += bind.o
+ obj-$(CONFIG_CMD_BINOP) += binop.o

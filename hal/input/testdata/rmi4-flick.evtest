@@ -1,0 +1,85 @@
+# A panel like the OnePlus 6T's (Synaptics RMI4, F12; x 0..1079, y 0..2339,
+# reports about 8.3 ms apart) as evtest prints its events: a flick up in slot
+# 0 with a second finger coming down in slot 1 halfway (left alone, also once
+# the first has lifted), then a tap. Besides the slots' positions it reports
+# pressure and contact size, and the pointer emulation's keys and
+# single-touch axes (input_mt_sync_frame). Written after what the drivers
+# pass on (unchanged values and slot selects dropped), not captured.
+Event: time 5021.110402, type 3 (EV_ABS), code 57 (ABS_MT_TRACKING_ID), value 31
+Event: time 5021.110402, type 3 (EV_ABS), code 53 (ABS_MT_POSITION_X), value 540
+Event: time 5021.110402, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 1700
+Event: time 5021.110402, type 3 (EV_ABS), code 58 (ABS_MT_PRESSURE), value 41
+Event: time 5021.110402, type 3 (EV_ABS), code 48 (ABS_MT_TOUCH_MAJOR), value 9
+Event: time 5021.110402, type 3 (EV_ABS), code 49 (ABS_MT_TOUCH_MINOR), value 7
+Event: time 5021.110402, type 1 (EV_KEY), code 330 (BTN_TOUCH), value 1
+Event: time 5021.110402, type 1 (EV_KEY), code 325 (BTN_TOOL_FINGER), value 1
+Event: time 5021.110402, type 3 (EV_ABS), code 0 (ABS_X), value 540
+Event: time 5021.110402, type 3 (EV_ABS), code 1 (ABS_Y), value 1700
+Event: time 5021.110402, type 3 (EV_ABS), code 24 (ABS_PRESSURE), value 41
+Event: time 5021.110402, -------------- SYN_REPORT ------------
+Event: time 5021.118736, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 1600
+Event: time 5021.118736, type 3 (EV_ABS), code 58 (ABS_MT_PRESSURE), value 44
+Event: time 5021.118736, type 3 (EV_ABS), code 1 (ABS_Y), value 1600
+Event: time 5021.118736, type 3 (EV_ABS), code 24 (ABS_PRESSURE), value 44
+Event: time 5021.118736, -------------- SYN_REPORT ------------
+Event: time 5021.127073, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 1480
+Event: time 5021.127073, type 3 (EV_ABS), code 1 (ABS_Y), value 1480
+Event: time 5021.127073, -------------- SYN_REPORT ------------
+Event: time 5021.135404, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 1350
+Event: time 5021.135404, type 3 (EV_ABS), code 48 (ABS_MT_TOUCH_MAJOR), value 10
+Event: time 5021.135404, type 3 (EV_ABS), code 47 (ABS_MT_SLOT), value 1
+Event: time 5021.135404, type 3 (EV_ABS), code 57 (ABS_MT_TRACKING_ID), value 32
+Event: time 5021.135404, type 3 (EV_ABS), code 53 (ABS_MT_POSITION_X), value 900
+Event: time 5021.135404, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 400
+Event: time 5021.135404, type 3 (EV_ABS), code 58 (ABS_MT_PRESSURE), value 30
+Event: time 5021.135404, type 3 (EV_ABS), code 48 (ABS_MT_TOUCH_MAJOR), value 8
+Event: time 5021.135404, type 3 (EV_ABS), code 49 (ABS_MT_TOUCH_MINOR), value 6
+Event: time 5021.135404, type 1 (EV_KEY), code 325 (BTN_TOOL_FINGER), value 0
+Event: time 5021.135404, type 1 (EV_KEY), code 333 (BTN_TOOL_DOUBLETAP), value 1
+Event: time 5021.135404, type 3 (EV_ABS), code 1 (ABS_Y), value 1350
+Event: time 5021.135404, -------------- SYN_REPORT ------------
+Event: time 5021.143741, type 3 (EV_ABS), code 53 (ABS_MT_POSITION_X), value 905
+Event: time 5021.143741, -------------- SYN_REPORT ------------
+Event: time 5021.152070, type 3 (EV_ABS), code 47 (ABS_MT_SLOT), value 0
+Event: time 5021.152070, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 1210
+Event: time 5021.152070, type 3 (EV_ABS), code 1 (ABS_Y), value 1210
+Event: time 5021.152070, -------------- SYN_REPORT ------------
+Event: time 5021.160405, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 1100
+Event: time 5021.160405, type 3 (EV_ABS), code 58 (ABS_MT_PRESSURE), value 38
+Event: time 5021.160405, type 3 (EV_ABS), code 1 (ABS_Y), value 1100
+Event: time 5021.160405, type 3 (EV_ABS), code 24 (ABS_PRESSURE), value 38
+Event: time 5021.160405, -------------- SYN_REPORT ------------
+Event: time 5021.168741, type 3 (EV_ABS), code 57 (ABS_MT_TRACKING_ID), value -1
+Event: time 5021.168741, type 1 (EV_KEY), code 325 (BTN_TOOL_FINGER), value 1
+Event: time 5021.168741, type 1 (EV_KEY), code 333 (BTN_TOOL_DOUBLETAP), value 0
+Event: time 5021.168741, type 3 (EV_ABS), code 0 (ABS_X), value 905
+Event: time 5021.168741, type 3 (EV_ABS), code 1 (ABS_Y), value 400
+Event: time 5021.168741, type 3 (EV_ABS), code 24 (ABS_PRESSURE), value 30
+Event: time 5021.168741, -------------- SYN_REPORT ------------
+Event: time 5021.177074, type 3 (EV_ABS), code 47 (ABS_MT_SLOT), value 1
+Event: time 5021.177074, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 420
+Event: time 5021.177074, type 3 (EV_ABS), code 1 (ABS_Y), value 420
+Event: time 5021.177074, -------------- SYN_REPORT ------------
+Event: time 5021.185408, type 3 (EV_ABS), code 57 (ABS_MT_TRACKING_ID), value -1
+Event: time 5021.185408, type 1 (EV_KEY), code 330 (BTN_TOUCH), value 0
+Event: time 5021.185408, type 1 (EV_KEY), code 325 (BTN_TOOL_FINGER), value 0
+Event: time 5021.185408, type 3 (EV_ABS), code 24 (ABS_PRESSURE), value 0
+Event: time 5021.185408, -------------- SYN_REPORT ------------
+Event: time 5021.335412, type 3 (EV_ABS), code 47 (ABS_MT_SLOT), value 0
+Event: time 5021.335412, type 3 (EV_ABS), code 57 (ABS_MT_TRACKING_ID), value 33
+Event: time 5021.335412, type 3 (EV_ABS), code 53 (ABS_MT_POSITION_X), value 300
+Event: time 5021.335412, type 3 (EV_ABS), code 54 (ABS_MT_POSITION_Y), value 900
+Event: time 5021.335412, type 3 (EV_ABS), code 58 (ABS_MT_PRESSURE), value 35
+Event: time 5021.335412, type 3 (EV_ABS), code 48 (ABS_MT_TOUCH_MAJOR), value 8
+Event: time 5021.335412, type 3 (EV_ABS), code 49 (ABS_MT_TOUCH_MINOR), value 7
+Event: time 5021.335412, type 1 (EV_KEY), code 330 (BTN_TOUCH), value 1
+Event: time 5021.335412, type 1 (EV_KEY), code 325 (BTN_TOOL_FINGER), value 1
+Event: time 5021.335412, type 3 (EV_ABS), code 0 (ABS_X), value 300
+Event: time 5021.335412, type 3 (EV_ABS), code 1 (ABS_Y), value 900
+Event: time 5021.335412, type 3 (EV_ABS), code 24 (ABS_PRESSURE), value 35
+Event: time 5021.335412, -------------- SYN_REPORT ------------
+Event: time 5021.410400, type 3 (EV_ABS), code 57 (ABS_MT_TRACKING_ID), value -1
+Event: time 5021.410400, type 1 (EV_KEY), code 330 (BTN_TOUCH), value 0
+Event: time 5021.410400, type 1 (EV_KEY), code 325 (BTN_TOOL_FINGER), value 0
+Event: time 5021.410400, type 3 (EV_ABS), code 24 (ABS_PRESSURE), value 0
+Event: time 5021.410400, -------------- SYN_REPORT ------------

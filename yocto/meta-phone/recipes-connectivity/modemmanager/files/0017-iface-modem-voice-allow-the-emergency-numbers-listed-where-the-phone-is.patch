@@ -1,0 +1,70 @@
+From: The Kario authors
+Subject: [PATCH] iface-modem-voice: allow the emergency numbers listed where the phone is
+
+Off the network (no SIM, a locked one, a network refusing the SIM) the
+modem is in emergency-only mode, and an outgoing call is allowed only to
+112, 911, the SIM's EF_ECC and, without a SIM, 000, 08, 110, 999, 118 and
+119. A country's own emergency numbers beyond those (China's 120 and
+122, Hong Kong's 999 with a SIM whose EF_ECC lacks it) are refused with
+"only emergency calls allowed", and the phone cannot call an ambulance in
+China without a SIM.
+
+Which numbers are emergency numbers depends on where the phone is, which
+whoever places the calls knows better (the network the phone is on or
+within reach, where it last was, the user's region): it lists them, one
+a line, in the file MM_EMERGENCY_NUMBERS_FILE names, and a number listed
+there is allowed in emergency-only mode too, with or without a SIM. The
+file is read at each such call; without the variable or the file the
+check is as before.
+
+Upstream-Status: Inappropriate [Kario's interface to its telephony service]
+---
+ src/mm-iface-modem-voice.c | 29 +++++++++++++++++++++++++++++
+ 1 file changed, 29 insertions(+)
+
+diff --git a/src/mm-iface-modem-voice.c b/src/mm-iface-modem-voice.c
+--- a/src/mm-iface-modem-voice.c
++++ b/src/mm-iface-modem-voice.c
+@@ -46,6 +46,29 @@ mm_iface_modem_voice_bind_simple_status (MMIfaceModemVoice *self,
+ 
+ /*****************************************************************************/
+ 
++/* The emergency numbers where the phone is, listed one a line in the file
++ * MM_EMERGENCY_NUMBERS_FILE names by whoever places the calls: the
++ * country's own (3GPP TS 22.101), which only it knows (the network the
++ * phone is on or within reach, where it last was, the user's region). */
++static gboolean
++listed_emergency_number (const gchar *number)
++{
++    const gchar      *path;
++    g_autofree gchar *contents = NULL;
++    g_auto(GStrv)     lines = NULL;
++    guint             i;
++
++    path = g_getenv ("MM_EMERGENCY_NUMBERS_FILE");
++    if (!path || !g_file_get_contents (path, &contents, NULL, NULL))
++        return FALSE;
++    lines = g_strsplit (contents, "\n", -1);
++    for (i = 0; lines[i]; i++) {
++        if (g_strcmp0 (g_strstrip (lines[i]), number) == 0)
++            return TRUE;
++    }
++    return FALSE;
++}
++
+ gboolean
+ mm_iface_modem_voice_authorize_outgoing_call (MMIfaceModemVoice  *self,
+                                               MMBaseCall         *call,
+@@ -109,6 +132,12 @@ mm_iface_modem_voice_authorize_outgoing_call (MMIfaceModemVoice  *self,
+         }
+     }
+ 
++    if (listed_emergency_number (number)) {
++        mm_obj_dbg (self, "voice call to %s allowed: emergency call number listed where the phone is", number);
++        call_allowed = TRUE;
++        goto out;
++    }
++
+     /* Check if we have a SIM */
+     g_object_get (self,
+                   MM_IFACE_MODEM_SIM, &sim,

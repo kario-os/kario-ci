@@ -1,0 +1,38 @@
+#!/bin/sh
+# gui-console (phone-gui-console.service, phone.gui-console): what
+# phone-display's shell and renderer say, from the journal, on the console
+# as one console file printed as it grows (console-file, no end: the
+# machine goes down with it), gui-<boot id>.log, for
+# yocto/qemu-gui-drive.py. phone-paint's PHONE_PAINT_STEPS lines join them
+# through this service's own journal: the renderer writes a line in many
+# pieces, which the journal puts together. So do the Shell's own log
+# (shell.log, which the journal does not have) and the web view's
+# (webview.log, the Shell's file for phone-webview and WebKit's
+# processes), each line after "shell.log: " or "webview.log: ", for
+# yocto/qemu-web-drive.py.
+# phone.web-cores=<disk> (yocto/qemu-web.sh's debug runs): the web
+# processes' cores (PHONE_WEBVIEW_DEBUG=core) as one tar on that disk,
+# written again whenever one more is complete (its size the same for 10 s).
+steps=/run/phone/gui-steps.jsonl
+: >> "$steps"
+tail -f -n +1 "$steps" &
+for f in shell.log webview.log; do
+	(umask 077 && : >> "/run/phone/$f")
+	tail -f -n +1 "/run/phone/$f" | while IFS= read -r line; do echo "$f: $line"; done &
+done
+disk=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^phone\.web-cores=//p')
+if [ -b "$disk" ]; then
+	(
+		last= written=
+		while sleep 10; do
+			now=$(ls -l /var/lib/phone/web/*/core.* 2>/dev/null)
+			if [ -n "$now" ] && [ "$now" = "$last" ] && [ "$now" != "$written" ]; then
+				(cd / && tar cf - var/lib/phone/web/*/core.*) > "$disk" && sync && written=$now &&
+					echo "web-cores: on $disk: $(echo "$now" | awk '{print $NF " (" $5 " bytes)"}' | tr '\n' ' ')"
+			fi
+			last=$now
+		done
+	) &
+fi
+journalctl -b -f -q -a -o cat -n all -u phone-display.service -u phone-gui-console.service |
+	/usr/libexec/phone/console-file "gui-$(cut -c1-8 /proc/sys/kernel/random/boot_id).log" /dev/stdin 1 > /dev/console

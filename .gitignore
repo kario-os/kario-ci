@@ -1,0 +1,46 @@
+/build/
+/vendor/
+/yocto/meta-phone/recipes-phone/phone-fw/files/phone-fw-src.tar.gz
+/yocto/meta-phone/recipes-phone/phone-gui/files/phone-gui-src.tar.gz
+/yocto/meta-phone/recipes-phone/phone-telephonyd/files/phone-telephonyd-src.tar.gz
+/yocto/meta-phone/recipes-phone/phone-paint/files/
+/yocto/meta-phone/recipes-phone/phone-capi/files/
+/yocto/meta-phone/recipes-phone/phone-sku/files/
+/yocto/kas/generated/
+/gui/target/
+/paint/target/
+/sdk/rust/kario-native/target/
+__pycache__/
+# Binaries left by a `go build ./cmd/...` run here instead of make build.
+/phone-*
+/probe
+/settings
+/kario
+/store
+/chat-sample
+/pay-sample
+# Test binaries go test -c leaves.
+*.test
+# The compile commands make links next to the sources (make lsp), and
+# clangd's index beside them.
+compile_commands.json
+.cache/
+# What kario preview and Kario Studio's profiling runs write in a project.
+.kario/
+# go build in an app directory leaves the app's binary next to its sources
+/apps/browser/browser
+/apps/camera/camera
+/apps/cards/cards
+/apps/clock/clock
+/apps/contacts/contacts
+/apps/dialer/dialer
+/apps/gallery/gallery
+/apps/messages/messages
+/apps/miniapp/miniapp
+/apps/music/music
+/apps/settings/settings
+/apps/snake/snake
+/apps/store/store
+/apps/weather/weather
+/examples/chat-sample/chat-sample
+/examples/pay-sample/pay-sample

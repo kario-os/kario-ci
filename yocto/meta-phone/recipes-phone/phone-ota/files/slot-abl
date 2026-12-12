@@ -1,0 +1,308 @@
+# Sourced by phone-initramfs' /init (slot-init): the board's partitions by
+# role, where the kernel has them, what a data partition holds, and the
+# userdata layout's root file system (43-phone-partitions.md).
+# PHONE_SYSFS and PHONE_DEV stand for /sys and /dev in the tests.
+
+# parts_conf <file>: slots (who keeps the A/B slot: abl, the bootloader in
+# the GPT attributes of boot_a and boot_b; bootctl, the bootloader in AOSP's
+# bootloader_control in misc; state, this initramfs in the state
+# partition), slotctl (slot_tool's), root_part (the root pair without its
+# slot suffix), data_part and state_part ("" for none) from the board's
+# partitions.conf, which tools/sku.py writes; without the file, the
+# emulator's A/B disk. Parsed, never run: a name is letters, digits and _.
+# shellcheck disable=SC2034 # slot-init, which sources this, reads them
+parts_conf() {
+	slots=state slotctl='' root_part=rootfs data_part=data state_part=state
+	[ -f "$1" ] || return 0
+	slots=$(sed -n 's/^slots=abl$/abl/p; s/^slots=bootctl$/bootctl/p; s/^slots=state$/state/p' "$1" | head -n 1)
+	root_part=$(conf_name root "$1")
+	data_part=$(conf_name data "$1")
+	state_part=$(conf_name state "$1")
+	: "${slots:=state}" "${root_part:=rootfs}" "${data_part:=data}"
+	slotctl=$(slot_tool)
+}
+
+# slot_tool: where the bootloader keeps the slot, the program that reads
+# and changes it, by slots: phone-abslot (abl, kario-bsp's) or
+# phone-bootctl (bootctl), whose commands and lines are the same; nothing
+# where this initramfs keeps it.
+slot_tool() {
+	case $slots in
+	abl) echo phone-abslot ;;
+	bootctl) echo phone-bootctl ;;
+	esac
+}
+
+conf_name() {
+	sed -n "s/^$1=\([A-Za-z][A-Za-z0-9_]\{0,33\}\)\$/\1/p" "$2" | head -n 1
+}
+
+# boot_layout <file>: the layout the boot image was made for, as its
+# ramdisk names it (/etc/phone/layout, layout=userdata: phone-bootimg);
+# nothing without one (the A/B boot image, phone-abboot, carries the
+# root's verity descriptor instead). Parsed, never run.
+boot_layout() {
+	sed -n 's/^layout=userdata$/userdata/p' "$1" 2> /dev/null | head -n 1
+}
+
+# part <name>: the block device of the GPT partition named <name>, by the
+# names the kernel gives sysfs (the initramfs has no udev); else the
+# device-mapper device of that name (a logical partition of super,
+# slot-super).
+part() {
+	[ -n "$1" ] || return 0
+	for u in "${PHONE_SYSFS:-/sys}"/class/block/*/uevent; do
+		if grep -qx "PARTNAME=$1" "$u" 2> /dev/null; then
+			echo "${PHONE_DEV:-/dev}/$(sed -n 's/^DEVNAME=//p' "$u")"
+			return
+		fi
+	done
+	for u in "${PHONE_SYSFS:-/sys}"/class/block/dm-*/dm/name; do
+		if [ "$(cat "$u" 2> /dev/null)" = "$1" ]; then
+			u=${u%/dm/name}
+			echo "${PHONE_DEV:-/dev}/${u##*/}"
+			return
+		fi
+	done
+}
+
+# wait_part <name> <seconds>: whether the kernel has found the partition,
+# waiting at most <seconds> for it (a UFS brings its units up one after
+# the other); waited is the seconds it took.
+wait_part() {
+	waited=0
+	until [ -n "$(part "$1")" ]; do
+		[ "$waited" -lt "$2" ] || return 1
+		sleep 1
+		waited=$((waited + 1))
+	done
+}
+
+# log_cmdline <file>: the kernel command line into the log, in pieces of
+# whole words: /dev/kmsg refuses a line over 1024 bytes, and a
+# bootloader's additions can make the command line longer.
+log_cmdline() {
+	set -f
+	# shellcheck disable=SC2046 # the words, split
+	set -- $(cat "$1")
+	set +f
+	what="command line:" line=
+	for w; do
+		if [ -n "$line" ] && [ $((${#line} + ${#w})) -ge 800 ]; then
+			log "$what$line"
+			what="command line, continued:" line=
+		fi
+		line="$line $w"
+	done
+	log "$what$line"
+}
+
+# root_words <file>: the words of the kernel command line that choose the
+# root file system for a kernel that mounts it itself, a bootloader's
+# included (root=, init=, ro, skip_initramfs...): reported, never used.
+root_words() {
+	tr ' ' '\n' < "$1" | grep -E '^(root|rootfstype|rootflags|init|rdinit)=|^(ro|rw|rootwait|skip_initramfs)$' | tr '\n' ' '
+}
+
+# userdata_root <dir>: the userdata layout's root file system, all of the
+# data partition, checked (data_check) and mounted read-write on <dir>
+# once the kernel has found the partition by its name (read-only when it
+# mounts no other way). Never made anew: a partition without ext4 holds
+# another system's data, and one without /sbin/init is not Kario's.
+userdata_root() {
+	if ! wait_part "$data_part" 30; then
+		log "no partition $data_part after 30 s; block devices: $(cd "${PHONE_SYSFS:-/sys}/class/block" && echo *)"
+		return 1
+	fi
+	dev=$(part "$data_part")
+	log "the root file system: $dev, the partition $data_part (found after $waited s)"
+	if [ "$(fs_kind "$dev")" != ext4 ]; then
+		log "$data_part: no ext4 on $dev (Android's or another system's data?): Kario's root file system is not there"
+		return 1
+	fi
+	data_check "$dev" "$data_part"
+	if ! data_mount "$dev" "$1" "$data_part"; then
+		log "$data_part: $dev does not mount"
+		return 1
+	fi
+	if [ ! -e "$1/sbin/init" ] && [ ! -L "$1/sbin/init" ]; then
+		log "$data_part: $dev has no /sbin/init: not Kario's root file system"
+		umount "$1"
+		return 1
+	fi
+}
+
+# magic <device> <offset> <count>: the bytes there in octal, as od prints
+# them with -b (busybox's od takes no -A, -t, -j or -N without
+# CONFIG_DESKTOP).
+magic() {
+	dd if="$1" bs=1 skip="$2" count="$3" 2> /dev/null | od -b | sed -n '1{s/^[0-9]*//;s/  */ /g;s/^ //;s/ $//;p;}'
+}
+
+# fs_kind <device>: ext4 (or ext2, ext3), f2fs or none, by the magic of its
+# superblock.
+fs_kind() {
+	if [ "$(magic "$1" 1080 2)" = "123 357" ]; then
+		echo ext4
+	elif [ "$(magic "$1" 1024 4)" = "020 040 365 362" ]; then
+		echo f2fs
+	else
+		echo none
+	fi
+}
+
+# data_ready <device> <label>: an ext4 there, made anew on a partition with
+# no file system (a flash erased it, or fastboot -w). Another file system
+# (Android's data) is left alone.
+data_ready() {
+	case $(fs_kind "$1") in
+	ext4) return 0 ;;
+	none)
+		log "$2: no file system on $1, making it anew"
+		mkfs.ext4 -F -q -L "$2" "$1"
+		;;
+	*)
+		log "$2: $1 holds another file system (Android's data?): left alone"
+		return 1
+		;;
+	esac
+}
+
+# unclean <device>: the ext4 there was not unmounted cleanly (a power cut,
+# a crash): its superblock says the journal needs recovery, or does not
+# mark the file system valid, or marks errors. One the kernel unmounted
+# cleanly says none of them.
+unclean() {
+	st=$(magic "$1" 1082 1)
+	incompat=$(magic "$1" 1120 1)
+	[ -n "$st" ] && [ -n "$incompat" ] || return 0
+	[ $((0$st & 3)) != 1 ] || [ $((0$incompat & 4)) != 0 ]
+}
+
+# persist_lang <dir>: the user's language as the system copied it to
+# <dir>/locale (lang=<tag>), for phone-rescue's screens. Parsed, never run.
+persist_lang() {
+	sed -n 's/^lang=\([A-Za-z-]\{2,16\}\)$/\1/p' "$1/locale" 2> /dev/null | head -n 1
+}
+
+# data_check <device> <label>: after an unclean shutdown, the whole ext4
+# checked before it is mounted, so the boot goes on whatever it finds. A
+# journal replayed and files deleted while open cleared are not repairs
+# (e2fsck's exit code 0). First a preen (e2fsck -p: what is safe to fix
+# unasked); where that is not enough, a repair (e2fsck -y: a file found
+# without its directory entry goes into lost+found). Each pass is bounded
+# (fsck_pass); one cut short is checked again at the next start
+# (data_again). While it runs, phone-rescue's screen says so, in
+# data_lang where slot-init has it. checked says what changed, for
+# data_told: repaired, unrepaired (errors left, or a pass cut short), or
+# "" for nothing; lost how many files and directories went into
+# lost+found.
+data_check() {
+	checked=
+	cut=
+	lost=0
+	[ "$(fs_kind "$1")" = ext4 ] && unclean "$1" || return 0
+	if ! command -v e2fsck > /dev/null; then
+		log "$2: not unmounted cleanly, and no e2fsck here: mounted unchecked"
+		return 0
+	fi
+	log "$2: not unmounted cleanly (the phone switched off or crashed): checking $1"
+	if command -v phone-rescue > /dev/null; then
+		phone-rescue ui ${data_lang:+-lang "$data_lang"} busy checking 2> /dev/null || :
+	fi
+	fsck_pass "$1" "$2" -p
+	rc=$?
+	case $rc in
+	4 | 5 | 6 | 7)
+		log "$2: more than a preen can fix: repairing, what has lost its directory into lost+found"
+		fsck_pass "$1" "$2" -y
+		rc=$?
+		[ "$rc" -ge 4 ] || rc=1
+		;;
+	esac
+	[ -z "$cut" ] || data_again "$1" "$2"
+	case $rc in
+	0) log "$2: checked, nothing to repair" ;;
+	1 | 2 | 3)
+		checked=repaired
+		log "$2: checked and repaired"
+		;;
+	*)
+		checked=unrepaired
+		log "$2: not repaired (e2fsck's exit code $rc): mounted as it is"
+		;;
+	esac
+	return 0
+}
+
+# fsck_pass <device> <label> <-p|-y>: e2fsck -f in that mode, the first
+# lines it prints into the log; its exit code. Past FSCK_SECONDS it is
+# asked to stop (SIGTERM: it stops where it is safe to, exit code 32, or
+# 8 in the journal's replay) so that no check keeps the phone from
+# starting; cut says so. Each file or directory it put into lost+found
+# counts in lost. The watchdog looks once a second, so that no
+# sleep of its outlives the pass (into the system started) by more than
+# that.
+fsck_pass() {
+	out=${TMPDIR:-/tmp}/e2fsck.out
+	mkdir -p "${out%/*}"
+	rm -f "$out.cut"
+	e2fsck -f "$3" "$1" < /dev/null > "$out" 2>&1 &
+	pid=$!
+	{
+		n=0
+		while kill -0 "$pid"; do
+			if [ "$n" -ge "${FSCK_SECONDS:-120}" ]; then
+				: > "$out.cut"
+				kill "$pid"
+				break
+			fi
+			sleep 1
+			n=$((n + 1))
+		done
+	} > /dev/null 2>&1 &
+	dog=$!
+	wait "$pid"
+	rc=$?
+	kill "$dog" 2> /dev/null
+	[ ! -e "$out.cut" ] || cut=1
+	lost=$((lost + $(grep -c '^Connect to /lost+found? yes' "$out")))
+	head -n 40 "$out" | while read -r l; do
+		[ -z "$l" ] || log "$2: e2fsck $3: $l"
+	done
+	return "$rc"
+}
+
+# data_again <device> <label>: a check cut short marked in the superblock
+# as one that found errors (tune2fs -E force_fsck), so that the next start
+# checks again: the pass cut short has replayed the journal and left the
+# file system marked clean, which a later clean shutdown would keep. The
+# next whole check takes the mark away.
+data_again() {
+	if command -v tune2fs > /dev/null && tune2fs -E force_fsck "$1" > /dev/null 2>&1; then
+		log "$2: the check was cut short: the next start checks again"
+	else
+		log "$2: the check was cut short and cannot be marked: the next start checks only after another unclean shutdown"
+	fi
+}
+
+# data_mount <device> <dir> <label>: the data partition mounted read-write
+# on <dir>, else read-only (said in the log: nothing written there is
+# kept), else not at all.
+data_mount() {
+	mount -t ext4 -o rw "$1" "$2" && return 0
+	mount -t ext4 -o ro "$1" "$2" || return 1
+	log "$3: $1 mounts read-only only: what the phone writes there is not kept"
+}
+
+# data_told <dir>: this boot's check (data_check) that changed something
+# or could not repair recorded in <dir>/data-check for the system to tell:
+# result=repaired or unrepaired, the boot (the kernel's boot_id) and how
+# many went into lost+found. A record of an earlier boot stays until the
+# next one.
+data_told() {
+	[ -n "$checked" ] || return 0
+	id=$(cat "${PHONE_BOOT_ID:-/proc/sys/kernel/random/boot_id}" 2> /dev/null)
+	printf 'result=%s\nboot=%s\nlost=%s\n' "$checked" "$id" "${lost:-0}" > "$1/data-check.new" && sync && mv "$1/data-check.new" "$1/data-check" && sync ||
+		log "cannot write $1/data-check"
+}

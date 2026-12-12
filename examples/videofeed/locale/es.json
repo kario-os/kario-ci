@@ -1,0 +1,19 @@
+{
+  "Arrived: %d%%": "Recibido: %d%%",
+  "Buffering": "Cargando",
+  "Cannot play: %s": "No se puede reproducir: %s",
+  "Download and play": "Descargar y reproducir",
+  "Finished": "Terminado",
+  "Forward 5 s": "Adelantar 5 s",
+  "Network on (N pauses)": "Red activa (N la pausa)",
+  "Network on or off": "Activar o pausar la red",
+  "Network paused (N goes on)": "Red en pausa (N la reanuda)",
+  "Opening…": "Abriendo…",
+  "Pause": "Pausa",
+  "Paused": "En pausa",
+  "Play": "Reproducir",
+  "Playing": "Reproduciendo",
+  "Replay": "Volver a reproducir",
+  "Streaming Video Sample": "Ejemplo de vídeo en descarga",
+  "The player waits for byte %d": "El reproductor espera el byte %d"
+}

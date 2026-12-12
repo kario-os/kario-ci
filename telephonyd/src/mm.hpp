@@ -1,0 +1,443 @@
+// MmModem drives the baseband through ModemManager (org.freedesktop.ModemManager1
+// on the system bus). It follows ModemManager and the first modem it reports
+// coming and going, enables a disabled modem, places and answers calls through
+// the modem's Voice interface, sends SMS through Messaging and USSD through
+// Modem3gpp.Ussd. A received message, including one that arrived while
+// telephonyd was not running, stays in the modem's storage until phone-smsd
+// has stored it (ack_sms); so do cell broadcasts (CellBroadcast: ModemManager
+// 1.24 has it for modems it drives with AT commands, not for QMI ones such as
+// the OnePlus 6T's). The journal gets a line for each received message as it
+// comes and as it is deleted, by id, ModemManager's object and storage (no
+// number, no text), and ModemManager's default storage. Of the modem's
+// bearers it manages the data link and the MMS access point's, its own;
+// those other programs bring up (81voltd's for IMS) it leaves alone. Given
+// the program that says the modem's IMS registration (ims.hpp), its status
+// says what the program last said (Status::ims) and a call that 4G or 5G
+// could not place for want of IMS fails saying so (Call::ims).
+//
+// ModemManager takes the modem away and makes it anew as a SIM card is
+// inserted or taken out (it probes the modem again), and as it restarts.
+// Calls end at once; the status keeps what the lost modem said of the SIM
+// and the network until the next modem settles (it fails, asks for a PIN
+// or is enabled) or for the modem grace at most, its switches and data
+// links as they are. The journal gets one line for the lot, and one each
+// time the settled modem's SIM state changes. A card taken out is said
+// before that: Kario's ModemManager sets the modem's Sim to "/" as its
+// card leaves (patch 0015), and from then on the modem has no SIM and is
+// on no network, which is what the status holds while the next modem is
+// made (failed for want of a SIM, seconds later).
+//
+// An emergency number dialled while there is no modem (ModemManager not
+// running, probing one, or making the next after a card came or went), or
+// while the modem's card leaves, is a call at once: it waits, dialing, for
+// the next modem and goes out on it as soon as it can, for the modem grace
+// at most (then it fails). Any other number is refused as before.
+//
+// ModemManager lets a modem off the network place calls only to 112, 911,
+// the SIM's numbers (EF_ECC) and without a SIM 000, 08, 110, 999, 118 and
+// 119 (1.24, mm_iface_modem_voice_authorize_outgoing_call): the emergency
+// numbers where the phone is (emergency.hpp) are kept in a file, one a
+// line, which Kario's ModemManager reads as well (patch 0017, the file
+// named by MM_EMERGENCY_NUMBERS_FILE). Off the network the modem says the
+// networks within reach (GetCellInfo; without a SIM or with a locked one
+// only with patch 0018), whose country chooses those numbers.
+//
+// The way to mobile service after telephonyd starts goes into the journal
+// a stage a line, each with the boot's monotonic time: ModemManager on the
+// bus, its modem, the SIM's state, Enable asked, enabled, registered and
+// the first signal bars; each stage once, the first time it comes, and
+// none after the first signal.
+//
+// The SIM's logical channels (uicc.hpp) go through the board's program
+// (uicc_link.hpp): ModemManager has none. They go with the card (its Sim
+// "/"), the modem, and ModemManager; a modem made anew takes them too.
+#pragma once
+
+#include <systemd/sd-bus.h>
+
+#include <chrono>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "mm_state.hpp"
+#include "modem.hpp"
+#include "uicc_link.hpp"
+
+namespace tel {
+
+class MmModem : public Modem {
+public:
+    // ims_status: the program that says the modem's IMS registration
+    // (ims.hpp), "" for none. modem_grace: how long a lost modem's status
+    // is held for the next, and an emergency call dialled without a modem
+    // waits for one (0: not at all). sim_phonebook: the program that
+    // reads the SIM's phone book (sim_book_reading), "" for AT commands.
+    // emergency_file: where the emergency numbers are kept for
+    // ModemManager, "" nowhere. uicc_socket: the board's SIM channel
+    // program's (uicc_link.hpp), "" for none.
+    MmModem(Loop& loop, Events events, std::string ims_status = {},
+            std::chrono::milliseconds modem_grace = std::chrono::seconds(30), std::string sim_phonebook = {},
+            std::string emergency_file = {}, std::string uicc_socket = {});
+    ~MmModem() override;
+    MmModem(const MmModem&) = delete;
+    MmModem& operator=(const MmModem&) = delete;
+
+    // Connects to the system bus ($DBUS_SYSTEM_BUS_ADDRESS when set).
+    Result start();
+    // The bus connection broke; the loop has been stopped.
+    bool failed() const { return failed_; }
+
+    Status status() const override;
+    std::vector<Call> calls() const override;
+    std::expected<std::string, std::string> dial(std::string_view number) override;
+    Result answer(std::string_view id) override;
+    Result hangup(std::string_view id) override;
+    Result hold(std::string_view id, bool on) override;
+    Result mute(std::string_view id, bool on) override;
+    Result send_dtmf(std::string_view id, std::string_view tones) override;
+    std::expected<std::string, std::string> send_sms(std::string_view to, std::string_view text, std::string_view id) override;
+    void ack_sms(std::string_view id) override;
+    void ack_cb(std::string_view id) override;
+    Result unlock(std::string_view pin, std::string_view puk) override;
+    Result set_pin_lock(std::string_view pin, bool on) override;
+    Result change_pin(std::string_view pin, std::string_view new_pin) override;
+    void ussd_initiate(std::string_view code, UssdReply done) override;
+    void ussd_respond(std::string_view response, UssdReply done) override;
+    Result ussd_cancel() override;
+    // ModemManager has no phone book interface: the board's program, else
+    // AT commands through Modem.Command, which it takes only when it runs
+    // with --debug.
+    void sim_contacts(SimContactsReply done) override;
+    // Voice.CallWaitingQuery and CallWaitingSetup, which ModemManager (1.24)
+    // hands to the modem without looking at its state: off the network
+    // they are refused here, as a dial is.
+    void call_waiting(SwitchReply done) override;
+    void set_call_waiting(bool on, SwitchReply done) override;
+    // Radio off: Modem.Enable(false), then SetPowerState(low); on:
+    // SetPowerState(on), then Enable. Data on: Simple.Connect with the
+    // internet APN (set_apn) once registered, unless roaming where the
+    // switches keep it down; off: Simple.Disconnect of that bearer alone.
+    // Another APN (or the same with other settings), or roaming where it
+    // may not be up, disconnects first. Bearers others brought up for IMS
+    // or emergency calls (mm::bearer_role) are neither the data link nor
+    // disconnected. The plan's attach APN goes to
+    // Modem3gpp.SetInitialEpsBearerSettings where the modem's differs,
+    // before the modem is enabled where it can.
+    Result set_radio(bool on) override;
+    Result set_data(bool on) override;
+    Result set_data_roaming(bool on, bool national) override;
+    void set_apn(const ApnPlan& plan) override;
+    // A second bearer, Simple.Connect on the MMS APN with apn-type mms.
+    void mms_connect(MmsReply done) override;
+    void mms_release() override;
+    // Quiet: ModemManager's terse state (SIGUSR1, Kario's patch 0009), the
+    // modem's indications down to calls, messages and USSD; not quiet, its
+    // sync (SIGUSR2), which also reads again what went unreported. Sent
+    // once the modem is enabled (enabling sets its indications up anew),
+    // and only to a ModemManager that catches both (mm::catches).
+    void set_quiet(bool on) override;
+    // Kept in emergency_file too, replaced whole.
+    void set_emergency(std::vector<std::string> numbers) override;
+    // Through the board's program, while its socket is there; a card
+    // ModemManager says is out is refused without asking it.
+    bool uicc() const override { return uicc_.available(); }
+    void uicc_open(std::string aid, UiccReply done) override;
+    void uicc_transmit(int number, std::string apdu, ApduReply done) override { uicc_.transmit(number, std::move(apdu), std::move(done)); }
+    void uicc_close(int number) override { uicc_.close(number); }
+
+    // D-Bus property values telephonyd reads: integers (and booleans),
+    // strings and object paths (byte arrays as hex), string and path
+    // lists, integer maps (a{uu}), dictionaries of integers and strings
+    // (a{sv}, its other members left out), and the modem's ports (a(su):
+    // name -> type, as an integer map).
+    using Pairs = std::vector<std::pair<long long, long long>>;
+    using Ints = std::map<std::string, long long>;
+    using Prop = std::variant<std::monostate, long long, std::string, std::vector<std::string>, Pairs, Ints, mm::Dict>;
+    using Props = std::map<std::string, Prop>;
+    using Ifaces = std::map<std::string, Props>;
+    using Reply = std::function<void(sd_bus_message* reply, const sd_bus_error* error)>;
+    using Args = std::function<int(sd_bus_message* m)>;
+
+private:
+    struct Device {
+        std::string path;
+        long long state = 0, quality = 0, access = 0, reg = 0;
+        long long off_network = 0;  // when the registration was last lost (unix seconds)
+        long long lock = 0, failed_reason = 0;
+        long long facility_locks = 0;  // Modem3gpp EnabledFacilityLocks: bit 0, the SIM's PIN
+        Pairs retries;
+        std::string op, sim, imei;
+        std::vector<std::string> own;
+        bool voice = false, messaging = false, ussd = false, cell_broadcast = false;
+        long long sms_storage = 0;  // Messaging.DefaultStorage (MMSmsStorage), 0 until known
+        bool enabling = false, gave_up = false;
+        // Sim went from a SIM to "/": the card was taken out and the modem
+        // is being disabled and removed. Never enabled or powered again.
+        bool sim_left = false;
+        long long ussd_state = 0;
+        bool ussd_busy = false;     // an Initiate or Respond is waiting for the network
+        bool ussd_waiting = false;  // the network waits for a Respond
+        // The SIM's home network (Sim.OperatorIdentifier, read once it is
+        // unlocked), its SPN and GID1 (Sim.OperatorName, Sim.Gid1), the
+        // network's (Modem3gpp.OperatorCode), the network's zone and time
+        // (Modem.Time).
+        std::string sim_mcc, net_mcc, sim_mnc, net_mnc, spn, gid1;
+        std::vector<std::string> sim_emergency;  // Sim.EmergencyNumbers
+        bool sim_asked = false, sim_read = false;
+        // Off the network: the country of the networks within reach
+        // (GetCellInfo, mm::cell_mcc), a request waiting for its answer,
+        // and when it was last asked; a refusal said once.
+        std::string cell_mcc;
+        bool cell_asking = false, cell_warned = false;
+        Loop::Clock::time_point cell_at{};
+        std::optional<Nitz> nitz;
+        // Modem.PowerState, the SetPowerState requests waiting for their
+        // answer, and Ports; its bearers (Bearer.Connected,
+        // BearerType, Interface, Ip4Config, Ip6Config and Properties, by
+        // path; known once read); a Disable, Connect or Disconnect waiting
+        // for its answer; a Connect that failed (tried again when the
+        // registration, a switch or the APN changes).
+        long long power = 0;
+        int powering = 0;
+        Ints ports;
+        struct Bearer {
+            bool known = false, connected = false;
+            long long type = 0;
+            std::string iface;
+            mm::Dict props;
+            std::optional<IpConfig> ip4, ip6;
+            int mtu = 0;
+        };
+        std::map<std::string, Bearer> bearers;
+        bool disabling = false, connecting = false, disconnecting = false, connect_failed = false;
+        // The bearer telephonyd's last Simple.Connect made and the APN it
+        // asked with: what that bearer is, whatever its Properties say.
+        std::string own_bearer;
+        Apn own_apn;
+        // The same for the MMS bearer, with its Connect or Disconnect
+        // waiting for an answer.
+        std::string mms_bearer;
+        Apn mms_apn;
+        bool mms_connecting = false, mms_disconnecting = false;
+        // Modem3gpp.InitialEpsBearerSettings (none before it is read or
+        // without LTE) and the initial EPS bearer (InitialEpsBearer), with
+        // its Properties once read; a SetInitialEpsBearerSettings waiting
+        // for its answer and the APN it last asked with, not asked again.
+        std::optional<mm::Dict> eps, eps_props;
+        std::string eps_bearer;
+        bool eps_reading = false, attaching = false;
+        std::optional<Apn> eps_asked;
+    };
+    struct Tracked {
+        Call call;
+        std::string path;  // empty until CreateCall answers
+        bool hung_up = false;
+        bool answering = false;
+        // Start, Accept or HoldAndAccept sent for this call, not yet answered,
+        // and the reason of the end ModemManager announced before its reply.
+        bool replying = false;
+        std::optional<std::int64_t> ended_by;
+        bool alerted = false;  // rang at the other end
+        // Start sent, not answered: ModemManager on QMI learns the call's
+        // index from the dial's answer, and a Hangup before it fails, ends
+        // the call in ModemManager and leaves the modem dialling.
+        bool starting = false;
+    };
+
+    template <void (MmModem::*F)(sd_bus_message*)>
+    static int on_signal(sd_bus_message* m, void* self, sd_bus_error*);
+
+    // dest: ModemManager when null.
+    void invoke(const std::string& path, const char* iface, const char* member, const Args& args, Reply done,
+                std::uint64_t timeout_usec = 0, const char* dest = nullptr);
+    Reply logged(std::string what);
+    void pump();
+    void tick();
+    void fail(const std::string& why);
+
+    void discover();
+    void adopt(const std::string& path, const Ifaces& ifaces);
+    void apply(const std::string& iface, const Props& props, bool initial);
+    // keep: a call not on the modem (the emergency call waiting), left be.
+    void drop_calls(const std::string& why, const std::string& keep = {});
+    void drop_modem(const std::string& why);
+    // The modem is gone, or going with its card: no call can go out on it.
+    bool no_modem() const { return !modem_ || modem_->sim_left; }
+    // The emergency call waiting (sos_) has no modem: it waits for the
+    // next for the modem grace at most, then fails.
+    void wait_for_modem();
+    // The modem says what it will go on saying: failed, locked, enabled,
+    // or disabled where it is to stay so.
+    bool settled() const;
+    // The modem failed for want of a SIM: emergency calls only.
+    bool sim_absent() const;
+    // Why the modem places no call or SMS but an emergency call now (failed,
+    // off the network, emergency calls only), "" when it can or is gone.
+    std::string_view refusal() const;
+    // mm::on_network of the modem; false without one.
+    bool on_network() const;
+    // Why a request of the network's call services (call waiting) cannot
+    // go to the modem now, "" when it can.
+    std::string service_refusal() const;
+    void end_hold();
+    void give_up_hold();
+    Status live_status() const;
+    // What decides the attach APN of a modem with LTE is being read (the
+    // SIM's identity, which chooses the APNs, and the attach bearer's
+    // settings) or the APN is being set: its Enable waits.
+    bool attach_pending() const;
+    void maybe_enable();
+    void follow_radio();
+    void power_down();
+    void maybe_connect();
+    void maybe_attach();
+    void maybe_mms();
+    // Why the MMS bearer may not be up now, "" when it may.
+    std::string mms_blocked() const;
+    void mms_answer(const std::expected<std::optional<DataLink>, std::string>& r);
+    // Simple.Disconnect of one bearer; busy is the Device's flag for it.
+    void disconnect(const std::string& bearer, bool Device::*busy, std::string what);
+    // What the bearer at path is for: the data link and the MMS bearer
+    // telephonyd made, else mm::bearer_role.
+    mm::BearerRole role(const std::string& path, const Device::Bearer& b) const;
+    // Whether the bearer at path is the link the APN asks for (set_apn).
+    bool current(const std::string& path, const Device::Bearer& b) const;
+    void fetch_bearer(const std::string& path);
+    void fetch_eps_bearer();
+    void bearer_props(Device::Bearer& b, const Props& p);
+    void sim_props(const Props& p);
+    // roaming_kind of the registration.
+    std::string roaming() const;
+    void place(const std::string& id);
+    void send_hangup(const Tracked& t);
+    void publish();
+
+    void on_owner(sd_bus_message* m);
+    void on_added(sd_bus_message* m);
+    void on_removed(sd_bus_message* m);
+    void on_props(sd_bus_message* m);
+    void on_call_added(sd_bus_message* m);
+    void on_call_deleted(sd_bus_message* m);
+    void on_call_state(sd_bus_message* m);
+    void on_sms_added(sd_bus_message* m);
+    void on_cbm_added(sd_bus_message* m);
+    void on_network_time(sd_bus_message* m);
+    void fetch_sim();
+    void fetch_network_time();
+    void network_time(std::string_view iso);
+
+    Tracked* find(std::string_view id);
+    void fetch_call(const std::string& path);
+    // id by value: callers pass the call's own id (calls_, sos_), which ending it erases.
+    void end(std::string id, const std::string& reason, bool delete_on_modem, const std::string& error = {});
+    // Ends the call as failed with why, which also goes into the journal.
+    void fail_call(const std::string& id, const std::string& why, bool delete_on_modem);
+    // The reply to the call's Start, Accept or HoldAndAccept: `what` failed
+    // when e is set.
+    void settle_call(const std::string& id, std::string_view what, const sd_bus_error* e);
+    void call_ended(const std::string& id, std::int64_t reason, bool delete_on_modem);
+    void emit(const Call& c);
+    void fetch_sms(const std::string& path);
+    // A message ModemManager announced could not be read: asked for again,
+    // less often each time, unless it is gone (no longer exported).
+    void sms_unread(const std::string& path, const std::string& why, bool gone);
+    // id: a received message's, which the journal then gets once it is deleted.
+    void delete_sms(const std::string& path, const std::string& id = {});
+    void delivery_report(const std::string& path, const Props& props);
+    void fetch_cbm(const std::string& path);
+    void set_cb_channels();
+    void ussd_request(const char* member, std::string arg, UssdReply done);
+    using AtReply = std::function<void(std::expected<std::string, std::string>)>;
+    void at(const std::string& path, std::string command, unsigned seconds, AtReply done);
+    void ussd_changed(const Props& p);
+    void ussd_ended();
+    // What the IMS registration follows: the registration on 4G or 5G and
+    // the IMS bearers up; "" off 4G and 5G.
+    std::string ims_key() const;
+    void follow_ims();
+    void ask_ims();
+    void follow_quiet();
+    // Asks the modem off the network for the networks within reach: as it
+    // leaves the network or settles off it, then at most every kCellEvery
+    // while it stays off, never while quiet (each request wakes the phone).
+    // With its radio off none is within reach.
+    void follow_cells();
+    void find_mm_pid();
+    // key: the stage (stages_), what: its line.
+    void stage(const std::string& key, std::string_view what);
+    void follow_stages();
+    // The card, the modem or ModemManager went: the SIM's channels with it.
+    void uicc_gone();
+
+    Loop& loop_;
+    Events ev_;
+    sd_bus* bus_ = nullptr;
+    bool failed_ = false, warned_absent_ = false;
+    bool mm_running_ = false;  // ModemManager answered or owns its name
+    std::optional<Device> modem_;
+    // The modem last lost while its status is held: its path, why and
+    // when; the status held; the hold's timer (its generation).
+    struct Lost {
+        std::string path, why;
+        Loop::Clock::time_point at;
+    };
+    std::optional<Lost> lost_;
+    std::optional<Status> held_;
+    std::chrono::milliseconds modem_grace_;
+    int hold_gen_ = 0;
+    // The last modem went with its card taken out (sim_left) and none has
+    // come since: the SIM is absent, held or not.
+    bool card_out_ = false;
+    std::string last_sim_;  // the settled modem's SIM state the journal last got
+    std::map<std::string, Tracked> calls_;
+    std::map<std::string, std::string> by_path_;
+    std::set<std::string> receiving_, delivered_;
+    std::map<std::string, int> sms_tries_;  // messages not read yet: the tries so far
+    // Received messages and cell broadcasts phone-smsd has not
+    // acknowledged: id -> object path, deleted on the modem on its ack.
+    std::map<std::string, std::string> unacked_sms_, unacked_cbm_;
+    std::set<std::string> cbm_receiving_, cbm_seen_;
+    // Sent messages waiting for their delivery report, by object path.
+    std::map<std::string, Sms> reports_;
+    std::string last_status_;
+    long long boot_ = unix_now();
+    int next_call_ = 0, next_sms_ = 0;
+    bool radio_ = true, data_ = true, data_roaming_ = false, national_ = true;
+    // The APNs to connect with; none until the service chose them for the
+    // SIM in the modem.
+    std::optional<ApnPlan> plan_;
+    // An emergency call waiting for the radio to come up or for a modem, not
+    // yet asked of ModemManager; its wait for a modem (the timer's
+    // generation, 0 while it waits for none) and since when.
+    std::string sos_;
+    int sos_wait_ = 0, sos_gen_ = 0;
+    Loop::Clock::time_point sos_since_{};
+    // mms.connect: what waits for the MMS bearer, and until when it is held.
+    std::vector<MmsReply> mms_waiting_;
+    Loop::Clock::time_point mms_until_{};
+    // The IMS registration the program last said, and why it said none; ""
+    // off 4G and 5G. Asked when ims_key changes, at each call placed on 4G
+    // or 5G, and again while it is registering, less often each time.
+    std::string ims_program_, ims_, ims_error_, ims_key_;
+    bool ims_asking_ = false, ims_again_ = false;
+    std::chrono::milliseconds ims_retry_{};
+    // set_quiet's last word, none before it; what ModemManager was last
+    // told of its modem, none when that is unknown (telephonyd restarted
+    // under a running ModemManager). Its process: 0 until asked, -1 when
+    // it cannot be signalled; asked again for each ModemManager that comes
+    // (owner_gen_).
+    std::optional<bool> quiet_, terse_;
+    int mm_pid_ = 0, owner_gen_ = 0;
+    bool pid_asking_ = false;
+    std::string book_program_;
+    std::set<std::string> stages_;  // the stages the journal has had
+    std::string emergency_file_;
+    UiccLink uicc_;
+};
+
+}  // namespace tel

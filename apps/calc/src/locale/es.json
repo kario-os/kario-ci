@@ -1,0 +1,21 @@
+{
+  "* cycles + − × ÷   # decimal point   OK calculates": "* cambia + − × ÷   # punto decimal   OK calcula",
+  "Calculator": "Calculadora",
+  "Clear": "Borrar",
+  "Delete": "Eliminar",
+  "Divide": "Dividir",
+  "Division by zero": "División entre cero",
+  "Equals": "Igual",
+  "Equals %s": "Igual a %s",
+  "Error: %s": "Error: %s",
+  "Incomplete expression": "Expresión incompleta",
+  "Left parenthesis": "Paréntesis izquierdo",
+  "Minus": "Menos",
+  "Missing closing parenthesis": "Falta cerrar un paréntesis",
+  "Multiply": "Multiplicar",
+  "Not a number: %s": "No es un número: %s",
+  "Number out of range: %s": "Número fuera de rango: %s",
+  "Plus": "Más",
+  "Point": "Punto",
+  "Right parenthesis": "Paréntesis derecho"
+}

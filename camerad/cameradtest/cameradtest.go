@@ -1,0 +1,239 @@
+// Package cameradtest is a stand-in for phone-camerad: a test binary that
+// calls Run first in its TestMain becomes the helper when Config's
+// environment says so, and speaks the helper's protocol with frames of its
+// own (Mode). Tests of the camera's users need no libcamera.
+package cameradtest
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/kario-os/kario/camerad"
+	"github.com/kario-os/kario/media"
+)
+
+const (
+	modeEnv    = "KARIO_CAMERAD_FAKE"
+	logEnv     = "KARIO_CAMERAD_FAKE_LOG"
+	codeEnv    = "KARIO_CAMERAD_FAKE_CODE"
+	camerasEnv = "KARIO_CAMERAD_FAKE_CAMERAS"
+)
+
+// Modes of the stand-in.
+const (
+	OK       = "ok"       // hello, then frames until the socket closes
+	Fail     = "fail"     // an error line instead of a hello
+	Unsealed = "unsealed" // a surface whose size is not sealed
+	NoFile   = "nofile"   // a hello without the surface
+	Crash    = "crash"    // ends 5 frames after its hello
+)
+
+// Cameras are what the stand-in's --list prints, unless Options say: the
+// 6T's, by id as List sorts them (its device tree's).
+var Cameras = []camerad.Camera{
+	{ID: "/base/soc@0/cci@ac4a000/i2c-bus@0/camera@10", Model: "imx371", Location: "front", Rotation: 90},
+	{ID: "/base/soc@0/cci@ac4a000/i2c-bus@0/camera@1a", Model: "imx519", Location: "back", Rotation: 270},
+	{ID: "/base/soc@0/cci@ac4a000/i2c-bus@1/camera@10", Model: "imx376", Location: "back", Rotation: 270},
+}
+
+// Options are the stand-in's.
+type Options struct {
+	Mode string
+	// Log is a file the stand-in appends what it did to (Log).
+	Log string
+	// Code: frames show a QR code of this text, held up in the middle.
+	Code    string
+	Cameras []camerad.Camera
+	// CamerasFile: the cameras are what this file holds (JSON) when the
+	// stand-in runs, none while it is not there.
+	CamerasFile string
+}
+
+// Config runs the test binary as the stand-in, unconfined.
+func Config(t testing.TB, o Options) camerad.Config {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Mode == "" {
+		o.Mode = OK
+	}
+	cams := o.Cameras
+	if cams == nil {
+		cams = Cameras
+	}
+	raw, _ := json.Marshal(cams)
+	if o.CamerasFile != "" {
+		raw = []byte("@" + o.CamerasFile)
+	}
+	return camerad.Config{Program: exe, Stderr: os.Stderr,
+		Env: []string{modeEnv + "=" + o.Mode, logEnv + "=" + o.Log, codeEnv + "=" + o.Code, camerasEnv + "=" + string(raw)}}
+}
+
+// Log is what the stand-ins appended to path: "list", "start <camera>
+// <w>x<h>", "focus", "end".
+func Log(path string) []string {
+	raw, _ := os.ReadFile(path)
+	if s := strings.TrimSpace(string(raw)); s != "" {
+		return strings.Split(s, "\n")
+	}
+	return nil
+}
+
+func note(s string) {
+	if p := os.Getenv(logEnv); p != "" {
+		f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err == nil {
+			fmt.Fprintln(f, s)
+			f.Close()
+		}
+	}
+}
+
+// Draw is a stand-in's frame: red on the left half, blue on the right, a
+// green band along the top (where up is), and the code if any.
+func Draw(f *media.Frame, card *media.Card) {
+	for y := 0; y < f.H; y++ {
+		for x := 0; x < f.W; x++ {
+			switch {
+			case y < f.H/8:
+				f.Set(x, y, 0, 200, 0)
+			case x < f.W/2:
+				f.Set(x, y, 200, 0, 0)
+			default:
+				f.Set(x, y, 0, 0, 200)
+			}
+		}
+	}
+	if card != nil {
+		card.Draw(f, media.View{Corners: media.Pose(0.3, 0, 0, 0, 0)})
+	}
+}
+
+// Run is the stand-in when the environment says so (it does not return
+// then), and nothing otherwise.
+func Run() {
+	mode := os.Getenv(modeEnv)
+	if mode == "" {
+		return
+	}
+	os.Exit(run(mode, os.Args[1:]))
+}
+
+func run(mode string, args []string) int {
+	var cams []camerad.Camera
+	raw := []byte(os.Getenv(camerasEnv))
+	if path, ok := strings.CutPrefix(string(raw), "@"); ok {
+		raw, _ = os.ReadFile(path)
+	}
+	_ = json.Unmarshal(raw, &cams)
+	if len(args) == 1 && args[0] == "--list" {
+		note("list")
+		for _, c := range cams {
+			raw, _ := json.Marshal(c)
+			fmt.Println(string(raw))
+		}
+		fmt.Println("not json")
+		return 0
+	}
+	camera, w, h := "back", 1200, 1600
+	for i := 0; i+1 < len(args); i += 2 {
+		switch args[i] {
+		case "--camera":
+			camera = args[i+1]
+		case "--size":
+			if a, b, ok := strings.Cut(args[i+1], "x"); ok {
+				w, _ = strconv.Atoi(a)
+				h, _ = strconv.Atoi(b)
+			}
+		}
+	}
+	note(fmt.Sprintf("start %s %dx%d", camera, w, h))
+	defer note("end")
+	var cam *camerad.Camera
+	for i := range cams {
+		if cams[i].Location == camera || cams[i].ID == camera {
+			cam = &cams[i]
+			break
+		}
+	}
+	if cam == nil || mode == Fail {
+		send(fmt.Sprintf("{\"error\":\"no %s camera\"}\n", camera), -1)
+		return 1
+	}
+	surf, err := media.NewSurface(w, h)
+	if err != nil {
+		send(fmt.Sprintf("{\"error\":%q}\n", err.Error()), -1)
+		return 1
+	}
+	fd := int(surf.File().Fd())
+	if mode == Unsealed {
+		fd, _ = unix.MemfdCreate("loose", 0)
+		_ = unix.Ftruncate(fd, int64(32+2*w*h*3))
+	}
+	if mode == NoFile {
+		fd = -1
+	}
+	hello, _ := json.Marshal(map[string]camerad.Hello{"hello": {Camera: *cam, W: w, H: h, Format: "XBGR8888",
+		Buffer: fmt.Sprintf("%dx%d", h, w), Orientation: 8, Lens: true}})
+	if !send(string(hello)+"\n", fd) {
+		return 1
+	}
+	var card *media.Card
+	if text := os.Getenv(codeEnv); text != "" {
+		card, _ = media.NewCard(text)
+	}
+	cmds := make(chan string)
+	go func() {
+		defer close(cmds)
+		buf := make([]byte, 256)
+		for {
+			n, err := syscall.Read(3, buf)
+			if n <= 0 || err != nil {
+				return
+			}
+			for _, l := range strings.Fields(string(buf[:n])) {
+				cmds <- l
+			}
+		}
+	}()
+	f := media.NewFrame(w, h)
+	Draw(f, card)
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for seq := uint32(1); ; seq++ {
+		f.Seq = seq
+		surf.Publish(f)
+		if mode == Crash && seq == 5 {
+			return 3
+		}
+		select {
+		case c, ok := <-cmds:
+			if !ok {
+				return 0
+			}
+			if c == "focus" {
+				note("focus")
+				send("{\"focus\":{\"position\":42}}\n", -1)
+			}
+		case <-tick.C:
+		}
+	}
+}
+
+// send writes s to the socket (fd 3), with fd attached when not -1.
+func send(s string, fd int) bool {
+	var oob []byte
+	if fd >= 0 {
+		oob = unix.UnixRights(fd)
+	}
+	return unix.Sendmsg(3, []byte(s), oob, nil, 0) == nil
+}

@@ -1,0 +1,254 @@
+header:
+  version: 14
+
+machine: qemuarm64
+distro: poky
+target:
+  - phone-image
+
+repos:
+  # The upstream layers at the commits the images were built and tested
+  # with (2026-11-11), so a new build directory gets the same: later
+  # wrynose makes udev need iproute2-devlink, which needs iptables, whose
+  # iptables-apply needs bash (GPL-3.0), and the image no longer builds.
+  # Move them on together, after a full run of the selftests.
+  # This repository (kario); the internal workspace names its path.
+  kario:
+    layers:
+      yocto/meta-phone:
+
+  bitbake:
+    url: https://git.openembedded.org/bitbake
+    branch: "2.18"
+    commit: 6e260eb6ab1631607ea414d9ff8ede1155faa5d9
+    layers:
+      .: disabled
+
+  openembedded-core:
+    url: https://git.openembedded.org/openembedded-core
+    branch: wrynose
+    commit: 2285da08068a6d1b4a64c9a52d85a58be50e4679
+    layers:
+      meta:
+
+  meta-rauc:
+    url: https://github.com/rauc/meta-rauc
+    branch: wrynose
+    commit: 38da0e5866a953e664001ba90b5edad68d68cd5d
+
+  # cryptsetup (veritysetup) for the system slots' dm-verity.
+  meta-openembedded:
+    url: https://git.openembedded.org/meta-openembedded
+    branch: wrynose
+    commit: c734c2cb9713dbd6d50697a9f6c25ebdf3ae589e
+    layers:
+      meta-oe:
+
+  meta-yocto:
+    url: https://git.yoctoproject.org/meta-yocto
+    branch: wrynose
+    commit: 79b6d87030178bed0088ad3b00aa6dfbabac37c4
+    layers:
+      meta-poky:
+
+local_conf_header:
+  ota: |
+    # System updates (25-system-update.md): RAUC writes the slot not running,
+    # phone-initramfs boots the slot the state partition chooses. The keys
+    # come from yocto/ota-keys.sh (make ota-keys), never from git.
+    SKIP_META_RAUC_FEATURE_CHECK = "1"
+    PHONE_OTA_KEYS = "${TOPDIR}/../ota-keys"
+    RAUC_KEYRING_FILE = "ca.cert.pem"
+    BAD_RECOMMENDATIONS += "rauc-mark-good"
+    PHONE_IMAGE_PACKAGES:append = " rauc phone-ota"
+    INITRAMFS_IMAGE = "phone-initramfs"
+    INITRAMFS_IMAGE_BUNDLE = "1"
+    # wic: the A/B disk; ext4.verity: the slot image (ext4 plus its dm-verity
+    # hash tree and signed descriptor, phone-verity.bbclass) the disk and the
+    # update bundles carry; vbmeta: the slot's vbmeta image, signed with
+    # Kario's AVB key (phone-avb.bbclass), in the disk's state partition and
+    # the bundles.
+    IMAGE_CLASSES += "phone-verity phone-avb"
+    # dm-verity serves 4 KiB blocks; mke2fs would pick 1 KiB for a small image.
+    EXTRA_IMAGECMD:ext4:append:pn-phone-image = " -b 4096"
+    IMAGE_FSTYPES:append:pn-phone-image:qemuarm64 = " wic ext4.verity vbmeta"
+    IMAGE_TYPEDEP:wic:append:pn-phone-image:qemuarm64 = " ext4.verity vbmeta"
+    WKS_FILE:pn-phone-image:qemuarm64 = "phone-ab.wks.in"
+    # veritysetup only, on OpenSSL; the initramfs has no udev.
+    PACKAGECONFIG:pn-cryptsetup = "veritysetup openssl"
+    PACKAGECONFIG:remove:pn-cryptsetup = "udev"
+    PACKAGECONFIG:pn-cryptsetup-native = "veritysetup openssl"
+    # QEMU boots the kernel itself: the disk carries no boot loader (wic
+    # would build GRUB, GPLv3, for one), so runqemu passes the kernel.
+    WKS_FILE_DEPENDS_BOOTLOADERS:qemuarm64 = ""
+    QB_FSINFO:pn-phone-image:qemuarm64 = "wic:no-kernel-in-fs"
+  phone: |
+    INIT_MANAGER = "systemd"
+    # Name lookups through systemd-resolved's stub (127.0.0.53), not the
+    # upstream servers poky's resolv.conf lists: resolved then sends each
+    # query where the links say (all of them into a VPN while it is up, so
+    # none leak past it), and the file stays put as the network changes (Go's
+    # resolver rereads it at most every 5 s and asked servers already gone).
+    RESOLV_CONF = "stub-resolv"
+    EXTRA_IMAGE_FEATURES += "allow-empty-password empty-root-password allow-root-login"
+    # phone-renderer is a slot (23-renderer-protocol.md): phone-paint here,
+    # phone-gui (GPL-3.0-only) through phone-gui.yml to compare.
+    PHONE_IMAGE_PACKAGES = "phone-fw phone-renderer phone-telephonyd phone-capi phone-sku phone-services"
+    # The runtime of TypeScript apps (29-app-development.md).
+    PHONE_IMAGE_PACKAGES += "kario-jsrt"
+    # Wi-Fi and Bluetooth (Settings drives them through the shell); btvirt gives
+    # the emulator virtual Bluetooth controllers for the selftest.
+    PHONE_IMAGE_PACKAGES += "iwd bluez5 bluez5-noinst-tools"
+    # The emulator's 802.1X access point for the enterprise Wi-Fi case:
+    # hostapd (BSD-3-Clause; libnl LGPL-2.1, OpenSSL Apache-2.0) with its own
+    # EAP server, on the third simulated radio. Its certificates are made at
+    # test time; a phone's image does not have it. Its MSCHAPv2 needs MD4
+    # and single DES, which OpenSSL 3 has only in its legacy provider: built
+    # here as a module, which only a program asking for it (hostapd) loads.
+    PHONE_IMAGE_PACKAGES:append:qemuarm64 = " hostapd openssl-ossl-module-legacy"
+    PACKAGECONFIG:append:pn-openssl:qemuarm64 = " legacy"
+    # The personal hotspot case's device: wpa_supplicant (BSD-3-Clause; libnl
+    # LGPL-2.1, OpenSSL Apache-2.0) joins the hotspot from the free simulated
+    # radio in a network namespace of its own, and busybox's udhcpc takes
+    # the address. Its service is not enabled (the recipe's default); a
+    # phone's image does not have it.
+    PHONE_IMAGE_PACKAGES:append:qemuarm64 = " wpa-supplicant"
+    # The file transfer (MTP) case's second computer: libmtp's tools
+    # (mtp-detect, mtp-files, mtp-getfile; libmtp and libusb LGPL-2.1),
+    # the library Linux file managers use, through dummy_hcd's host side.
+    # libmtp converts names with iconv to UTF-16, which is not built into
+    # glibc: its gconv module comes from glibc-locale, made here with one
+    # locale only (images install none). A phone's image has neither.
+    PHONE_IMAGE_PACKAGES:append:qemuarm64 = " libmtp-bin glibc-gconv-utf-16"
+    # The touchscreen of the SKU's display (sku/displays/qemu-480x640.toml):
+    # QEMU's virtio-multitouch-pci, driven by virtio_input, a module of the
+    # kernel's own cfg/virtio.scc (signed with the build's key as every
+    # module; udev loads it for the device).
+    PHONE_IMAGE_PACKAGES:append:qemuarm64 = " kernel-module-virtio-input"
+    # Charger mode's test (yocto/qemu-charger.sh) loads test_power, a
+    # battery and chargers it plugs in and out (phone-power-sim.cfg).
+    PHONE_IMAGE_PACKAGES:append:qemuarm64 = " kernel-module-test-power"
+    # The first boot case's USB console link: the bring-up images' networkd
+    # file for dbg0 (28-battery.md §6.1), the link a veth the case makes
+    # without carrier. A phone's image has it only with phone-bringup.
+    PHONE_IMAGE_PACKAGES:append:qemuarm64 = " phone-bringup-network"
+    GLIBC_GENERATE_LOCALES:pn-glibc-locale = "en_US.UTF-8"
+    # Time zones for every program but the shell (it embeds Go's tzdata):
+    # apps, the renderer, WebKit read /usr/share/zoneinfo. Not tzdata-right
+    # (leap-second variants) or tzdata-posix (duplicates).
+    PHONE_IMAGE_PACKAGES += "tzdata-core tzdata-misc tzdata-africa tzdata-americas tzdata-antarctica tzdata-arctic tzdata-asia tzdata-atlantic tzdata-australia tzdata-europe tzdata-pacific"
+    # Video playback (mediad runs ffmpeg as its decoder) and the music
+    # codecs phone-audiod leaves to ffmpeg (audio/hifi): royalty-free
+    # formats only. Video: WebM and Ogg with VP8/VP9 and Opus/Vorbis, PNG
+    # for stills. Music: ALAC in MP4/M4A, Monkey's Audio, WavPack, and DST
+    # (SACD's lossless compression) in DSDIFF, decoded to 32-bit PCM; FLAC,
+    # WAV, AIFF, MP3, Ogg and plain DSD are decoded in Go. No devices, no
+    # network. The recipe carries the "commercial" flag for the
+    # patent-encumbered codecs left out here; H.264, HEVC and AAC are the
+    # device's hardware decoders' (not implemented).
+    LICENSE_FLAGS_ACCEPTED += "commercial_ffmpeg"
+    # zlib: the PNG codec of the poster stills needs it. swresample: DST's
+    # PCM brought to 176.4 kHz.
+    PACKAGECONFIG:pn-ffmpeg = "avcodec avformat avfilter swresample swscale zlib"
+    EXTRA_OECONF:append:pn-ffmpeg = " --disable-network --disable-devices --disable-decoders --enable-decoder=vp8,vp9,opus,vorbis,png,alac,ape,wavpack,dst \
+        --disable-encoders --enable-encoder=png,rawvideo,pcm_s16le,pcm_s32le --disable-demuxers --enable-demuxer=matroska,ogg,mov,ape,wv,iff \
+        --disable-muxers --enable-muxer=rawvideo,image2pipe,pcm_s16le,pcm_s32le"
+    # The renderer slot: phone-paint (phone-gui.yml puts phone-gui in it).
+    PREFERRED_RPROVIDER_phone-renderer = "phone-paint"
+  # Mesa (MIT) for phone-paint's GPU compositing (42-gpu-rendering.md): EGL,
+  # GLES 2 and GBM on DRM, nothing for X11, Wayland or Vulkan, and no LLVM
+  # (llvmpipe's libLLVM alone is several times the rest of Mesa). Its
+  # gallium drivers: softpipe always, behind kms_swrast on a display with no
+  # GPU driver (QEMU's 2D virtio-gpu; only PHONE_PAINT_GPU=soft composes on
+  # it, a test mode); a phone's machine adds its GPU's driver
+  # (phone-fajita.yml: freedreno).
+  gpu: |
+    PACKAGECONFIG:pn-mesa = "gallium opengl egl gles gbm expat xmlconfig zlib"
+  # No GPLv3 (or LGPLv3 / AGPL) code in the image: the device must be able to
+  # keep its trust chain (payments, end-to-end messaging) without GPLv3's
+  # installation-information duty. libgcc / libstdc++ stay: their GCC runtime
+  # exception allows any program. Each line below is one blocker of Poky +
+  # systemd (23-renderer-protocol.md §7).
+  no-gplv3: |
+    INCOMPATIBLE_LICENSE = "GPL-3.0* LGPL-3.0* AGPL-3.0*"
+    # oe-core's notes for GPLv3-free images (drops GNU tar from the
+    # essential packages, busybox provides it).
+    require conf/distro/include/no-gplv3.inc
+    # Only machinectl import-tar wants GNU tar; we do not ship it.
+    RRECOMMENDS:systemd-container:remove = "tar"
+    # Test packages (ptest) pull in bash, make, coreutils, grep, sed…; the
+    # image ships none of them.
+    PTEST_ENABLED:forcevariable = "0"
+    RDEPENDS:zlib-ptest:remove = "make"
+    RDEPENDS:openssh-ptest:remove = "make"
+    # Helper scripts and shell completions that want bash; not installed.
+    RDEPENDS:systemd-kernel-install:remove = "bash"
+    RDEPENDS:udev-bash-completion:remove = "bash-completion"
+    RDEPENDS:systemd-bash-completion:remove = "bash-completion"
+    RDEPENDS:util-linux-bash-completion:remove = "bash-completion"
+    # systemd and util-linux build against bash-completion (pkg-config only).
+    RDEPENDS:bash-completion:remove = "bash"
+    INSANE_SKIP:bash-completion += "file-rdeps"
+    RDEPENDS:e2fsprogs-e2scrub:remove = "bash"
+    RDEPENDS:opkg-utils:remove = "bash"
+    RDEPENDS:libpam-xtests:remove = "bash coreutils"
+    # alsa-utils wants bash only for helper scripts (alsa-info, alsaconf,
+    # alsabat-test); the image installs aplay alone.
+    DEPENDS:remove:pn-alsa-utils = "bash"
+    RDEPENDS:alsa-utils-alsa-info:remove = "bash"
+    RDEPENDS:alsa-utils-alsabat:remove = "bash"
+    RDEPENDS:alsa-utils-alsaconf:remove = "bash"
+    INSANE_SKIP:alsa-utils-alsa-info += "file-rdeps"
+    INSANE_SKIP:alsa-utils-alsabat += "file-rdeps"
+    INSANE_SKIP:alsa-utils-alsaconf += "file-rdeps"
+    # ukify (Unified Kernel Images) is the only systemd part that needs
+    # python3, which builds against gdbm (GPL-3.0); not installed. The list
+    # is systemd 259's. A package's runtime dependencies are taken out with
+    # :remove only: any other assignment sets the key the recipe's
+    # RDEPENDS:${PN}-ukify expands to, and bitbake warns at every parse that
+    # one replaces the other (scripts/yocto-check.py).
+    RDEPENDS:systemd-ukify:remove = "python3-compression python3-core python3-crypt python3-datetime \
+        python3-io python3-json python3-netclient python3-pefile python3-pprint python3-pydoc python3-shell"
+    # opkg-utils: only update-alternatives is used, which needs no python3.
+    PACKAGECONFIG:remove:pn-opkg-utils = "python"
+    # openssl-misc (c_rehash, Perl helper scripts) is not installed; perl
+    # builds against gdbm (GPL-3.0).
+    RDEPENDS:openssl-misc:remove = "perl"
+    # glib's code generators (gdbus-codegen, glib-mkenums) are build tools;
+    # on the device they would pull in python3.
+    CODEGEN_PYTHON_RDEPENDS:forcevariable = ""
+    INSANE_SKIP:glib-2.0-codegen += "file-rdeps"
+    INSANE_SKIP:glib-2.0-utils += "file-rdeps"
+    # python3 and perl are still built (gobject-introspection runs python3 at
+    # build time), but without their gdbm (GPL-3.0) modules.
+    PACKAGECONFIG:remove:pn-python3 = "gdbm"
+    PACKAGECONFIG:remove:pn-perl = "gdbm"
+    # Subpackages with GPLv3 parts (bzip2 locale, some kbd keymaps) are left
+    # out, which is the point; report it instead of failing.
+    ERROR_QA:remove = "incompatible-license"
+    WARN_QA:append = " incompatible-license"
+    INSANE_SKIP:opkg-utils += "file-rdeps"
+    INSANE_SKIP:e2fsprogs-e2scrub += "file-rdeps"
+    INSANE_SKIP:systemd-kernel-install += "file-rdeps"
+    INSANE_SKIP:libpam-xtests += "file-rdeps"
+  # BB_NUMBER_THREADS and PARALLEL_MAKE come from the environment: the
+  # Makefile sets them for this machine (scripts/yocto-jobs.py), and kas
+  # passes them to bitbake; a value here would override them.
+  shared-host: |
+    BB_HASHSERVE_DB_DIR = "${SSTATE_DIR}"
+  qemu: |
+    QB_MEM = "-m 1024"
+    # The kernel's ramoops region (phone-pstore.cfg): the virt machine's
+    # device tree has none, so the kernel sets 4 MiB aside at each boot,
+    # in the same place while the kernel and the machine stay the same;
+    # QEMU keeps the RAM across the guest's reboot as a phone's warm reset
+    # does. Its zones are the 6T's device tree's.
+    QB_KERNEL_CMDLINE_APPEND:append:qemuarm64 = " reserve_mem=4M:4096:oops ramoops.mem_name=oops ramoops.record_size=0x40000 ramoops.console_size=0x40000 ramoops.ftrace_size=0x40000 ramoops.pmsg_size=0x200000 ramoops.ecc=1"
+    # A portrait phone panel for phone-gui (bar-t9: 480x640); the machine
+    # configuration is parsed after local.conf, hence forcevariable.
+    QB_GRAPHICS:forcevariable = "-device virtio-gpu-pci,xres=480,yres=640"
+    # The serial port only: runqemu's nographic boots give the kernel
+    # console=hvc0 but no virtio console, and the getty waiting for
+    # /dev/hvc0 held multi-user.target (the update test's health check comes
+    # after it) 90 seconds at every boot (2026-11-25).
+    SERIAL_CONSOLES:qemuarm64 = "115200;ttyAMA0"
