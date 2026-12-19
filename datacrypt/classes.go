@@ -118,6 +118,9 @@ type DirResult struct {
 	Dir
 	// Made: Apply made it or set its policy.
 	Made bool
+	// Waiting: ApplyWhileMoving found it unencrypted with files in it,
+	// still to move (Move).
+	Waiting bool
 	// Problem is why it is not as listed, "" where it is.
 	Problem string
 }
@@ -142,15 +145,24 @@ func (r Result) OK() bool {
 // not a directory) is not touched, nor is anything under it, and the units
 // using them are held. crypt is the board's (PolicyFor); keys are by class.
 func Apply(k Kernel, stateDir string, dirs []Dir, crypt string, keys map[string]Key) Result {
-	return walk(k, stateDir, dirs, crypt, keys, true)
+	return walk(k, stateDir, dirs, crypt, keys, true, false)
+}
+
+// ApplyWhileMoving is Apply while the owner's request to move the
+// directories into their classes is not done (Move): one listed
+// encrypted that is there unencrypted with files in it (Unmoved) is
+// Waiting, touched by nothing and holding back no unit, as on the phone
+// before the request.
+func ApplyWhileMoving(k Kernel, stateDir string, dirs []Dir, crypt string, keys map[string]Key) Result {
+	return walk(k, stateDir, dirs, crypt, keys, true, true)
 }
 
 // Check is Apply making nothing: a missing directory is a problem.
 func Check(k Kernel, stateDir string, dirs []Dir, crypt string, keys map[string]Key) Result {
-	return walk(k, stateDir, dirs, crypt, keys, false)
+	return walk(k, stateDir, dirs, crypt, keys, false, false)
 }
 
-func walk(k Kernel, stateDir string, dirs []Dir, crypt string, keys map[string]Key, apply bool) Result {
+func walk(k Kernel, stateDir string, dirs []Dir, crypt string, keys map[string]Key, apply, moving bool) Result {
 	r := Result{Held: map[string]string{}}
 	top := ""
 	if apply {
@@ -171,6 +183,10 @@ func walk(k Kernel, stateDir string, dirs []Dir, crypt string, keys map[string]K
 			res.Problem = top
 		case badParent(bad, d.Path) != "":
 			res.Problem = "under " + badParent(bad, d.Path) + ", which is not as listed"
+		case moving && d.Class != None && unmoved(k, filepath.Join(stateDir, d.Path)):
+			res.Waiting = true
+		case moving && halfMoved(filepath.Join(stateDir, d.Path)):
+			res.Problem = "its move stopped between its two renames: the next boot goes on with it"
 		default:
 			res.Made, res.Problem = one(k, filepath.Join(stateDir, d.Path), d.Class, crypt, keys, apply)
 		}
@@ -185,6 +201,17 @@ func walk(k Kernel, stateDir string, dirs []Dir, crypt string, keys map[string]K
 		r.Dirs = append(r.Dirs, res)
 	}
 	return r
+}
+
+func unmoved(k Kernel, path string) bool {
+	left, err := Unmoved(k, path)
+	return err == nil && left
+}
+
+// halfMoved: path is missing beside its move's new or old directory: made
+// anew there, it would stop the move from going on.
+func halfMoved(path string) bool {
+	return !exists(path) && (exists(path+newSuffix) || exists(path+oldSuffix))
 }
 
 func badParent(bad map[string]bool, path string) string {

@@ -270,6 +270,11 @@ shell/backup.go:backupSwap 3  staged
 shell/devupdate.go:receiveFile 2 staged
 switchrecv/files.go:offer 1   staged
 switchrecv/files.go:writeAt 1 staged
+# A directory moved into its class (43-phone-partitions.md §11.9): copied
+# into a new directory synced whole before the two renames, each step
+# recorded first for the next boot to go on from (datacrypt/move.go).
+datacrypt/move.go:copyFile 1  staged
+datacrypt/move.go:from 2      staged
 
 # Downloaded again at each start: the streaming video sample's video.
 examples/videofeed/main.go:start 1 cache
@@ -372,6 +377,8 @@ yocto/meta-phone/recipes-phone/phone-bootctl/files/rauc-bootctl:save 1 whole
 yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:data_told 2 whole
 yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:persist_back 1 whole
 yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:persist_point 2 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:crypt_mark 2 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:crypt_note 2 whole
 yocto/meta-phone/dynamic-layers/rauc/recipes-phone/phone-bundle/files/verity-hook:- 6 whole
 yocto/meta-phone/dynamic-layers/rauc/recipes-phone/phone-bundle/files/delta-hook:- 6 whole
 # RAUC's status of a build before 2026-12-14, written whole by that RAUC,

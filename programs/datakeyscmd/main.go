@@ -12,7 +12,13 @@
 // factory reset's request is still in the persistent area (its wipe, after
 // phone-wipe.service, did not finish at this boot, maybe after destroying
 // the keys) it makes and adds no key, makes nothing, and holds back every
-// unit of the list until a boot whose wipe finishes.
+// unit of the list until a boot whose wipe finishes. On a data partition
+// made before the board encrypted the user data (its file system takes no
+// policy) it makes, adds and holds back nothing: the directories stay
+// unencrypted until the owner asks (Settings: datacrypt.RequestMove), the
+// early boot gives the file system the features (slot-abl's crypt_due)
+// and allows a boot to move them, which this one does first
+// (datacrypt.Move); those left to move hold back nothing until moved.
 //
 //	phone-datakeys start --crypt FLAG    all of that; FLAG is the board's crypt
 //	                                     (iv_ino_lblk_64, iv_ino_lblk_32)
@@ -85,7 +91,8 @@ func run(args []string, out io.Writer, kern datacrypt.Kernel, open opener) int {
 		return stop(say, kern, *stateDir)
 	}
 	var r datacrypt.Result
-	if wipe.Requested(*persist) {
+	switch {
+	case wipe.Requested(*persist):
 		say("a factory reset is pending in %s: no key made or added, nothing made, every unit of the list held back", *persist)
 		r.Held = map[string]string{}
 		for _, d := range dirs {
@@ -93,9 +100,20 @@ func run(args []string, out io.Writer, kern datacrypt.Kernel, open opener) int {
 				r.Held[u] = "a factory reset is pending: its wipe did not finish at this boot"
 			}
 		}
-	} else {
+	case madeBefore(kern, *stateDir):
+		say("the data partition was made before its board encrypted the user data: no key made or added, nothing made or held back;" +
+			" its directories stay unencrypted until the owner asks for them to move into their classes (Settings)")
+		if datacrypt.MoveRequested(*persist) {
+			say("the owner's request to move them: not at this boot: %s", refusal(datacrypt.MoveRefused(*persist, datacrypt.BootID())))
+		}
+		r.Held = map[string]string{}
+	default:
 		keys := openKeys(say, kern, *stateDir, open, *tee)
-		r = datacrypt.Apply(kern, *stateDir, dirs, *crypt, keys)
+		if datacrypt.MoveRequested(*persist) {
+			r = moveDirs(say, kern, *stateDir, *persist, dirs, *crypt, keys)
+		} else {
+			r = datacrypt.Apply(kern, *stateDir, dirs, *crypt, keys)
+		}
 	}
 	report(say, r)
 	if err := datacrypt.Hold(*runDir, r.Held); err != nil {
@@ -103,6 +121,66 @@ func run(args []string, out io.Writer, kern datacrypt.Kernel, open opener) int {
 		return 1
 	}
 	return 0
+}
+
+// kernelEncrypts: the kernel's ext4 takes encrypted directories (a test's
+// answer in its place).
+var kernelEncrypts = func() bool {
+	_, err := os.Stat("/sys/fs/ext4/features/encryption")
+	return err == nil
+}
+
+// madeBefore: the data partition holding stateDir was made before its
+// board encrypted the user data: its file system takes no policy, though
+// the kernel would. A kernel without fscrypt is not that: what is
+// encrypted stays locked, every unit of the list held back (§11.6).
+func madeBefore(kern datacrypt.Kernel, stateDir string) bool {
+	_, err := kern.Policy(filepath.Dir(stateDir))
+	return errors.Is(err, datacrypt.ErrUnsupported) && kernelEncrypts()
+}
+
+// refusals say the notes' why= (datacrypt.MoveRefused).
+var refusals = map[string]string{
+	"trial":   "this start is a new system's trial; at a start once it is marked good",
+	"other":   "the other slot's system is not known to read encrypted directories; at a start once both slots' do",
+	"tune2fs": "the early boot could not give the file system the features of encrypted directories",
+	"room":    "no room on the data partition for the largest directory to move",
+}
+
+func refusal(why string) string {
+	if s, ok := refusals[why]; ok {
+		return s
+	}
+	return "the early boot left no note allowing this boot"
+}
+
+// moveDirs answers the owner's request to move the directories into their
+// classes (datacrypt.Move) where the early boot allowed this boot to, and
+// applies the list with those left to move waiting, holding nothing back.
+func moveDirs(say func(string, ...any), kern datacrypt.Kernel, stateDir, persist string, dirs []datacrypt.Dir, crypt string,
+	keys map[string]datacrypt.Key) datacrypt.Result {
+	boot := datacrypt.BootID()
+	if !datacrypt.MoveAllowed(persist, boot) {
+		say("the owner's request to move the directories into their classes: not at this boot: %s", refusal(datacrypt.MoveRefused(persist, boot)))
+		return datacrypt.ApplyWhileMoving(kern, stateDir, dirs, crypt, keys)
+	}
+	m, err := datacrypt.Move(kern, stateDir, persist, dirs, crypt, keys)
+	for _, d := range m.Moved {
+		say("%s: moved into its class", d)
+	}
+	for _, d := range slices.Sorted(maps.Keys(m.Waiting)) {
+		say("%s: still to move: %s", d, m.Waiting[d])
+	}
+	switch {
+	case err != nil:
+		say("moving the directories into their classes: %v", err)
+	case m.Refused != "":
+		say("moving the directories into their classes: refused, %s", m.Refused)
+	case m.Done:
+		say("every directory of the list is in its class: the owner's request is done")
+		return datacrypt.Apply(kern, stateDir, dirs, crypt, keys)
+	}
+	return datacrypt.ApplyWhileMoving(kern, stateDir, dirs, crypt, keys)
 }
 
 // openKeys makes the classes' keys where there are none and adds them,
@@ -220,6 +298,8 @@ func report(say func(string, ...any), r datacrypt.Result) {
 		switch {
 		case d.Problem != "":
 			say("%s (%s): %s", d.Path, d.Class, d.Problem)
+		case d.Waiting:
+			say("%s (%s): unencrypted, still to move", d.Path, d.Class)
 		case d.Made:
 			say("%s (%s): made", d.Path, d.Class)
 		default:

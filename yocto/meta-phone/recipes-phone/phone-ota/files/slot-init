@@ -49,7 +49,7 @@
 # With phone.backup=read (fajita-flash.sh backup) none of this: backup-read
 # serves reads of the partitions a backup takes over a USB serial port,
 # then restarts into the bootloader.
-# shellcheck disable=SC2154 # slot-abl and slot-choose, sourced, set slots, *_part, data_features and good
+# shellcheck disable=SC2154 # slot-abl and slot-choose, sourced, set slots, *_part, data_features, data_ro and good
 PATH=/bin:/sbin:/usr/bin:/usr/sbin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
@@ -269,6 +269,40 @@ given_up() {
 	fallback_note "$1" "$from" "$2" 2> /dev/kmsg
 }
 
+# crypt_now <slot>: the data partition (data_part on data), mounted
+# read-write on /root/var/lib (data_up) with the persistent area on
+# /root/var/lib/slots (the state partition where there is one), at the
+# owner's request: where this start may act on it (slot-abl's crypt_due)
+# and the partition lacks the features of encrypted directories, both are
+# unmounted for tune2fs to add them (crypt_tune) and mounted again. Then
+# datacrypt/allowed names this boot, for phone-datakeys to move the
+# directories, or datacrypt/refused says why not. Before that, a board
+# that encrypts its user data records the slot as one that reads
+# encrypted directories (crypt_mark).
+crypt_now() {
+	crypt_p=/root/var/lib/slots
+	crypt_mark "$crypt_p" "$1"
+	[ -n "$data_up" ] && crypt_due "$crypt_p" "$1" || return 0
+	if crypt_has "$data"; then
+		crypt_note "$crypt_p" allowed
+		return 0
+	fi
+	[ -z "$state" ] || umount "$crypt_p"
+	umount /root/var/lib
+	crypt_tune "$data" "$data_part"
+	crypt_rc=$?
+	if ! data_mount "$data" /root/var/lib "$data_part"; then
+		log "cannot mount the data partition again: /var/lib stays read-only"
+		return 0
+	fi
+	[ -z "$state" ] || state_mount "$state" "$state_part" "$crypt_p"
+	if [ "$crypt_rc" = 0 ]; then
+		crypt_note "$crypt_p" allowed
+	else
+		crypt_note "$crypt_p" refused tune2fs
+	fi
+}
+
 . /usr/lib/phone/slot-abl
 . /usr/lib/phone/slot-avb
 . /usr/lib/phone/slot-choose
@@ -386,7 +420,9 @@ if [ -n "$slotctl" ]; then
 		fi
 		umount /state
 	fi
+	data_up=
 	if [ -n "$data" ] && data_ready "$data" "$data_part" "$data_features" && data_check "$data" "$data_part" && data_mount "$data" /root/var/lib "$data_part"; then
+		[ -n "$data_ro" ] || data_up=1
 		if [ -n "$state" ]; then
 			mkdir -p /root/var/lib/slots
 		else
@@ -402,6 +438,7 @@ if [ -n "$slotctl" ]; then
 	fi
 	given_up /root/var/lib/slots "$slot"
 	keep_booted /root/var/lib/slots "$slot"
+	crypt_now "$slot"
 	data_told /root/var/lib/slots
 elif [ -z "$state" ]; then
 	if ! mount -t ext4 "$root" /root; then
@@ -446,13 +483,16 @@ else
 		wipe_format "$data" /root/var/lib /state || log "factory reset: the wipe failed; it is tried again at the next boot"
 	fi
 	umount /state
+	data_up=
 	if [ -n "$data" ] && data_check "$data" "$data_part" && data_mount "$data" /root/var/lib "$data_part"; then
+		[ -n "$data_ro" ] || data_up=1
 		mkdir -p /root/var/lib/slots /root/var/lib/phone
 		slots_point /root/var/lib "$data_part"
 	else
 		log "cannot mount the data partition: /var/lib stays read-only"
 	fi
 	state_mount "$state" "$state_part" /root/var/lib/slots
+	crypt_now "$slot"
 	data_told /root/var/lib/slots
 fi
 fw_parts /etc/phone/firmware.conf /root "$slot"

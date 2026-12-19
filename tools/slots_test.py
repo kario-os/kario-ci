@@ -2467,6 +2467,180 @@ class StatePartition(unittest.TestCase):
     def test_where_the_bootloader_keeps_the_slot_a_factory_reset_makes_the_data_partition_by_the_boards_crypt(self):
         self.reset_by_crypt(self.abl_board(), "userdata", self.ABL_CONF, self.ABL_CONF + "crypt=iv_ino_lblk_32\n")
 
+    # A data partition made before the board had crypt takes the features at
+    # the owner's request (datacrypt/request in the persistent area), once,
+    # at a start that is no trial and whose other slot's system reads
+    # encrypted directories (43-phone-partitions.md §11.9, §11.6).
+    CRYPT_CONF = ABL_CONF + "crypt=iv_ino_lblk_64\n"
+    OTHER = "ef" * 32
+
+    def tune2fs_logged(self):
+        self.write("bin/tune2fs", '#!/bin/sh\necho "tune2fs $*" >> "$OPS"\nexec "$TUNE2FS" "$@"\n', 0o755)
+        self.env["TUNE2FS"] = shutil.which("tune2fs")
+
+    def abslot_states(self, a="good", b="good"):
+        """phone-abslot with each slot's mark: good (successful) or not."""
+        self.write("bin/phone-abslot", 'echo "phone-abslot $*" >> "$OPS"\ncase $1 in\nbooted) echo a ;;\n'
+                   f'get-state) case $2 in a) echo {a} ;; b) echo {b} ;; esac ;;\n'
+                   '--booted) printf "slot=%s\\ngood=%s\\ntries=0\\nbooted=%s\\n" "$2" "$2" "$2" ;;\nesac\n', 0o755)
+
+    def asked(self, persist, other=OTHER, mark=OTHER):
+        """The owner's request in the persistent area, slot b's descriptor
+        there (kept at its last start) with its mark (crypt_mark's, None
+        for none) beside it; the user's data on the partition."""
+        self.write(persist + "/datacrypt/request", "kario-datacrypt/1 1\n")
+        self.write(persist + "/rootfs_b.verity", descriptor(other))
+        if mark:
+            self.write(persist + "/rootfs_b.crypt", f"root_hash={mark}\n")
+
+    def tuned(self, ops, data):
+        return [o for o in ops if o.startswith("tune2fs ")] == [f"tune2fs -O encrypt,stable_inodes {data}"]
+
+    def run_healthy(self, state, conf):
+        """run_init after a start that came up healthy (ota-healthy): rescue
+        mode's count of unhealthy starts left out."""
+        if os.path.exists(state + "/rescue"):
+            os.remove(state + "/rescue")
+        return self.run_init(conf)
+
+    def test_where_the_bootloader_keeps_the_slot_the_owners_request_adds_the_features_once(self):
+        """slots = abl with a state partition (the reference phones): the
+        data partition and the state partition on it unmounted, tune2fs
+        adding encrypt and stable_inodes, both mounted again; this boot
+        allowed to move the directories (datacrypt/allowed), the user's
+        files where they were, the slot recorded as reading encrypted
+        directories. The next start adds nothing again and allows its
+        boot; a board without crypt= reads no request."""
+        devs = self.abl_board()
+        data, state = devs["userdata"], devs["state"] + ".tree"
+        self.tune2fs_logged()
+        self.abslot_states()
+        before = self.features(data)
+        self.write(data + ".tree/phone/notes.db", "the user's notes")
+        self.asked(state)
+        ops, log = self.run_healthy(state, self.ABL_CONF)
+        self.started(ops, log)
+        self.assertFalse([o for o in ops if o.startswith("tune2fs ")], log)
+        self.assertFalse(os.path.exists(state + "/datacrypt/allowed"))
+        self.assertFalse(os.path.exists(state + "/rootfs_a.crypt"))
+        ops, log = self.run_healthy(state, self.CRYPT_CONF)
+        self.started(ops, log)
+        self.assertTrue(self.tuned(ops, data), ops)
+        root, slots = self.at("root/var/lib"), self.at("root/var/lib/slots")
+        i = ops.index(f"tune2fs -O encrypt,stable_inodes {data}")
+        self.assertEqual(ops[i - 2:i], [f"umount {slots}", f"umount {root}"], ops)
+        self.assertEqual(ops[i + 1:i + 3], [f"mount -t ext4 -o rw {data} {root}", f"mount -t ext4 {devs['state']} {slots}"], ops)
+        self.assertIn(f"userdata: adding encrypt,stable_inodes to the ext4 on {data}, at the owner's request (Settings)", log)
+        self.assertEqual(self.features(data), before | self.CRYPT)
+        self.assertTrue(self.intact(data))
+        self.assertEqual(self.read(state + "/datacrypt/allowed"), "boot=b1\n")
+        self.assertFalse(os.path.exists(state + "/datacrypt/refused"))
+        self.assertTrue(os.path.isfile(state + "/datacrypt/request"))
+        self.assertEqual(self.read(state + "/rootfs_a.crypt"), "root_hash=" + "cd" * 32 + "\n")
+        self.assertEqual(self.read(data + ".tree/phone/notes.db"), "the user's notes")
+        self.assertTrue(self.slots_on(devs["state"]), log)
+        self.assertEqual(os.path.realpath(root), os.path.realpath(data + ".tree"))
+        self.write("boot_id", "b2\n")
+        ops, log = self.run_healthy(state, self.CRYPT_CONF)
+        self.started(ops, log)
+        self.assertFalse([o for o in ops if o.startswith("tune2fs ")], ops)
+        self.assertNotIn(f"umount {root}", ops)
+        self.assertEqual(self.read(state + "/datacrypt/allowed"), "boot=b2\n")
+        self.assertEqual(self.features(data), before | self.CRYPT)
+
+    def test_where_the_bootloader_keeps_the_slot_the_owners_request_waits_for_a_start_not_on_trial(self):
+        """Slot a not marked successful (a new system on trial, §11.6 item
+        2): nothing added, datacrypt/refused saying why, the request left;
+        the start once it is marked adds the features."""
+        devs = self.abl_board()
+        data, state = devs["userdata"], devs["state"] + ".tree"
+        self.tune2fs_logged()
+        self.abslot_states(a="bad")
+        before = self.features(data)
+        self.asked(state)
+        ops, log = self.run_healthy(state, self.CRYPT_CONF)
+        self.started(ops, log)
+        self.assertFalse([o for o in ops if o.startswith("tune2fs ")], ops)
+        self.assertIn("data partition: not encrypted at this start: slot a is on trial (not marked good yet)", log)
+        self.assertEqual(self.read(state + "/datacrypt/refused"), "why=trial\nboot=b1\n")
+        self.assertFalse(os.path.exists(state + "/datacrypt/allowed"))
+        self.assertTrue(os.path.isfile(state + "/datacrypt/request"))
+        self.assertEqual(self.features(data), before)
+        self.abslot_states()
+        ops, log = self.run_healthy(state, self.CRYPT_CONF)
+        self.started(ops, log)
+        self.assertTrue(self.tuned(ops, data), ops)
+        self.assertEqual(self.read(state + "/datacrypt/allowed"), "boot=b1\n")
+        self.assertFalse(os.path.exists(state + "/datacrypt/refused"))
+
+    def test_where_the_bootloader_keeps_the_slot_the_owners_request_waits_for_the_other_slot(self):
+        """The other slot's system not known to read encrypted directories
+        (§11.6 item 1): an older one that left no mark, one written since
+        its mark (another root hash), one not marked good (RAUC writing it,
+        or never started), none at all: nothing added, refused saying why.
+        Slot b holding this very system (its root hash) or marked good with
+        its mark: added."""
+        o = self.OTHER
+        for name, other, mark, b, want in (("older", o, None, "good", False),
+                                            ("written since its mark", o, "12" * 32, "good", False),
+                                            ("not marked good", o, o, "bad", False),
+                                            ("never started here", None, None, "good", False),
+                                            ("this very system", "cd" * 32, None, "good", True),
+                                            ("marked good, its mark", o, o, "good", True)):
+            with self.subTest(name):
+                devs = self.abl_board()
+                data, state = devs["userdata"], devs["state"] + ".tree"
+                self.tune2fs_logged()
+                self.abslot_states(b=b)
+                before = self.features(data)
+                self.asked(state, other or o, mark)
+                if other is None:
+                    os.remove(state + "/rootfs_b.verity")
+                ops, log = self.run_healthy(state, self.CRYPT_CONF)
+                self.started(ops, log)
+                if want:
+                    self.assertTrue(self.tuned(ops, data), ops)
+                    self.assertEqual(self.features(data), before | self.CRYPT)
+                    self.assertEqual(self.read(state + "/datacrypt/allowed"), "boot=b1\n")
+                else:
+                    self.assertFalse([o for o in ops if o.startswith("tune2fs ")], ops)
+                    self.assertIn("the other slot's system is not known to read encrypted directories", log)
+                    self.assertEqual(self.read(state + "/datacrypt/refused"), "why=other\nboot=b1\n")
+                    self.assertEqual(self.features(data), before)
+
+    def test_the_owners_request_on_the_ab_disk(self):
+        """The emulator's A/B disk (the boot state on the state partition):
+        slot b marked good as it is (rootfs_b.good) and this very system:
+        added once. A new slot b on trial (the boot state naming a good),
+        refused; so is slot b without its good mark."""
+        qemu = sku.load("boards", "qemuarm64")
+        conf = sku.partitions_conf(dict(qemu, storage={"crypt": "iv_ino_lblk_64"}))
+        for name, boot, good, want in (("b good as it is", self.BOOT, True, None),
+                                       ("b without its good mark", self.BOOT, False, "other"),
+                                       ("a new slot b on trial", "slot=b\ngood=a\ntries=3\nbooted=a\n", True, "trial")):
+            with self.subTest(name):
+                devs = self.ab_disk()
+                data, state = devs["data"], devs["state"] + ".tree"
+                self.write(state + "/boot", whole(boot))
+                self.tune2fs_logged()
+                before = self.features(data)
+                self.write(state + "/datacrypt/request", "kario-datacrypt/1 1\n")
+                for s in "ab" if good else "a":
+                    self.write(f"{state}/rootfs_{s}.good", "root_hash=" + "cd" * 32 + "\n")
+                ops, log = self.run_healthy(state, conf)
+                self.started(ops, log)
+                if want is None:
+                    self.assertTrue(self.tuned(ops, data), ops)
+                    self.assertEqual(self.features(data), before | self.CRYPT)
+                    self.assertEqual(self.read(state + "/datacrypt/allowed"), "boot=b1\n")
+                    self.assertTrue(self.slots_on(devs["state"]), log)
+                    ops, log = self.run_healthy(state, conf)
+                    self.assertFalse([o for o in ops if o.startswith("tune2fs ")], ops)
+                else:
+                    self.assertFalse([o for o in ops if o.startswith("tune2fs ")], ops)
+                    self.assertEqual(self.read(state + "/datacrypt/refused"), f"why={want}\nboot=b1\n")
+                    self.assertEqual(self.features(data), before)
+
     # Without a state partition (the 6T's A/B layout) the persistent area
     # is slots/ on the data partition (slot-abl's persist_point).
     NOSTATE = {"sda3": "system_a", "sda4": "system_b", "sda17": "userdata"}
@@ -2577,6 +2751,37 @@ class StatePartition(unittest.TestCase):
                 self.assertTrue(self.read(data + ".tree/slots/boot").startswith(self.BOOT), log)
                 self.assertFalse(os.path.exists(data + ".tree/slots.lost"))
                 self.assertNotIn("persistent area", log)
+
+    def test_without_a_state_partition_the_owners_request_adds_the_features_once(self):
+        """The persistent area on the data partition itself (slots/): the
+        request read there, the partition unmounted for tune2fs and mounted
+        again, slots/ and the user's files as they were, the note beside
+        the request; refused on a trial as with a state partition."""
+        for name, a in (("marked good", "good"), ("on trial", "bad")):
+            with self.subTest(name):
+                data = self.nostate_board()
+                self.tune2fs_logged()
+                self.abslot_states(a=a)
+                before = self.features(data)
+                self.asked(data + ".tree/slots")
+                ops, log = self.run_init(self.NOSTATE_CONF + "crypt=iv_ino_lblk_64\n")
+                self.started(ops, log)
+                slots = data + ".tree/slots"
+                if a == "good":
+                    self.assertTrue(self.tuned(ops, data), ops)
+                    i = ops.index(f"tune2fs -O encrypt,stable_inodes {data}")
+                    self.assertEqual(ops[i - 1:i + 2], [f"umount {self.at('root/var/lib')}", ops[i],
+                                                        f"mount -t ext4 -o rw {data} {self.at('root/var/lib')}"], ops)
+                    self.assertEqual(self.features(data), before | self.CRYPT)
+                    self.assertEqual(self.read(slots + "/datacrypt/allowed"), "boot=b1\n")
+                    self.assertEqual(self.read(slots + "/rootfs_a.crypt"), "root_hash=" + "cd" * 32 + "\n")
+                else:
+                    self.assertFalse([o for o in ops if o.startswith("tune2fs ")], ops)
+                    self.assertEqual(self.read(slots + "/datacrypt/refused"), "why=trial\nboot=b1\n")
+                    self.assertEqual(self.features(data), before)
+                self.assertEqual(self.read(slots + "/antitheft.json"), self.RECORD)
+                self.assertEqual(self.read(data + ".tree/phone/notes.db"), "the user's notes")
+                self.assertTrue(self.intact(data))
 
 
 # Where U-Boot keeps the slot (slots = "bootctl", 43-phone-partitions.md §5):

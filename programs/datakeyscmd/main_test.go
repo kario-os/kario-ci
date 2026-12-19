@@ -351,15 +351,177 @@ func TestStartHoldsBackEachInstanceOfATemplate(t *testing.T) {
 	}
 }
 
+// kernelWith has start see a kernel whose ext4 takes encrypted directories
+// or not.
+func kernelWith(t *testing.T, encrypts bool) {
+	was := kernelEncrypts
+	kernelEncrypts = func() bool { return encrypts }
+	t.Cleanup(func() { kernelEncrypts = was })
+}
+
+// A kernel without fscrypt: what is encrypted stays locked, so every unit
+// of the list is held back.
 func TestStartWithoutEncryption(t *testing.T) {
 	p := newPhone(t)
 	p.kern.Unsupported = true
+	kernelWith(t, false)
 	code, out := p.do("start")
 	if code != 0 || len(p.held()) != len(listUnits()) || !strings.Contains(out, "no keys: where they are kept: ") {
 		t.Errorf("exit %d, held %v\n%s", code, p.held(), out)
 	}
 	if _, err := os.Stat(keystore.DataKeysDir(p.state)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("keys made on a file system without encryption: %v", err)
+	}
+}
+
+// A data partition made before its board encrypted the user data (its
+// file system without the features, the kernel with them): the phone runs
+// unencrypted as it did, no key made or added, nothing held back (the
+// Shell's Settings among them, where the owner asks for the move), until
+// the owner asks and the early boot allows a boot (43-phone-partitions.md
+// §11.9); a request a boot was not allowed to act on is said, with why.
+func TestStartOnAPartitionMadeBeforeEncryption(t *testing.T) {
+	p := newPhone(t)
+	p.kern.Unsupported = true
+	kernelWith(t, true)
+	datacrypt.FakeBootID("b1")
+	t.Cleanup(func() { datacrypt.FakeBootID("") })
+	persist := filepath.Join(filepath.Dir(p.state), "slots")
+	settings := filepath.Join(p.state, "shell", "settings.json")
+	os.MkdirAll(filepath.Dir(settings), 0o700)
+	os.WriteFile(settings, []byte("{}"), 0o600)
+	code, out := p.do("start", "--persist-dir", persist)
+	if code != 0 || len(p.held()) != 0 || !strings.Contains(out, "phone-datakeys: the data partition was made before its board encrypted the user data: ") {
+		t.Errorf("exit %d, held %v\n%s", code, p.held(), out)
+	}
+	if _, err := os.Stat(keystore.DataKeysDir(p.state)); !errors.Is(err, os.ErrNotExist) || p.kern.Added != 0 {
+		t.Errorf("keys made (%v) or added (%d)", err, p.kern.Added)
+	}
+	if err := datacrypt.RequestMove(persist); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(persist, "datacrypt", "refused"), []byte("why=trial\nboot=b1\n"), 0o600)
+	code, out = p.do("start", "--persist-dir", persist)
+	if code != 0 || len(p.held()) != 0 || !strings.Contains(out, "phone-datakeys: the owner's request to move them: not at this boot: "+
+		"this start is a new system's trial; at a start once it is marked good\n") {
+		t.Errorf("asked: exit %d, held %v\n%s", code, p.held(), out)
+	}
+	if b, err := os.ReadFile(settings); err != nil || string(b) != "{}" {
+		t.Errorf("settings: %q %v", b, err)
+	}
+}
+
+// oldFiles are what a phone from before encryption held in listed
+// directories, by path under the state directory.
+var oldFiles = map[string]string{
+	"shell/settings.json":     `{"theme":"dark"}`,
+	"apps/org.example/state":  "the app's state",
+	"media/photos/1.jpg":      strings.Repeat("jpeg", 5000),
+	"../iwd/home.psk":         "[Security]\nPassphrase=secret\n",
+	"keystore/keystored.json": "the keystore's own",
+}
+
+func (p *phone) writeOld() {
+	for rel, text := range oldFiles {
+		path := filepath.Join(p.state, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			p.t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			p.t.Fatal(err)
+		}
+	}
+}
+
+func (p *phone) oldKept() {
+	for rel, text := range oldFiles {
+		if b, err := os.ReadFile(filepath.Join(p.state, rel)); err != nil || string(b) != text {
+			p.t.Errorf("%s: %q %v", rel, b, err)
+		}
+	}
+}
+
+// The owner asked, and the early boot gave the file system the features
+// and allowed this boot: the keys are made and added, each listed
+// directory holding files moves into its class, nothing is held back, the
+// request is done; the next boot finds them as listed.
+func TestStartMovesAtTheOwnersRequest(t *testing.T) {
+	p := newPhone(t)
+	datacrypt.FakeBootID("b1")
+	t.Cleanup(func() { datacrypt.FakeBootID("") })
+	persist := filepath.Join(filepath.Dir(p.state), "slots")
+	p.writeOld()
+	if err := datacrypt.RequestMove(persist); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(persist, "datacrypt", "allowed"), []byte("boot=b1\n"), 0o600)
+	code, out := p.do("start", "--persist-dir", persist)
+	if code != 0 || len(p.held()) != 0 {
+		t.Fatalf("exit %d, held %v\n%s", code, p.held(), out)
+	}
+	for _, want := range []string{"phone-datakeys: shell: moved into its class\n", "phone-datakeys: apps: moved into its class\n",
+		"phone-datakeys: media: moved into its class\n", "phone-datakeys: ../iwd: moved into its class\n",
+		"phone-datakeys: every directory of the list is in its class: the owner's request is done\n", "phone-datakeys: shell (de): as listed\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	p.oldKept()
+	for path, class := range map[string]string{"shell": "de", "apps": "ce", "media": "ce", "../iwd": "de"} {
+		want, _ := datacrypt.PolicyFor(crypt, p.id(class))
+		if got, err := p.kern.Policy(filepath.Join(p.state, path)); got != want || err != nil {
+			t.Errorf("%s: %v %v", path, got, err)
+		}
+	}
+	if _, err := p.kern.Policy(filepath.Join(p.state, "keystore")); !errors.Is(err, datacrypt.ErrNotEncrypted) {
+		t.Errorf("keystore (none): %v", err)
+	}
+	if datacrypt.MoveRequested(persist) {
+		t.Error("the request left")
+	}
+	p.kern.Boot()
+	datacrypt.FakeBootID("b2")
+	if code, out := p.do("start", "--persist-dir", persist); code != 0 || len(p.held()) != 0 || strings.Contains(out, "moved") ||
+		!strings.Contains(out, "media (ce): as listed\n") {
+		t.Errorf("the next boot: exit %d, held %v\n%s", code, p.held(), out)
+	}
+	p.oldKept()
+}
+
+// The owner asked, but the early boot did not allow this boot (its note
+// names an earlier one): nothing moves, the directories left to move hold
+// back nothing, as before the request, and why is said. Without a request
+// a listed directory there unencrypted with files in it holds its units
+// back, as before.
+func TestStartLeavesTheMoveToAnAllowedBoot(t *testing.T) {
+	p := newPhone(t)
+	datacrypt.FakeBootID("b2")
+	t.Cleanup(func() { datacrypt.FakeBootID("") })
+	persist := filepath.Join(filepath.Dir(p.state), "slots")
+	p.writeOld()
+	if err := datacrypt.RequestMove(persist); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(persist, "datacrypt", "allowed"), []byte("boot=b1\n"), 0o600)
+	code, out := p.do("start", "--persist-dir", persist)
+	if code != 0 || len(p.held()) != 0 {
+		t.Errorf("exit %d, held %v\n%s", code, p.held(), out)
+	}
+	for _, want := range []string{"phone-datakeys: the owner's request to move the directories into their classes: not at this boot: " +
+		"the early boot left no note allowing this boot\n", "phone-datakeys: shell (de): unencrypted, still to move\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if _, err := p.kern.Policy(filepath.Join(p.state, "shell")); !errors.Is(err, datacrypt.ErrNotEncrypted) {
+		t.Errorf("shell: %v, want not moved", err)
+	}
+	p.oldKept()
+	if err := os.RemoveAll(filepath.Join(persist, "datacrypt")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := p.do("start", "--persist-dir", persist); code != 0 || p.held()["phone-display.service"] == "" {
+		t.Errorf("without the request: exit %d, held %v\n%s", code, p.held(), out)
 	}
 }
 

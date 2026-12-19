@@ -16,8 +16,10 @@ import (
 )
 
 // Kernel is the fake. A policy belongs to the directory it was set on, not
-// its path: one moved away takes it along, and one put in its place has
-// none. Directories under an encrypted one have its policy.
+// its path: one moved away takes it along, one put in its place has none,
+// and one removed takes it out (each is kept open, so its inode number
+// goes to no other directory while the Kernel lives). Directories under an
+// encrypted one have its policy.
 type Kernel struct {
 	mu       sync.Mutex
 	policies []policy
@@ -29,8 +31,9 @@ type Kernel struct {
 }
 
 type policy struct {
-	fi fs.FileInfo
-	p  datacrypt.Policy
+	fi   fs.FileInfo
+	p    datacrypt.Policy
+	open *os.File
 }
 
 var _ datacrypt.Kernel = (*Kernel)(nil)
@@ -97,11 +100,11 @@ func (k *Kernel) SetPolicy(dir string, p datacrypt.Policy) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	if _, err := f.Readdirnames(1); err != io.EOF {
+		f.Close()
 		return &fs.PathError{Op: "set policy", Path: dir, Err: syscall.ENOTEMPTY}
 	}
-	k.policies = append(k.policies, policy{fi, p})
+	k.policies = append(k.policies, policy{fi, p, f})
 	return nil
 }
 
@@ -125,7 +128,11 @@ func (k *Kernel) Encrypt(dir string, p datacrypt.Policy) {
 	if err != nil {
 		panic(err)
 	}
-	k.policies = append(k.policies, policy{fi, p})
+	f, err := os.Open(dir)
+	if err != nil {
+		panic(err)
+	}
+	k.policies = append(k.policies, policy{fi, p, f})
 }
 
 // Boot is the next boot: the keys gone, the policies kept.

@@ -434,11 +434,126 @@ orphan_mend() {
 
 # data_mount <device> <dir> <label>: the data partition mounted read-write
 # on <dir>, else read-only (said in the log: nothing written there is
-# kept), else not at all.
+# kept; data_ro says so), else not at all.
 data_mount() {
+	data_ro=
 	mount -t ext4 -o rw "$1" "$2" && return 0
 	mount -t ext4 -o ro "$1" "$2" || return 1
+	data_ro=1
 	log "$3: $1 mounts read-only only: what the phone writes there is not kept"
+}
+
+# A data partition made before its board encrypted the user data
+# (43-phone-partitions.md §11.9) takes the features of encrypted
+# directories only when the owner asks: Settings leaves
+# <persistent area>/datacrypt/request, and a start that may act on it
+# (crypt_due) gives the partition the features once (crypt_tune, before it
+# is mounted) and leaves datacrypt/allowed naming its boot (the kernel's
+# boot_id), for phone-datakeys to move the directories at that boot; one
+# that may not leaves datacrypt/refused (why=trial, other or tune2fs, and
+# the boot) and the request for a later start.
+
+# crypt_has <device>: the ext4 there has encrypt (incompat 0x10000) and
+# stable_inodes (compat 0x800).
+crypt_has() {
+	enc=$(magic "$1" 1122 1)
+	stable=$(magic "$1" 1117 1)
+	[ -n "$enc" ] && [ -n "$stable" ] && [ $((0$enc & 1)) != 0 ] && [ $((0$stable & 8)) != 0 ]
+}
+
+# crypt_mark <persistent area> <slot>: where the board encrypts its user
+# data (data_features), <slot>'s system as it is now (the root hash of its
+# descriptor there) recorded as one that reads encrypted directories, for
+# a start of the other slot (crypt_other). Written at every start, synced
+# before its rename.
+crypt_mark() {
+	[ -n "$data_features" ] || return 0
+	h=$(root_hash "$1/rootfs_$2.verity")
+	[ -n "$h" ] && [ "$(root_hash "$1/rootfs_$2.crypt")" != "$h" ] || return 0
+	printf 'root_hash=%s\n' "$h" > "$1/rootfs_$2.crypt.new" && sync && mv "$1/rootfs_$2.crypt.new" "$1/rootfs_$2.crypt" && sync ||
+		log "cannot record slot $2 as reading encrypted directories"
+}
+
+# crypt_trial <persistent area> <slot>: <slot> starts on trial, a new
+# system not marked good yet (43-phone-partitions.md §11.6 item 2): where
+# the bootloader keeps the slot, it has not marked <slot> successful; on
+# the A/B disk, the boot state there names the other slot good.
+crypt_trial() {
+	if [ -n "$slotctl" ]; then
+		[ "$($slotctl get-state "$2" 2> /dev/null)" != good ]
+	else
+		(
+			state "$1/boot" 2> /dev/null
+			[ "$good" != "$2" ]
+		)
+	fi
+}
+
+# crypt_other <persistent area> <slot>: the system in the slot other than
+# <slot> reads encrypted directories (43-phone-partitions.md §11.6 item
+# 1): as it is now (the root hash of its descriptor there) it is marked
+# good (where the bootloader keeps the slot, the bootloader's mark, which
+# RAUC takes away before it writes the slot; on the A/B disk, slot-choose's
+# ever_good), and it is this very system or a start of it recorded that
+# it reads them (crypt_mark). A slot never started since it was written,
+# Android's or an older Kario's is not known to.
+crypt_other() {
+	o=a
+	[ "$2" = a ] && o=b
+	oh=$(root_hash "$1/rootfs_$o.verity")
+	[ -n "$oh" ] || return 1
+	if [ -n "$slotctl" ]; then
+		[ "$($slotctl get-state "$o" 2> /dev/null)" = good ] || return 1
+	else
+		ever_good "$1" "$o" || return 1
+	fi
+	[ "$oh" = "$(root_hash "$1/rootfs_$2.verity")" ] || [ "$oh" = "$(root_hash "$1/rootfs_$o.crypt")" ]
+}
+
+# crypt_due <persistent area> <slot>: the owner asked, on a board that
+# encrypts its user data, and this start of <slot> may act on it: not on
+# trial, and the other slot's system reads encrypted directories. One that
+# may not says why (crypt_note refused) and leaves the request.
+crypt_due() {
+	[ -n "$data_features" ] && [ -f "$1/datacrypt/request" ] || return 1
+	if crypt_trial "$1" "$2"; then
+		log "data partition: not encrypted at this start: slot $2 is on trial (not marked good yet); at a start once it is"
+		crypt_note "$1" refused trial
+	elif ! crypt_other "$1" "$2"; then
+		log "data partition: not encrypted at this start: the other slot's system is not known to read encrypted directories" \
+			"(older, never started since it was written, or not marked good); at a start once both slots' do"
+		crypt_note "$1" refused other
+	else
+		return 0
+	fi
+	return 1
+}
+
+# crypt_tune <device> <label>: data_features added to the ext4 there,
+# unmounted (tune2fs; e2fsprogs 1.46 or later for stable_inodes).
+crypt_tune() {
+	if ! command -v tune2fs > /dev/null; then
+		log "$2: no tune2fs here: the features of encrypted directories are not added"
+		return 1
+	fi
+	log "$2: adding $data_features to the ext4 on $1, at the owner's request (Settings)"
+	if ! tune2fs -O "$data_features" "$1" > /dev/null 2>&1; then
+		log "$2: tune2fs could not add $data_features: the directories stay as they are"
+		return 1
+	fi
+}
+
+# crypt_note <persistent area> allowed|refused [<why>]: datacrypt/<that>
+# naming this boot (and why), the other removed. Synced before its rename.
+crypt_note() {
+	id=$(cat "${PHONE_BOOT_ID:-/proc/sys/kernel/random/boot_id}" 2> /dev/null)
+	if [ "$2" = allowed ]; then
+		rm -f "$1/datacrypt/refused"
+		printf 'boot=%s\n' "$id"
+	else
+		rm -f "$1/datacrypt/allowed"
+		printf 'why=%s\nboot=%s\n' "$3" "$id"
+	fi > "$1/datacrypt/$2.new" && sync && mv "$1/datacrypt/$2.new" "$1/datacrypt/$2" && sync || log "cannot write $1/datacrypt/$2"
 }
 
 # persist_find <dir>: the directories in the lost+found of the data
