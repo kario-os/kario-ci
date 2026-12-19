@@ -1,0 +1,26 @@
+# The update test's sideloaded install, the Shell killed while RAUC
+# writes the other slot (ota-test install-left): the Shell systemd starts
+# again takes the install over and shows it under way (RAUC's backend
+# held before it makes the slot primary until this case passed), then
+# installed, with the notification.
+
+== 系统更新：写槽时 Shell 重启，设置里还在安装
+type /
+type 设置
+key enter
+at root 30000
+type /
+type 设置 · 系统更新
+key enter
+key enter
+wait 正在运行 30000
+wait 正在安装 60000
+
+== 系统更新：Shell 重启后装好，通知已安装
+wait 安装完成，重启后生效 120000
+wait 下次启动 10000
+key f4
+at sys.idle
+key up
+at sys.notifs
+wait 系统更新已安装 10000

@@ -1,0 +1,20 @@
+# Overlay for a OnePlus 6T development image that holds the coprocessors'
+# firmware itself, as the 6T's images did until 2026-12-19
+# (39-oneplus-6t.md §10): kario-bsp's firmware-oneplus-sdm845 in the image
+# and its zap shader in the initramfs, no /etc/phone/firmware.conf, so
+# phone-initramfs leaves the phone's partitions alone. That firmware is
+# OnePlus's and Qualcomm's, under terms that do not let it be handed on
+# (LICENSE = "CLOSED"): such an image stays with whoever built it, and
+# tools/productcheck.py refuses it as a user image. For a phone whose own
+# partitions lack what the kernel asks for, or to compare the two.
+# Usage:
+#   make yocto-build WORK=<work dir> KASFILE=yocto/kas/phone-fajita.yml SKU=oneplus-fajita-t9 KASEXTRA=yocto/kas/fajita-closedfw.yml
+header:
+  version: 14
+
+local_conf_header:
+  zz-closedfw: |
+    PHONE_FIRMWARE_PARTS = "0"
+    PHONE_FAJITA_CLOSED = ""
+    PHONE_INITRAMFS_FIRMWARE:append = " qcom/sdm845/OnePlus/enchilada/a630_zap.mbn"
+    PHONE_INITRAMFS_FIRMWARE_PACKAGES:append = " firmware-oneplus-sdm845"

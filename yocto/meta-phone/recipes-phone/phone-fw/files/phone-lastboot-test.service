@@ -1,0 +1,15 @@
+[Unit]
+Description=Last restart's test on the emulator (phone.lastboot-test=1, yocto/qemu-lastboot.sh)
+# Only with phone.lastboot-test, which only the emulator's test passes: a
+# kernel panic, the boot after it, a clean reboot (lastboot-test.sh).
+ConditionKernelCommandLine=phone.lastboot-test
+After=phone-lastboot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/phone/lastboot-test.sh
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

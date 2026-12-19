@@ -1,0 +1,60 @@
+From: The Kario Authors
+Subject: [PATCH] target/arm: the kryo385 CPU model
+
+Qualcomm's Kryo 385 (Snapdragon 845, the OnePlus 6T) has the Armv8.2-A
+features of a Cortex-A55 but no dot product instructions (DOTPROD) and
+no SSBS; every Armv8.2-A model QEMU has comes with DOTPROD, so a program
+that uses them runs on QEMU and dies of SIGILL on the phone. kryo385 is
+QEMU's cortex-a55 with ID_AA64ISAR0.DP, ID_ISAR6.DP and ID_AA64PFR1.SSBS
+cleared and the Kryo 385 Silver's MIDR: TCG then treats SDOT and UDOT as
+undefined, as the phone does, and the guest's /proc/cpuinfo lists what
+the phone's does. QEMU's virt machine takes it beside the other Armv8.2-A
+models (its list of valid CPU types).
+
+Upstream-Status: Inappropriate [Kario's test model of one phone's processor]
+Signed-off-by: The Kario Authors
+---
+--- a/hw/arm/virt.c
++++ b/hw/arm/virt.c
+@@ -3270,6 +3270,7 @@
+         g_ptr_array_add(vct, g_strdup(ARM_CPU_TYPE_NAME("cortex-a55")));
+         g_ptr_array_add(vct, g_strdup(ARM_CPU_TYPE_NAME("cortex-a72")));
+         g_ptr_array_add(vct, g_strdup(ARM_CPU_TYPE_NAME("cortex-a76")));
++        g_ptr_array_add(vct, g_strdup(ARM_CPU_TYPE_NAME("kryo385")));
+         g_ptr_array_add(vct, g_strdup(ARM_CPU_TYPE_NAME("cortex-a710")));
+         g_ptr_array_add(vct, g_strdup(ARM_CPU_TYPE_NAME("a64fx")));
+         g_ptr_array_add(vct, g_strdup(ARM_CPU_TYPE_NAME("neoverse-n1")));
+--- a/target/arm/tcg/cpu64.c
++++ b/target/arm/tcg/cpu64.c
+@@ -273,6 +273,23 @@
+     cpu->isar.reset_pmcr_el0 = 0x410b3000;
+ }
+ 
++/*
++ * Qualcomm's Kryo 385 Silver (Snapdragon 845): a Cortex-A55 without the
++ * dot product instructions and SSBS, as a OnePlus 6T reports them.
++ */
++static void aarch64_kryo385_initfn(Object *obj)
++{
++    ARMCPU *cpu = ARM_CPU(obj);
++    ARMISARegisters *isar = &cpu->isar;
++
++    aarch64_a55_initfn(obj);
++    cpu->dtb_compatible = "qcom,kryo385";
++    FIELD_DP64_IDREG(isar, ID_AA64ISAR0, DP, 0);
++    FIELD_DP64_IDREG(isar, ID_AA64PFR1, SSBS, 0);
++    FIELD_DP32_IDREG(isar, ID_ISAR6, DP, 0);
++    cpu->midr = 0x517f803c;          /* r7p12 */
++}
++
+ static void aarch64_a72_initfn(Object *obj)
+ {
+     ARMCPU *cpu = ARM_CPU(obj);
+@@ -1400,6 +1417,7 @@
+     { .name = "cortex-a55",         .initfn = aarch64_a55_initfn },
+     { .name = "cortex-a72",         .initfn = aarch64_a72_initfn },
+     { .name = "cortex-a76",         .initfn = aarch64_a76_initfn },
++    { .name = "kryo385",            .initfn = aarch64_kryo385_initfn },
+     /*
+      * The Cortex-A78AE differs slightly from the plain Cortex-A78. We don't
+      * currently model the latter.

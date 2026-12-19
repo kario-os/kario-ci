@@ -1,0 +1,84 @@
+[Unit]
+# Socket-activated (phone-audiod.socket): started when the shell first connects.
+Requires=phone-audiod.socket
+After=phone-audiod.socket
+Description=Phone audio service (mixer, audio focus, system tones)
+# Never given up for good: the Shell on the screen wants it
+# (phone-display.service).
+StartLimitIntervalSec=0
+# The boot selftest starts its own instance, which needs the sound card.
+ConditionKernelCommandLine=!phone.selftest=1
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+ExecStart=/usr/bin/phone-audiod --run-dir /run/phone --sink auto
+# A user of its own (docs/17 §5.8): the sound card's nodes by the audio
+# group (as q6voiced opens the voice PCM), telephonyd's socket by its
+# group (the calls it sets the card up for), the music library the Shell
+# plays from by its own group (shell/music.go), the jack's input node by
+# its udev rule (60-phone-audiod.rules).
+User=phone-audiod
+SupplementaryGroups=audio phone-telephonyd
+# The hi-fi path's ffmpeg is started by phone-decoders.socket's instances,
+# as root starts it, as the decoders' own user without groups
+# (media/decoder): the socket lets this group in.
+SupplementaryGroups=phone-decoders
+# The card's set-up, which a restart mid-call carries on from
+# (ucm.Router.State; /run/phone is root's): kept until the phone reboots,
+# whether the service stops or restarts. phone-tmpfiles.conf links
+# /run/phone/audiod-ucm.json to it.
+RuntimeDirectory=phone/audiod
+RuntimeDirectoryPreserve=yes
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=on-failure
+RestartSec=1
+# It pets the watchdog only from its player's loop, at once while that
+# stands by (sdwatch.Watch): held up for a minute (a card that takes no
+# sound and does not close), it is aborted (SIGABRT, the stacks go to the
+# journal) and started again (docs/17 §5.6).
+WatchdogSec=60s
+NotifyAccess=main
+TimeoutAbortSec=10s
+# Nothing writable but its runtime directory, and the device key
+# (keystore/) and the factory identity (factory/) not there at all
+# (docs/17 §5.7), nor the simulated SIM card's directory, which its
+# group, telephonyd's, lets in (phone-tmpfiles.conf).
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory -/var/lib/phone/sim-card
+# What it runs (aplay, amixer, the hi-fi path's ffmpeg) gains nothing by a
+# setuid bit or file capabilities: a setuid-root program would have had
+# uid 0, which keystored and the other services take for root (docs/17
+# §5.8).
+NoNewPrivileges=yes
+# It keeps no capability, and the kernel's tunables and helpers
+# (core_pattern, modprobe), which run what is written there outside, are
+# read-only all the same (/proc/sys; all of /sys, which systemd mounts
+# anew for its network namespace). Of the devices, the sound card's nodes
+# (/dev/snd: ALSA's major, 116) and, to read, the jack's input node (the
+# input major, 13; its udev rule gives its group that one alone): by
+# number, as systemd looks a name up in /proc/devices only at the start
+# (docs/17 §5.8).
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+DevicePolicy=closed
+DeviceAllow=char-116 rw
+DeviceAllow=char-13 r
+# It holds the microphone, and talks to none but the Shell, telephonyd and
+# its own clients, over AF_UNIX sockets that have a path
+# (programs/audiod/ucm.go): no network, no socket of another family.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+# No namespaces, and a service's system calls, with phone-sandbox's
+# (seccomp, Landlock), which the hi-fi path's ffmpeg runs under: refused
+# seccomp(2), it would not start ffmpeg, refused Landlock's calls, start
+# it without. systemd 259's @system-service has them (in @default), 255's
+# had not. Any other fails with EPERM (docs/17 §5.8).
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @sandbox
+SystemCallErrorNumber=EPERM

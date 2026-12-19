@@ -1,0 +1,16 @@
+[Unit]
+Description=Socket of the decoders (an instance of phone-decoders@ starts ffprobe or ffmpeg for each connection)
+
+[Socket]
+ListenSequentialPacket=/run/phone/decoders.sock
+# root and the decoders' group, phone-audiod's and phone-mediad's
+# (phone-decoderstart answers no other).
+SocketGroup=phone-decoders
+SocketMode=0660
+# One instance, as root, for each decoder: mediad's probes and playbacks
+# and audiod's hi-fi track run a few at once (docs/17 §5.8).
+Accept=yes
+MaxConnections=16
+
+[Install]
+WantedBy=sockets.target

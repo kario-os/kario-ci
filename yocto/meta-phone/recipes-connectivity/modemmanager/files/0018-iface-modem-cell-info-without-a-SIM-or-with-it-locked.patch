@@ -1,0 +1,51 @@
+From: The Kario authors
+Subject: [PATCH] iface-modem: cell info without a SIM or with it locked
+
+GetCellInfo is refused below the enabled state, and a modem without a
+SIM (failed, SIM missing) or with its SIM locked is never enabled; yet it
+camps on a cell for emergency calls, and the cell's network (its MCC) is
+the best clue to where the phone is, which decides the country's own
+emergency numbers. Answer GetCellInfo in those two states as well.
+
+Upstream-Status: Inappropriate [Kario's interface to its telephony service]
+---
+ src/mm-iface-modem.c | 20 +++++++++++++++++++-
+ 1 file changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/src/mm-iface-modem.c b/src/mm-iface-modem.c
+--- a/src/mm-iface-modem.c
++++ b/src/mm-iface-modem.c
+@@ -1515,6 +1515,23 @@ get_cell_info_ready (MMIfaceModem             *self,
+     handle_get_cell_info_context_free (ctx);
+ }
+ 
++/* Without a SIM, or with its SIM locked, the modem is never enabled but
++ * still camps on a cell for emergency calls, and the cell's network says
++ * which country's emergency numbers apply. */
++static gboolean
++camps_for_emergency_calls (HandleGetCellInfoContext *ctx)
++{
++    MMModemState state = MM_MODEM_STATE_UNKNOWN;
++
++    g_object_get (ctx->self,
++                  MM_IFACE_MODEM_STATE, &state,
++                  NULL);
++    if (state == MM_MODEM_STATE_LOCKED)
++        return TRUE;
++    return (state == MM_MODEM_STATE_FAILED &&
++            mm_gdbus_modem_get_state_failed_reason (ctx->skeleton) == MM_MODEM_STATE_FAILED_REASON_SIM_MISSING);
++}
++
+ static void
+ handle_get_cell_info_auth_ready (MMBaseModem              *self,
+                                  GAsyncResult             *res,
+@@ -1537,7 +1554,8 @@ handle_get_cell_info_auth_ready (MMBaseModem              *self,
+         return;
+     }
+ 
+-    if (mm_iface_modem_abort_invocation_if_state_not_reached (ctx->self, ctx->invocation, MM_MODEM_STATE_ENABLED)) {
++    if (!camps_for_emergency_calls (ctx) &&
++        mm_iface_modem_abort_invocation_if_state_not_reached (ctx->self, ctx->invocation, MM_MODEM_STATE_ENABLED)) {
+         handle_get_cell_info_context_free (ctx);
+         return;
+     }

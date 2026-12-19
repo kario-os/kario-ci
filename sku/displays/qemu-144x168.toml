@@ -1,0 +1,16 @@
+id = "qemu-144x168"
+name = "QEMU 虚拟外屏 144×168（翻盖的黑白记忆屏）"
+# The flip's outer display in the emulator (24-sku-framework.md §9.10.14):
+# a second virtio-gpu device of the LS013B7DH05's size, sized on QEMU's
+# command line, a DRM device of its own as on the phone. Both of QEMU's
+# displays are virtio_gpu: the renderer tells this one by its preferred
+# mode's size. It stands for the memory LCD (kind, color, millimetres), so
+# the Shell drives it as it drives the flip's.
+virtual = true
+kind = "memory-lcd"
+color = "mono"
+drm_driver = "virtio_gpu"
+width = 144
+height = 168
+width_mm = 20.88
+height_mm = 24.36

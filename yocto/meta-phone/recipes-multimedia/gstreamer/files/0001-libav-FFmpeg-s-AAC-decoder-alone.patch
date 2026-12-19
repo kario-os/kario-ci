@@ -1,0 +1,48 @@
+From: The Kario Authors
+Subject: [PATCH] libav: FFmpeg's AAC decoder alone
+
+The web view's MP4, MSE and HLS (yocto/kas/webview.yml's
+zz-web-video-mp4) need one element of gst-libav: avdec_aac, for the AAC
+sound of those pages. Every other format a page plays has an element of
+its own (the SoC's V4L2 decoders for H.264 and HEVC, libvpx, libopus,
+libvorbis), and the plugin would otherwise register a decoder, encoder,
+demuxer or muxer for everything the image's FFmpeg has (VP8, VP9, Opus,
+PNG, ALAC, Monkey's Audio, WavPack, DST for phone-mediad and
+phone-audiod; Matroska, Ogg, MOV), where a page would reach them. The
+plugin registers its audio decoders alone, and of those AAC's.
+
+Upstream-Status: Inappropriate [Kario's image configuration]
+Signed-off-by: The Kario Authors
+---
+--- a/ext/libav/gstav.c
++++ b/ext/libav/gstav.c
+@@ -148,14 +148,8 @@
+   /* build global ffmpeg param/property info */
+   gst_ffmpeg_cfg_init ();
+ 
+-  gst_ffmpegaudenc_register (plugin);
+-  gst_ffmpegvidenc_register (plugin);
++  /* Kario: FFmpeg's AAC decoder alone (gstavauddec.c), no other element. */
+   gst_ffmpegauddec_register (plugin);
+-  gst_ffmpegviddec_register (plugin);
+-  gst_ffmpegdemux_register (plugin);
+-  gst_ffmpegmux_register (plugin);
+-  gst_ffmpegdeinterlace_register (plugin);
+-  gst_ffmpegvidcmp_register (plugin);
+ 
+   /* Now we can return the pointer to the newly created Plugin object. */
+   return TRUE;
+--- a/ext/libav/gstavauddec.c
++++ b/ext/libav/gstavauddec.c
+@@ -859,6 +859,11 @@
+       continue;
+     }
+ 
++    /* Kario: AAC alone, the one sound of the web view's formats that no
++     * other element of the image decodes. */
++    if (in_plugin->id != AV_CODEC_ID_AAC)
++      continue;
++
+     /* Skip formats we don't handle */
+     if (!gst_ffmpeg_codecid_is_known (in_plugin->id)) {
+       continue;

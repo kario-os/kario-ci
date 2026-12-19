@@ -1,0 +1,24 @@
+ 00:00                       4G ▂▄▆ 82%
+ gitGraph
+  分支上的版本，以及在哪里合并         ┃
+                                       │
+  ●   (main) [1.1] ⇐ beta              │
+  ├─┐                                  │
+  │ ● 1.1-beta.2 (beta)                │
+  ● │ 1.0.1                            │
+  │ ● 1.1-beta.1                       │
+  ├─┘                                  │
+  ●   1.0                              │
+                                       │
+  源码：                               │
+                                       │
+   gitGraph                            │
+     commit id: "1.0"                  │
+     branch beta                       │
+     commit id: "1.1-beta.1"           │
+     checkout main                     │
+     commit id: "1.0.1"                │
+     checkout beta                     │
+     commit id: "1.1-beta.2"           │
+     checkout main                     │
+ Tab选项

@@ -1,0 +1,97 @@
+# Kario's phones on Qualcomm's QCM6490 (24-sku-framework.md §9: the
+# reference T9, QWERTY and flip phones, machine kario-qcm6490 of kario-bsp's
+# meta-kario-qcm6490): the QEMU image's distribution and packages, plus
+# meta-qcom for the Qualcomm modem services and kario-bsp's layers for the
+# machine, its kernel, Kario's ABL and the Qualcomm glue. In the A/B layout
+# of 43-phone-partitions.md §8.8: the root file system in system_a and
+# system_b inside super, opened read-only through dm-verity by
+# phone-initramfs; vbmeta chained to vbmeta_system, both checked by Kario's
+# ABL, which keeps the slot (rauc-abl over phone-abslot); RAUC updates the
+# slot not running. The SKU's generated overlay names the machine (so this
+# file names none), the partitions, super and the vbmeta pairs; make
+# yocto-build takes this file for a SKU whose board names it (tools/sku.py
+# kasfile):
+#   make yocto-build WORK=$HOME/yocto/qcm6490-work SKU=ref-t9-qcm6490-4g
+# Built, not tried on a phone: there is no board yet.
+header:
+  version: 15
+  includes:
+    - yocto/kas/phone-qemuarm64.yml
+
+repos:
+  # The upstream layers at phone-qemuarm64.yml's commits, the tested ones;
+  # meta-qcom and meta-lts-mixins at phone-fajita.yml's.
+
+  # qrtr, rmtfs and tqftpserv (BSD-3-Clause). Its qbootctl and hexagonrpc
+  # are GPL-3.0 and stay out of the image (phone-qcom marks the boot slot).
+  # Its own QCM6490 machines (qcm6490-idp, rb3gen2-core-kit) are not used:
+  # they boot through UEFI with Qualcomm's boot firmware packages.
+  meta-qcom:
+    url: https://github.com/qualcomm-linux/meta-qcom
+    branch: wrynose
+    commit: c791f2b7d050745ad83077e40a362c9b6c15fade
+
+  # meta-qcom depends on this layer; its newer linux-firmware is not
+  # preferred, so oe-core's is used.
+  meta-lts-mixins:
+    url: https://git.yoctoproject.org/meta-lts-mixins
+    branch: wrynose/linux-firmware
+    commit: d0fd372d1da9cacca04585f7a1b088fdfb32b77e
+
+  # The public BSP layers (24-sku-framework.md §8.7.6) at the commit
+  # phone-fajita.yml pins, by its tag (scripts/kario-bsp.py repin writes
+  # both files): the QCM6490 machine, its kernel and Kario's ABL
+  # (meta-kario-qcm6490) and the glue any Qualcomm board reuses
+  # (meta-kario-qcom).
+  kario-bsp:
+    url: https://github.com/kario-os/kario-bsp
+    tag: pin-4d202cb
+    commit: "4d202cbaee14aa62b35736da7074a3598ebf8b45"
+    layers:
+      meta-kario-qcom:
+      meta-kario-qcm6490:
+
+local_conf_header:
+  # As phone-qemuarm64.yml's system updates, without its wic disk: the keys
+  # from yocto/ota-keys.sh (make ota-keys), never from git. The slot's
+  # vbmeta image and, the board having vbmeta_system, the chained one
+  # (phone-avb; the SKU's overlay sets PHONE_AVB_SYSTEM): Kario's ABL checks
+  # them, locked or not (43-phone-partitions.md §8.8.1). The initramfs's
+  # cryptsetup: veritysetup only, on OpenSSL, without udev.
+  ota: |
+    SKIP_META_RAUC_FEATURE_CHECK = "1"
+    PHONE_OTA_KEYS = "${TOPDIR}/../ota-keys"
+    RAUC_KEYRING_FILE = "ca.cert.pem"
+    BAD_RECOMMENDATIONS += "rauc-mark-good"
+    PHONE_IMAGE_PACKAGES:append = " rauc phone-ota phone-qcom-rauc"
+    IMAGE_CLASSES += "phone-verity phone-abboot phone-avb"
+    IMAGE_FSTYPES:append:pn-phone-image = " vbmeta"
+    PACKAGECONFIG:pn-cryptsetup = "veritysetup openssl"
+    PACKAGECONFIG:remove:pn-cryptsetup = "udev"
+    PACKAGECONFIG:pn-cryptsetup-native = "veritysetup openssl"
+  phone-qcm6490: |
+    # The modem over QRTR (no USB): ModemManager's and libqmi's QRTR
+    # transport (libqrtr-glib, LGPL-2.1).
+    PACKAGECONFIG:append:pn-modemmanager = " qrtr"
+    PACKAGECONFIG:append:pn-libqmi = " qrtr"
+    # The Adreno 643 through Mesa's freedreno (phone-paint's GPU path,
+    # 42-gpu-rendering.md); its microcode from linux-firmware, its zap
+    # shader the product's (the machine's PHONE_QCM6490_FIRMWARE).
+    PACKAGECONFIG:append:pn-mesa = " freedreno"
+    # The coprocessors' signed files at the paths the SKU's device tree
+    # names (its board's [firmware], 24-sku-framework.md §8.1), listed by
+    # phone-fwcheck: missing, a warning in an open build, an error where
+    # a product's private layer gives them.
+    IMAGE_CLASSES += "phone-fwcheck"
+    PHONE_FIRMWARE_STRICT ?= "${@'1' if (d.getVar('PHONE_QCM6490_FIRMWARE') or '').strip() else '0'}"
+    # The previous boots' kernel logs out of pstore at each boot, and the
+    # journal on userdata, as on the 6T.
+    PACKAGECONFIG:append:pn-systemd = " pstore"
+    FILESYSTEM_PERMS_TABLES:remove = "files/fs-perms-volatile-log.txt"
+    # linux-firmware's licence packages without a LICENSE of their own take
+    # the recipe's, which lists GPL-3.0-only, so INCOMPATIBLE_LICENSE leaves
+    # them out, and the firmware packages that need them (none the phone
+    # uses) fail the build-deps check (phone-fajita.yml).
+    ERROR_QA:remove:pn-linux-firmware = "build-deps"
+    WARN_QA:append:pn-linux-firmware = " build-deps"
+  qemu: ""

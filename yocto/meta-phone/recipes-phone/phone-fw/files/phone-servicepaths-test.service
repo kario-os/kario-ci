@@ -1,0 +1,17 @@
+[Unit]
+Description=What the long-running services reach of /var/lib/phone on the emulator (phone.servicepaths-test, yocto/qemu-servicepaths.sh)
+# Only with phone.servicepaths-test, which only the emulator's test passes
+# (beside phone.gui=1): once the Shell is up it looks into each service's
+# view, restarts each with a probe in its sandbox, and powers the machine
+# off (servicepaths-test.sh).
+ConditionKernelCommandLine=phone.servicepaths-test
+After=phone-display.service phone-lastboot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/phone/servicepaths-test.sh
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

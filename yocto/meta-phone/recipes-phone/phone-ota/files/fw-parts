@@ -1,0 +1,251 @@
+# Sourced by phone-initramfs' /init (slot-init): the coprocessors'
+# firmware from the phone's own partitions, for an image built without it
+# (PHONE_FIRMWARE_PARTS, 39-oneplus-6t.md §10): the modem's, the DSPs',
+# the GPU's zap shader, Bluetooth's and the speaker amplifier's, which
+# Android keeps in vendor, modem and bluetooth. /etc/phone/firmware.conf
+# (tools/sku.py, from the board's [partitions] firmware) names the
+# sources in order, each "firmware=<partition> <ab|single> <directory in
+# it> <firmware directory> [<file>...]", the firmware directory . for the
+# firmware path's own. Each partition, the slot this boot started's where
+# it is a pair, is mounted read-only under /run/phone-firmware/parts and
+# never written: vfat with shortname=lower (Android's names: the short
+# names on it are upper case), ext4 with noload (no journal replayed).
+# Each file and directory in its directory (the files named alone, where
+# a source names some) is linked by its name under
+# /run/phone-firmware/lib/<firmware directory>, the first source's where
+# two have one name (Android's order: /vendor/firmware before the modem's
+# image/), a split image's segments (X.b00 on) with its X.mdt; a split
+# image is linked as X.mbn too, the name the device tree gives, and the
+# kernel reads its headers there and each segment beside it by its name
+# (qcom_mdt_loader, qcom_q6v5_mss). The kernel searches that directory
+# before /lib/firmware (firmware_class.path), as tqftpserv does for the
+# modem's requests (wlanmdsp.mbn, modem_pr/); /run goes into the root
+# file system with the mounts under it before switch_root (fw_move), and
+# systemd keeps the /run it finds mounted. Nothing is done where the root
+# file system has files in the first source's firmware directory (an
+# image with the firmware package: its files are used). Whatever is
+# missing, the start goes on: a coprocessor without its firmware does not
+# start, as in an image with none.
+# PHONE_SYSFS, PHONE_DEV, PHONE_RUN and PHONE_DT stand for /sys, /dev, /run
+# and /proc/device-tree in the tests.
+
+# fw_sources <file>: the sources <file> names, one per line: "<partition>
+# <ab|single> <directory> <firmware directory or .> [<file>...]"; a line
+# that is not one is left out. Parsed, never run.
+fw_sources() {
+	sed -n 's/^firmware=//p' "$1" 2> /dev/null | while read -r fw_p fw_ab fw_d fw_i fw_x; do
+		fw_name_ok "$fw_p" && fw_path_ok "$fw_d" && { [ "$fw_i" = . ] || fw_path_ok "$fw_i"; } || continue
+		case " $fw_x" in *[!A-Za-z0-9_.+\ -]* | *" ."*) continue ;; esac
+		case $fw_ab in ab | single) echo "$fw_p $fw_ab $fw_d $fw_i${fw_x:+ $fw_x}" ;; esac
+	done
+}
+
+# fw_name_ok <name>: a partition's name as partitions.conf has them
+# (letters, digits and _, a letter first, 34 at most).
+fw_name_ok() {
+	case $1 in "" | [!A-Za-z]* | *[!A-Za-z0-9_]*) return 1 ;; esac
+	[ ${#1} -le 34 ]
+}
+
+# fw_path_ok <path>: a relative path that stays below where it starts.
+fw_path_ok() {
+	case $1 in "" | /* | */ | *//* | *[!A-Za-z0-9_.+/-]*) return 1 ;; esac
+	case /$1/ in */./* | */../*) return 1 ;; esac
+}
+
+# fw_slot <cmdline>: the slot this boot started: the last
+# androidboot.slot_suffix on the command line, else the slot tool's
+# (phone-abslot: the slot active in the GPT, which OnePlus's ABL starts
+# when it gives no suffix, 43-phone-partitions.md §3.3); nothing where
+# neither says.
+fw_slot() {
+	fw_s=$(tr ' ' '\n' < "$1" | sed -n 's/^androidboot\.slot_suffix=_\([ab]\)$/\1/p' | tail -n 1)
+	[ -n "$fw_s" ] || [ -z "${slotctl:-}" ] || fw_s=$($slotctl booted 2> /dev/null)
+	case $fw_s in a | b) echo "$fw_s" ;; esac
+}
+
+# fw_kind <device>: ext4 by its superblock's magic, vfat by the file
+# system's name in its boot sector (FAT12 or FAT16 at 54, FAT32 at 82);
+# nothing for anything else.
+fw_kind() {
+	if [ "$(magic "$1" 1080 2)" = "123 357" ]; then
+		echo ext4
+	elif [ "$(magic "$1" 54 3)" = "106 101 124" ] || [ "$(magic "$1" 82 3)" = "106 101 124" ]; then
+		echo vfat
+	fi
+}
+
+# fw_mount <name>: the partition <name> mounted read-only on
+# $fw_top/parts/<name>, once; waited for while any of the 10 s all of
+# them share is left (a UFS brings its units up one after the other, the
+# data partition's before the firmware's maybe).
+fw_mount() {
+	case " $fw_mounted " in *" $1 "*) return 0 ;; esac
+	case " $fw_failed " in *" $1 "*) return 1 ;; esac
+	if fw_try "$1"; then
+		fw_mounted="$fw_mounted $1"
+	else
+		fw_failed="$fw_failed $1"
+		return 1
+	fi
+}
+
+# shellcheck disable=SC2154 # slot-abl, sourced first, sets waited (wait_part)
+fw_try() {
+	if ! wait_part "$1" "$fw_left"; then
+		fw_left=0
+		log "firmware: no partition $1"
+		return 1
+	fi
+	fw_left=$((fw_left - waited))
+	fw_dev=$(part "$1")
+	case $(fw_kind "$fw_dev") in
+	vfat) fw_t=vfat fw_o=ro,nodev,nosuid,noexec,shortname=lower ;;
+	ext4) fw_t=ext4 fw_o=ro,nodev,nosuid,noexec,noload ;;
+	*)
+		log "firmware: $1: neither vfat nor ext4 on $fw_dev"
+		return 1
+		;;
+	esac
+	mkdir -p "$fw_top/parts/$1"
+	if ! mount -t "$fw_t" -o "$fw_o" "$fw_dev" "$fw_top/parts/$1" 2> /dev/kmsg; then
+		log "firmware: $1 ($fw_t, $fw_dev) does not mount read-only"
+		return 1
+	fi
+	log "firmware: $1 ($fw_t, $fw_dev) mounted read-only"
+}
+
+# fw_want <name> [<names>]: whether a source naming <names> (every file
+# where none) takes <name>: one of them, or a segment (X.b00 on) of a
+# split image among them (X.mdt).
+fw_want() {
+	case " ${2:-$1} " in *" $1 "*) return 0 ;; esac
+	case $1 in *.b[0-9][0-9]) ;; *) return 1 ;; esac
+	case " $2 " in *" ${1%.b??}.mdt "*) return 0 ;; esac
+	return 1
+}
+
+# fw_link <dir> <into> [<names>]: each file and directory in <dir> a
+# source naming <names> takes (fw_want) linked into <into> by its name
+# where nothing there has that name yet; a segment (X.b00 on) not where
+# the split image it is of (X.mdt, X.mbn) is another directory's, so that
+# no image takes another's segments. fw_n: how many were linked.
+fw_link() {
+	fw_n=0
+	mkdir -p "$2" || return 1
+	for fw_f in "$1"/*; do
+		[ -e "$fw_f" ] || continue
+		fw_b=${fw_f##*/}
+		fw_want "$fw_b" "$3" || continue
+		case $fw_b in
+		*.b[0-9][0-9])
+			fw_l=$(readlink "$2/${fw_b%.b??}.mdt" || readlink "$2/${fw_b%.b??}.mbn")
+			[ -z "$fw_l" ] || [ "${fw_l%/*}" = "$1" ] || continue
+			;;
+		esac
+		if [ ! -e "$2/$fw_b" ] && [ ! -L "$2/$fw_b" ] && ln -s "$fw_f" "$2/$fw_b"; then
+			fw_n=$((fw_n + 1))
+		fi
+	done 2> /dev/null
+}
+
+# fw_mdt <dir>: each split image in <dir> (X.mdt) linked as X.mbn too
+# where there is no X.mbn.
+fw_mdt() {
+	for fw_f in "$1"/*.mdt; do
+		[ -L "$fw_f" ] || continue
+		fw_m=${fw_f%.mdt}.mbn
+		[ -e "$fw_m" ] || [ -L "$fw_m" ] || ln -s "$(readlink "$fw_f")" "$fw_m"
+	done
+}
+
+# fw_missing <root>: what the enabled nodes of the device tree name in
+# firmware-name that neither the links nor the root file system's
+# /lib/firmware have (hci_qca's names are under qca/), for the log.
+fw_missing() {
+	find "${PHONE_DT:-/proc/device-tree}" -name firmware-name 2> /dev/null | while read -r fw_f; do
+		fw_st=okay
+		[ ! -f "${fw_f%/*}/status" ] || fw_st=$(tr -d '\000' < "${fw_f%/*}/status")
+		case $fw_st in "" | okay | ok) ;; *) continue ;; esac
+		tr '\000' '\n' < "$fw_f" | while read -r fw_b; do
+			[ -n "$fw_b" ] || continue
+			for fw_d in "$fw_lib" "$1/lib/firmware"; do
+				if [ -e "$fw_d/$fw_b" ] || [ -e "$fw_d/qca/$fw_b" ]; then
+					continue 2
+				fi
+			done
+			echo "$fw_b"
+		done
+	done | sort -u | tr '\n' ' ' | sed 's/ *$//'
+}
+
+# fw_parts <firmware.conf> <root> <slot>: the sources linked as above for
+# the root file system mounted on <root>, from the partitions of slot
+# <slot> (a or b) where they are pairs (none given: slot a, said so).
+# Nothing without <firmware.conf>.
+fw_parts() {
+	fw_moved=
+	[ -f "$1" ] || return 0
+	fw_run=${PHONE_RUN:-/run}
+	fw_top=$fw_run/phone-firmware
+	fw_lib=$fw_top/lib
+	fw_list=$(fw_sources "$1")
+	if [ -z "$fw_list" ]; then
+		log "firmware: $1 names no source"
+		return 0
+	fi
+	fw_i=$(echo "$fw_list" | cut -d ' ' -f 4 | grep -v -x '\.' | head -n 1)
+	if [ -n "$fw_i" ] && [ -n "$(ls -A "$2/lib/firmware/$fw_i" 2> /dev/null)" ]; then
+		log "firmware: the image has its own in $fw_i: the phone's partitions are not read"
+		return 0
+	fi
+	fw_sl=$3
+	if [ -z "$fw_sl" ]; then
+		log "firmware: the slot this boot started is unknown: slot a's partitions"
+		fw_sl=a
+	fi
+	mkdir -p "$fw_run"
+	if ! mount -t tmpfs -o nosuid,nodev,mode=0755,size=20%,nr_inodes=800k tmpfs "$fw_run" 2> /dev/kmsg; then
+		log "firmware: no tmpfs on $fw_run: the phone's partitions are not read"
+		return 0
+	fi
+	fw_moved=yes
+	mkdir -p "$fw_lib"
+	echo "$fw_list" > "$fw_top/sources"
+	fw_mounted='' fw_failed='' fw_left=10 fw_total=0
+	while read -r fw_p fw_ab fw_d fw_i fw_x; do
+		fw_name=$fw_p
+		[ "$fw_ab" = single ] || fw_name=${fw_p}_$fw_sl
+		fw_mount "$fw_name" || continue
+		if [ ! -d "$fw_top/parts/$fw_name/$fw_d" ]; then
+			log "firmware: $fw_name has no $fw_d/"
+			continue
+		fi
+		fw_link "$fw_top/parts/$fw_name/$fw_d" "$fw_lib/$fw_i" "$fw_x"
+		fw_total=$((fw_total + fw_n))
+		log "firmware: $fw_n from $fw_name's $fw_d/ into $fw_i"
+	done < "$fw_top/sources"
+	for fw_i in $(cut -d ' ' -f 4 "$fw_top/sources" | sort -u); do
+		fw_mdt "$fw_lib/$fw_i"
+	done
+	if [ "$fw_total" = 0 ]; then
+		log "firmware: nothing linked: the coprocessors have no firmware"
+		return 0
+	fi
+	# Without a newline: tqftpserv reads the parameter back as the path.
+	if printf %s "$fw_lib" > "${PHONE_SYSFS:-/sys}/module/firmware_class/parameters/path"; then
+		log "firmware: $fw_total linked; the kernel looks in $fw_lib first (firmware_class.path)"
+	else
+		log "firmware: $fw_total linked, but firmware_class.path does not take $fw_lib: the kernel does not look there"
+	fi
+	fw_m=$(fw_missing "$2")
+	[ -z "$fw_m" ] || log "firmware: the device tree names what is not there: $fw_m"
+}
+
+# fw_move <root>: /run, where fw_parts mounted it, moved with the
+# partitions under it into the root file system on <root>.
+fw_move() {
+	[ -n "${fw_moved:-}" ] || return 0
+	mount --move "$fw_run" "$1/run" 2> /dev/kmsg ||
+		log "firmware: /run does not move into the root file system: the kernel finds no firmware there"
+}

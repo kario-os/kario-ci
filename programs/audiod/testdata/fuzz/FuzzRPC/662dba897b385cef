@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\a{\"lang\":\"en.,\"text\":\"Battery low\"}\n\a{\"lang\":\"en\",Atext\":\"Next\"}\n\t\n\a{\"interrupt\":true,\"lang\":\"en\",\"text\":\"Call\"}\n\b\n")

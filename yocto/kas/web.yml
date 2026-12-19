@@ -1,0 +1,14 @@
+header:
+  version: 14
+  includes:
+    - yocto/kas/webview.yml
+
+# Overlay for the QEMU web image: the web view (webview.yml) and, for the
+# semantic-vs-web comparison, cog (headless and DRM platforms).
+# Usage: phone-qemuarm64.yml:web.yml
+local_conf_header:
+  zz-web-qemu: |
+    PACKAGECONFIG:pn-cog = "drm headless"
+    PHONE_IMAGE_PACKAGES:append = " cog python3"
+    IMAGE_ROOTFS_EXTRA_SPACE = "262144"
+    QB_MEM = "-m 2048"

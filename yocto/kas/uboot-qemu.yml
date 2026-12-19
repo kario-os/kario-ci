@@ -1,0 +1,30 @@
+# The emulator's reference boot chain (43-phone-partitions.md §8.8.4):
+# U-Boot with Kario's verified A/B boot (kario_boot,
+# yocto/meta-phone/recipes-bsp/u-boot) for QEMU's firmware, which
+# make yocto-uboot-test builds and boots on a disk laid out like the
+# reference phones' (yocto/qemu-uboot.sh). The image is that disk's, not
+# the plain QEMU image's: U-Boot keeps the A/B slot in misc (slots =
+# "bootctl", the board qemu-uboot.py writes), so the initramfs carries
+# phone-bootctl and opens the root slot of the slot U-Boot booted, and
+# RAUC writes the root slots in super and their boot slots through
+# rauc-bootctl. This build exists only for that test; a build without
+# this overlay puts the plain image (runqemu's A/B disk) back.
+header:
+  version: 14
+
+local_conf_header:
+  uboot-qemu: |
+    PHONE_UBOOT_KARIO = "1"
+    # One commit of U-Boot's history, not all of it.
+    BB_GIT_SHALLOW:pn-u-boot = "1"
+    # The disk's board: kas writes the SKU's overlay (zzz-sku), which
+    # sets the emulator's A/B disk, after this one.
+    PHONE_SLOT_KEEPER:forcevariable = "bootctl"
+    PHONE_ROOT_SLOTS:forcevariable = "system_a system_b"
+    PHONE_BOOT_SLOTS:forcevariable = "boot_a boot_b"
+    PHONE_SUPER:forcevariable = "super"
+    # The disk's partitions.conf comes in its boot images (qemu-uboot.py's
+    # ramdisk), before phone-initramfs: no phone-sku-partitions after it.
+    PHONE_INITRAMFS_EXTRA = "phone-bootctl"
+    # The test's update bundle, made with phone-image's native tools.
+    DEPENDS:append:pn-phone-image = " rauc-native squashfs-tools-native"

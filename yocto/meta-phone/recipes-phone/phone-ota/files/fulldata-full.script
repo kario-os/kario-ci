@@ -1,0 +1,32 @@
+# The full data partition test's Shell on the full partition (fulldata-test
+# fill, before the services' restart and after it, a new Shell each time):
+# the storage notice says full with nothing free, the camera refuses
+# before its viewfinder with the sentence, and Messages (smsd) and
+# telephonyd still answer.
+
+== 存储空间真的满了：通知说已满、只剩 0 B；相机不开取景框，直接说存储空间不够；短信和 telephonyd 照常回答
+key f4
+at sys.idle 60000
+key up
+at sys.notifs
+wait 设置 · 存储空间已满 60000
+wait 只剩 0 B 可用
+key f4
+at sys.idle
+type /
+type 相机
+key enter
+wait 拍照 30000
+key enter
+wait 无法拍照：存储空间不够：0 B 可用 30000
+gone 按 OK 拍照 100
+key f4
+at sys.idle
+type /
+type 短信
+key enter
+at com.phone.messages/list 30000
+wait 没有短信 30000
+tel pending 0 10000
+key f4
+at sys.idle

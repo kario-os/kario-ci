@@ -1,0 +1,9 @@
+[Unit]
+Description=Socket of phone-displayd (made by systemd: /run/phone is root's, and phone-displayd is not)
+
+[Socket]
+ListenStream=/run/phone/displayd.sock
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

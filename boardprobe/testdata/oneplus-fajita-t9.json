@@ -1,0 +1,208 @@
+{
+  "sku": "oneplus-fajita-t9",
+  "board": "oneplus-fajita",
+  "name": "一加 6T（整机测试机，骁龙 845）",
+  "modem": "modemmanager",
+  "compatible": "oneplus,fajita",
+  "dtb": "sdm845-oneplus-fajita.dtb",
+  "parts": [
+    {
+      "kind": [
+        "video-codec"
+      ],
+      "name": "SDM845 video codec (Venus)",
+      "bus": "soc",
+      "compatible": "qcom,sdm845-venus-v2",
+      "drivers": [
+        "drivers/media/platform/qcom/venus/core.c"
+      ]
+    },
+    {
+      "kind": [
+        "wifi"
+      ],
+      "name": "WCN3990 (Wi-Fi)",
+      "bus": "soc",
+      "compatible": "qcom,wcn3990-wifi",
+      "drivers": [
+        "drivers/net/wireless/ath/ath10k/snoc.c"
+      ]
+    },
+    {
+      "kind": [
+        "bluetooth"
+      ],
+      "name": "WCN3990 (Bluetooth)",
+      "bus": "uart",
+      "compatible": "qcom,wcn3990-bt",
+      "drivers": [
+        "drivers/bluetooth/hci_qca.c"
+      ]
+    },
+    {
+      "kind": [
+        "nfc"
+      ],
+      "name": "PN553 (in the NQ330)",
+      "bus": "i2c",
+      "compatible": "nxp,nxp-nci-i2c",
+      "drivers": [
+        "drivers/nfc/nxp-nci/i2c.c"
+      ]
+    },
+    {
+      "kind": [
+        "fuel-gauge"
+      ],
+      "name": "BQ27411",
+      "bus": "i2c",
+      "compatible": "ti,bq27411",
+      "drivers": [
+        "drivers/power/supply/bq27xxx_battery_i2c.c"
+      ]
+    },
+    {
+      "kind": [
+        "haptics"
+      ],
+      "name": "PMI8998 haptics (in Nura's kernel)",
+      "bus": "spmi",
+      "drivers": []
+    },
+    {
+      "kind": [
+        "camera-receiver"
+      ],
+      "name": "CAMSS",
+      "bus": "soc",
+      "compatible": "qcom,sdm845-camss",
+      "drivers": [
+        "drivers/media/platform/qcom/camss/camss.c"
+      ]
+    },
+    {
+      "kind": [
+        "camera"
+      ],
+      "name": "IMX519 (main camera)",
+      "bus": "csi",
+      "facing": "back",
+      "drivers": []
+    },
+    {
+      "kind": [
+        "camera"
+      ],
+      "name": "IMX376K (second rear camera)",
+      "bus": "csi",
+      "facing": "back",
+      "drivers": []
+    },
+    {
+      "kind": [
+        "camera"
+      ],
+      "name": "IMX371 (front camera)",
+      "bus": "csi",
+      "facing": "front",
+      "drivers": []
+    },
+    {
+      "kind": [
+        "focus"
+      ],
+      "name": "LC898217XC (rear lenses' focus)",
+      "bus": "i2c",
+      "drivers": []
+    }
+  ],
+  "keys": [
+    {
+      "key": "power",
+      "code": 116
+    },
+    {
+      "key": "vol-down",
+      "code": 114
+    },
+    {
+      "key": "vol-up",
+      "code": 115
+    }
+  ],
+  "buttons": [
+    "pm8941_pwrkey",
+    "Volume keys"
+  ],
+  "switches": {
+    "sound": "Alert slider"
+  },
+  "display": {
+    "width": 1080,
+    "height": 2340,
+    "compatible": [
+      "samsung,s6e3fc2x01"
+    ],
+    "touchscreen": "syna,rmi4-i2c"
+  },
+  "leds": {
+    "torch": "white:flash"
+  },
+  "audio": {
+    "card": "hw:0",
+    "verb": "HiFi",
+    "pcms": [
+      "plughw:0,2",
+      "plughw:0,0"
+    ],
+    "controls": [
+      "RX0 Digital",
+      "RX1 Digital",
+      "RX2 Digital",
+      "RX3 Digital",
+      "RX4 Digital",
+      "VoiceMMode1 Capture Mixer SLIMBUS_0_TX",
+      "MultiMedia2 Mixer SLIMBUS_0_TX",
+      "AIF1_CAP Mixer SLIM TX7",
+      "CDC_IF TX7 MUX",
+      "ADC MUX7",
+      "AMIC MUX7",
+      "AMIC4_5 SEL",
+      "ADC4 Volume",
+      "DEC7 Volume"
+    ]
+  },
+  "usb": {
+    "device": "qcom,sdm845-dwc3",
+    "phy": "qcom,sdm845-qusb2-phy"
+  },
+  "rtc": {
+    "read_only": true
+  },
+  "watchdog": {
+    "max_timeout": 32,
+    "runtime": "30s",
+    "pretimeout": "10s"
+  },
+  "nfc": "netlink",
+  "suspend": true,
+  "unverified": [
+    "gnss",
+    "ims",
+    "nfc",
+    "leds.torch",
+    "display.panel",
+    "display.inset",
+    "display.touchscreen",
+    "input.buttons",
+    "input.sound_switch",
+    "partitions.part",
+    "partitions.firmware",
+    "rtc.offset",
+    "watchdog.reboot",
+    "watchdog.runtime",
+    "watchdog.pretimeout",
+    "audio.quiet_controls",
+    "audio.call_controls"
+  ]
+}

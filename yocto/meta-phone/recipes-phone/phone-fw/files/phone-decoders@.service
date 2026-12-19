@@ -1,0 +1,42 @@
+[Unit]
+Description=A decoder for phone-audiod or phone-mediad (one connection of phone-decoders.socket)
+# Not given up on: each instance is one decoder a service asked for.
+StartLimitIntervalSec=0
+# A failed instance is gone at once: one for each connection.
+CollectMode=inactive-or-failed
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# Root, as a service running as root starts its decoders: phone-sandbox
+# gives ffprobe or ffmpeg the decoders' own user (9901) without groups,
+# fresh namespaces, the network's empty, then Landlock and seccomp
+# (docs/17 §5.8), on the descriptors phone-decode, run in the decoder's
+# place, handed over: its input and the pipes to the service.
+ExecStart=/usr/lib/phone/bin/phone-decoderstart
+# Not started again: a new instance would get the same connection, whose
+# request this one read; the service starts a decoder again on a new one.
+Restart=no
+# The first the kernel's OOM killer takes, before every app (990 at most,
+# shell/oomscore.go): a decoder a file blew up, not the app in front.
+OOMScoreAdjust=1000
+# Its tasks, the decoder's threads and its own: one a file set forking or
+# starting threads stops there.
+TasksMax=64
+# phone-sandbox's: its namespaces and mounts (CAP_SYS_ADMIN), the
+# decoder's user and groups (CAP_SETUID, CAP_SETGID); and the decoder's
+# kill once the service hung up (CAP_KILL: it is no longer root's), else
+# it runs on until the instance has ended. Nothing writable, no
+# device (the cameras, udmabuf), the state directory and the services'
+# sockets and runtime directories not there at all: the decoder reads
+# only what it was handed, even on a kernel without Landlock. No
+# SystemCallFilter= or RestrictNamespaces=: phone-sandbox makes the
+# decoder's namespaces and mounts, and the decoder would inherit them
+# under its own seccomp filter (PrivateDevices= filters @raw-io alone).
+CapabilityBoundingSet=CAP_KILL CAP_SYS_ADMIN CAP_SETUID CAP_SETGID
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=/var/lib/phone /run/phone

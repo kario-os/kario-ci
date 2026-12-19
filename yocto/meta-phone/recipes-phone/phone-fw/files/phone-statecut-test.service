@@ -1,0 +1,17 @@
+[Unit]
+Description=Power cuts during state writes on the emulator (phone.statecut-test=1, yocto/qemu-statecut.sh)
+# Only with phone.statecut-test, which only the emulator's test passes: it
+# cuts the power at every boot until its points are done (statecut-test.sh).
+ConditionKernelCommandLine=phone.statecut-test
+# After the services that read state files at their start, so the journal
+# has what their readers said.
+After=phone-clock.service phone-pushd.service phone-pushgw.service phone-smsd.service phone-nfcd.service phone-storesrv.service phone-telephonyd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/phone/statecut-test.sh
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,136 @@
+From 2b31d78e4e648bc6e66c3bcdc478e88a6471ad46 Mon Sep 17 00:00:00 2001
+From: EJ Campbell <ejc3@fb.com>
+Date: Thu, 20 Aug 2026 07:37:40 -0700
+Subject: [PATCH] journal-file: retry header validation on torn reads from a
+ live writer
+
+journalctl against a journal file that is being appended to fails
+intermittently with "Failed to open files: No data available". With a
+writer appending unique 16 KiB records at 64 MB/s and journalctl
+opening the file in a loop, about 1 in 700 opens fails this way (158
+of 115,524 opens in a 60 s control run with an unpatched journalctl).
+
+The reader maps the header shared, and the writer updates the header
+fields of a single append one at a time, without any lock:
+journal_file_append_object() grows the file and arena_size if needed
+(journal_file_allocate()), then advances tail_object_offset to the new
+entry object and increments n_objects. Only after the entry object has
+been written does journal_file_link_entry() update n_entries and the
+tail_entry_array fields, then the tail entry timestamps, and set
+tail_entry_offset last. Linking the entry's data objects afterwards
+can append entry arrays, moving tail_object_offset and n_objects yet
+again. journal_file_verify_header() loads these fields at different
+instants, so an append that completes between two loads produces a
+torn pair that fails a consistency check with -ENODATA, and
+add_any_file() drops the file.
+
+Instrumenting the -ENODATA returns in journal_file_verify_header()
+during a reproducer run captured 43 failures across four reader loops
+(18,269 opens), saving traces for 41 of them (the harness keeps at
+most 12 traces per loop). Every saved trace failed the
+offset_is_valid(tail_entry_offset, header_size, tail_object_offset)
+check, with tail_entry_offset exactly one appended record (16,472
+bytes) past the loaded tail_object_offset: the reader had loaded
+tail_object_offset before an append and tail_entry_offset after it.
+
+Apply the same refresh-and-revalidate approach as the previous commit,
+to the validation as a whole: when validation of a read-only open
+fails with -ENODATA, rerun the checks, up to two times. Rerunning
+reloads all header fields from the shared mapping, so it also covers
+the other pairs the writer updates at different instants (arena_size
+vs tail_object_offset, tail_object_offset vs tail_entry_array_offset,
+the object counters vs n_objects) instead of special-casing the
+measured pair. A file that is genuinely inconsistent fails every
+attempt and is rejected with -ENODATA exactly as before, and writable
+opens do not retry at all.
+
+The retry also runs in SD_JOURNAL_ASSUME_IMMUTABLE mode. The purpose
+of that flag is to reduce fstat() calls (bd1af1d5fb ("sd-journal:
+introduce SD_JOURNAL_ASSUME_IMMUTABLE flag")), and the retry issues
+none: the stat refresh from the previous commit stays disabled in that
+mode, and a reference beyond the cached file size keeps taking the
+existing clamping path. The gating matters because journalctl sets the
+flag for every invocation without --follow, which is exactly how this
+failure is hit; a variant of this patch that skipped the retry in
+immutable mode left the failure rate unchanged (805 of 547,595 opens).
+
+With the reproducer (systemd-journal-remote writing unique 16 KiB
+records at 64 MB/s, parallel journalctl open loops):
+
+  main                  158 ENODATA in 115,524 opens (1.4e-3)
+  previous commit only  267 ENODATA in 222,745 opens (1.2e-3)
+  plus this commit        2 ENODATA in 595,375 opens (3.4e-6)
+
+The two remaining failures are a separate, preexisting class: the
+writer rotates when it reaches the 4 GiB compact-mode limit, and both
+opens caught the recreated file before its header was written, failing
+the st_size < HEADER_SIZE_MIN check in journal_file_open() that runs
+before any header validation (the harness saw the file as nonexistent
+moments earlier). A zero-size file has no data available yet, and
+revalidation cannot change that.
+
+Fixes #40053
+
+Backported to v259.5 alone, without the commit before it (ae19f385,
+which refreshes the stat data before the arena bounds check and skips
+that in SD_JOURNAL_ASSUME_IMMUTABLE mode, journalctl's): the comment's
+"stat refresh above" is that commit's.
+
+Upstream-Status: Backport [https://github.com/systemd/systemd/commit/2b31d78e4e648bc6e66c3bcdc478e88a6471ad46]
+---
+ src/libsystemd/sd-journal/journal-file.c | 35 +++++++++++++++++++++++-
+ 1 file changed, 34 insertions(+), 1 deletion(-)
+
+diff --git a/src/libsystemd/sd-journal/journal-file.c b/src/libsystemd/sd-journal/journal-file.c
+index 7a0a109ec64b..d3a62f302eed 100644
+--- a/src/libsystemd/sd-journal/journal-file.c
++++ b/src/libsystemd/sd-journal/journal-file.c
+@@ -549,7 +549,7 @@ static bool hash_table_is_valid(uint64_t offset, uint64_t size, uint64_t header_
+         return true;
+ }
+ 
+-static int journal_file_verify_header(JournalFile *f) {
++static int journal_file_verify_header_once(JournalFile *f) {
+         uint64_t arena_size, header_size;
+ 
+         assert(f);
+@@ -726,6 +726,39 @@ static int journal_file_verify_header(JournalFile *f) {
+         return 0;
+ }
+ 
++static int journal_file_verify_header(JournalFile *f) {
++        int r;
++
++        assert(f);
++
++        r = journal_file_verify_header_once(f);
++
++        /* A live writer updates the header fields of an appended entry one at a time: it advances
++         * tail_object_offset when it allocates the entry object, and bumps tail_entry_offset only once it
++         * has linked the entry, as the last of the entry's header fields (linking the entry's data objects
++         * afterwards can move tail_object_offset and n_objects again). A reader that loads two such fields
++         * with an append completing in between hence sees a torn pair that fails the consistency checks
++         * above with -ENODATA, e.g. a tail_entry_offset already pointing past the tail_object_offset it
++         * loaded a moment earlier (#40053). The header is mapped shared, so rerunning the checks reloads
++         * the fields. Retry a couple of times before giving up, so that only a file that fails validation
++         * consistently is rejected. Writable opens keep failing immediately as before. Note that we retry
++         * in SD_JOURNAL_ASSUME_IMMUTABLE mode too: the point of that flag is to avoid fstat(), and the
++         * retry issues no fstat() (the stat refresh above stays disabled for it), while journalctl sets
++         * the flag for every invocation without --follow, which is exactly how #40053 is hit. */
++        if (!journal_file_writable(f))
++                for (unsigned i = 0; i < 2 && r == -ENODATA; i++) {
++                        /* Primarily a compiler barrier: the checks read f->header through plain
++                         * non-volatile loads, so without it the compiler could reuse the values it
++                         * already loaded and turn the rerun into a no-op. Visibility of the writer's
++                         * stores follows from cache coherence on the shared mapping; the fence also
++                         * pairs with the write fence the writer issues before linking an entry. */
++                        __atomic_thread_fence(__ATOMIC_SEQ_CST);
++                        r = journal_file_verify_header_once(f);
++                }
++
++        return r;
++}
++
+ int journal_file_fstat(JournalFile *f) {
+         int r;
+ 

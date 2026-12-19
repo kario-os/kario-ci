@@ -1,0 +1,72 @@
+# A release by hand: Actions › release › Run workflow, with the version:
+# the platform for x86-64 Linux (the kario command included), phone-paint,
+# and the documents. It is a draft and a pre-release unless told otherwise;
+# the notes are a file in the tree, or GitHub's generated ones
+# (docs/38-contributing.md §12).
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 0.6.0"
+        required: true
+      draft:
+        description: "A draft: only maintainers see it until it is published on its page"
+        type: boolean
+        default: true
+      prerelease:
+        description: "Marked as a pre-release"
+        type: boolean
+        default: true
+      notes:
+        description: "The notes: a file in the tree, e.g. docs/releases/0.6.0.md (empty: GitHub's generated notes)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      CXX23: g++-14
+      V: ${{ inputs.version }}
+      DRAFT: ${{ inputs.draft }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the inputs
+        run: |
+          if ! [[ $V =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version $V: numbers like 0.6.0, without the v"; exit 1
+          fi
+          if [ -n "$NOTES" ] && ! { [ -f "$NOTES" ] && git ls-files --error-unmatch -- "$NOTES" >/dev/null 2>&1; }; then
+            echo "::error::notes $NOTES: not a file in the tree at $GITHUB_SHA"; exit 1
+          fi
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # make build leaves kario in build/bin, outside the prefix; users of a
+      # release run it for kario device bugreport (docs/27-usb-typec.md §4).
+      - name: Build
+        run: |
+          sudo apt-get update && sudo apt-get install -y g++-14 cmake ninja-build pkg-config libsystemd-dev libcurl4-openssl-dev
+          go mod vendor
+          make build
+          install -m 0755 build/bin/kario build/usr/bin/kario
+          tar -C build -czf "kario-$V-linux-amd64.tar.gz" usr
+          (cd paint && cargo build --release --locked)
+          tar -C paint/target/release -czf "phone-paint-$V-linux-amd64.tar.gz" phone-paint
+          (cd docs && zip -qr "../kario-docs-$V.zip" .)
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          opts=()
+          if [ "$DRAFT" = true ]; then opts+=(--draft); fi
+          if [ "$PRERELEASE" = true ]; then opts+=(--prerelease); fi
+          if [ -n "$NOTES" ]; then opts+=(--notes-file "$NOTES"); else opts+=(--generate-notes); fi
+          gh release create "v$V" --target "$GITHUB_SHA" --title "v$V" "${opts[@]}" kario-*.tar.gz phone-paint-*.tar.gz kario-docs-*.zip

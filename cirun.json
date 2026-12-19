@@ -1,0 +1,79 @@
+{
+  "agent": "kario",
+  "n": 199,
+  "commands": [
+    {
+      "id": 1,
+      "name": "1: rc=0; for c in \"no-chinese.py\" \"docs-links.py docs\" \"docs-en-check.py\" \"docs-bus...",
+      "run": "rc=0; for c in \"no-chinese.py\" \"docs-links.py docs\" \"docs-en-check.py\" \"docs-busybox-check.py\" \"binary-check.py\" \"yocto-check.py\" \"const-check.py\"; do if python3 scripts/$c >/tmp/c.txt 2>&1; then echo \"$c ok: $(tail -1 /tmp/c.txt)\"; else echo \"$c FAIL\"; tail -12 /tmp/c.txt; rc=1; fi; done; (cd scripts && python3 -m unittest docs_links_test docs_en_check_test binary_check_test docs_busybox_check_test ci_plan_test yocto_check_test > /tmp/u.txt 2>&1) || rc=1; grep -E \"^(FAIL|ERROR):|^Ran|^OK|^FAILED\" /tmp/u.txt; python3 -m unittest tools/android_compare_test.py tools/kernel_contract_test.py > /tmp/t.txt 2>&1 || rc=1; grep -E \"^(FAIL|ERROR):|^Ran|^OK|^FAILED\" /tmp/t.txt; python3 yocto/fajita-flash-test.py > /tmp/f.txt 2>&1 || { rc=1; tail -5 /tmp/f.txt; }; make sku-check > /tmp/sku.txt 2>&1 || rc=1; grep -E \"^Ran|^OK|^FAILED\" /tmp/sku.txt | tail -2; exit $rc",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ],
+      "apt_key": "cirun-apt-ubuntu-24.04-abba89229f84b42b"
+    },
+    {
+      "id": 2,
+      "name": "2: make jsrt native-example telephonyd capi > /tmp/mk.txt 2>&1 || { tail -20 /tmp/m...",
+      "run": "make jsrt native-example telephonyd capi > /tmp/mk.txt 2>&1 || { tail -20 /tmp/mk.txt; exit 1; }; go test -count=1 ./cmd/kario ./factory ./tools/prebuilt ./cmd/phone-chatsrv ./programs/statecutcmd ./web/videopages",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ],
+      "apt_key": "cirun-apt-ubuntu-24.04-abba89229f84b42b"
+    },
+    {
+      "id": 3,
+      "name": "3: make jsrt native-example telephonyd capi > /tmp/mk.txt 2>&1 || { tail -20 /tmp/m...",
+      "run": "make jsrt native-example telephonyd capi > /tmp/mk.txt 2>&1 || { tail -20 /tmp/mk.txt; exit 1; }; go test -count=1 -timeout 30m ./shell > /tmp/g.txt 2>&1; r=$?; grep -v \"^        shell: \" /tmp/g.txt | grep -E \"^(--- FAIL|FAIL|ok|panic)\" | head -30; tail -3 /tmp/g.txt; exit $r",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ],
+      "apt_key": "cirun-apt-ubuntu-24.04-abba89229f84b42b"
+    }
+  ],
+  "setup": {
+    "apt": [
+      "cmake",
+      "ffmpeg",
+      "g++-14",
+      "libcurl4-openssl-dev",
+      "libsystemd-dev",
+      "ninja-build",
+      "pkg-config"
+    ],
+    "node": "22",
+    "env": {
+      "CXX23": "g++-14",
+      "GOFLAGS": "-mod=vendor",
+      "RACE_GCFLAGS": "github.com/kazzmir/opus-go/...=-d=checkptr=0",
+      "ACTIONLINT_VERSION": "1.7.12",
+      "ACTIONLINT_SHA256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+    }
+  }
+}
