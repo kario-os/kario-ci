@@ -37,7 +37,7 @@ storage_gb = 100
 # location is BeaconDB's (key-free; Wi-Fi it was told of, cells from Mozilla
 # Location Service's last dump), the one Nura's geoclue uses, so its
 # weather and maps have a position indoors and before the modem's GPS
-# fixes (47-6t-checklist-part1.md §14.30). BeaconDB takes clients that name
+# fixes (45-6t-checklist.md §14.30). BeaconDB takes clients that name
 # themselves and their version (the Shell's User-Agent does).
 [profile.location.network]
 provider = "http"

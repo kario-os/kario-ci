@@ -54,45 +54,49 @@ local_conf_header:
     # cgroup is capped at 48 GB; 24 jobs got OOM-killed.
     PARALLEL_MAKE:pn-wpewebkit = "-j 8"
     PHONE_IMAGE_PACKAGES:append = " phone-webview"
-  # Video in pages (14-tui-route-and-app-framework.md §5): progressive WebM,
-  # VP8 and VP9 (the good set's matroska and vpx) with Vorbis or Opus sound
-  # (the base set's vorbis and opus; oe-core builds base without opus): the
-  # royalty-free formats, which every image with the web view has. MP4 is
-  # zz-web-video-mp4's. opus changes gstreamer1.0-plugins-base, which
-  # wpewebkit builds against, so WebKit is built again once. meta-webkit's
-  # libvpx 1.10.0 (2021) outranks meta-oe's 1.16.0 by layer priority; the
-  # decoder reads any page's video.
+  # Video and sound in pages (14-tui-route-and-app-framework.md §5): the
+  # formats phones play (11-platform-architecture.md §18.1; the owner,
+  # 2026-12-19), every image with the web view. Containers: WebM/Matroska
+  # (the good set's matroska), MP4 and 3GP (isomp4), Ogg, MPEG-TS, WAV,
+  # and FLAC, MP3, ADTS, AMR and AC-3 files (audioparsers, id3demux); DASH
+  # over MSE (wpewebkit's mediasource, with which meta-webkit has wpewebkit
+  # depend on isomp4) and HLS (hls, its AES through OpenSSL's libcrypto,
+  # which the image has). Decoders: VP8 and VP9 (libvpx; meta-webkit's
+  # 1.10.0 of 2021 outranks meta-oe's 1.16.0 by layer priority), Opus and
+  # Vorbis (the base set's; oe-core builds base without opus), and FFmpeg's
+  # through gst-libav, whose elements are FFmpeg's decoders of these
+  # formats alone (gstreamer1.0-libav_%.bbappend): AV1 (libdav1d: the bad
+  # set has no dav1d plugin since 1.28), FLAC, MP3 and ALAC here, H.264,
+  # HEVC, MPEG-4 Part 2, H.263, AAC, AC-3, E-AC-3 and AMR where
+  # phone-qemuarm64.yml's phone-patented gives FFmpeg them. Of the bad set,
+  # built with nothing it does not need: the video parsers
+  # (videoparsersbad, AV1's among them), HLS and MPEG-TS's demuxer. Without
+  # libgudev the V4L2 plugin (zz-web-video-patented) opens /dev/video0 to
+  # 255 itself: through it, it would ask udev and /sys, which the web
+  # process's sandbox has not. All of it is built the same with or without
+  # the patented formats: no WebKit is built again for the switch.
   zz-web-video: |
     PREFERRED_VERSION_libvpx = "1.16.%"
-    PACKAGECONFIG:append:pn-gstreamer1.0-plugins-good = " vpx"
-    PACKAGECONFIG:append:pn-gstreamer1.0-plugins-base = " opus"
-    PHONE_IMAGE_PACKAGES:append = " gstreamer1.0-plugins-good-matroska gstreamer1.0-plugins-good-vpx \
-        gstreamer1.0-plugins-base-vorbis gstreamer1.0-plugins-base-opus"
-  # MP4 in pages (14 §5; the owner's decision of 2026-12-19): bilibili's
-  # mobile pages (progressive MP4, H.264 with AAC sound), players with DASH
-  # over MSE (wpewebkit's mediasource, with which meta-webkit has wpewebkit
-  # depend on isomp4) and HLS (AcFun's). H.264 and HEVC
-  # are the SoC's video decoder's (venus: stateful V4L2, the good set's
-  # video4linux2 with v4l2h264dec and v4l2h265dec), whose nodes the Shell
-  # gives an app's web process (phone-webview-videodec: their group); on a
-  # phone without one WebKit claims neither, and a page asking is told no.
-  # AAC is FFmpeg's decoder through gst-libav, the plugin's one element
-  # (gstreamer1.0-libav_%.bbappend). Of the bad set, built with nothing it
-  # does not need: the H.264 and H.265 parsers the V4L2 decoders take their
-  # stream through (videoparsersbad), HLS (hls, its AES through OpenSSL's
-  # libcrypto, which the image has) and MPEG-TS's demuxer. Without libgudev
-  # the V4L2 plugin opens /dev/video0 to 255 itself: through it, it would
-  # ask udev and /sys, which the web process's sandbox has not. H.264,
-  # HEVC and AAC need patent licences, which are the product maker's to
-  # obtain (24-sku-framework.md): all of it is this section, which an image
-  # leaves out with yocto/kas/web-no-mp4.yml, and then plays WebM alone, as
-  # before.
-  zz-web-video-mp4: |
     PACKAGECONFIG:append:pn-wpewebkit = " mediasource"
+    PACKAGECONFIG:append:pn-gstreamer1.0-plugins-good = " vpx"
     PACKAGECONFIG:remove:pn-gstreamer1.0-plugins-good = "gudev"
+    PACKAGECONFIG:append:pn-gstreamer1.0-plugins-base = " opus"
     PACKAGECONFIG:pn-gstreamer1.0-plugins-bad = "${GSTREAMER_ORC} hls openssl"
-    EXTRA_OECONF:append:pn-ffmpeg = " --enable-decoder=aac"
     LICENSE_FLAGS_ACCEPTED += "commercial_gstreamer1.0-libav"
-    PHONE_IMAGE_PACKAGES:append = " gstreamer1.0-plugins-good-isomp4 gstreamer1.0-plugins-good-video4linux2 \
-        gstreamer1.0-plugins-bad-videoparsersbad gstreamer1.0-plugins-bad-hls gstreamer1.0-plugins-bad-mpegtsdemux \
-        gstreamer1.0-libav phone-webview-videodec"
+    PHONE_IMAGE_PACKAGES:append = " gstreamer1.0-plugins-good-matroska gstreamer1.0-plugins-good-vpx \
+        gstreamer1.0-plugins-base-vorbis gstreamer1.0-plugins-base-opus gstreamer1.0-plugins-base-ogg \
+        gstreamer1.0-plugins-good-isomp4 gstreamer1.0-plugins-good-audioparsers gstreamer1.0-plugins-good-id3demux \
+        gstreamer1.0-plugins-good-wavparse gstreamer1.0-plugins-bad-videoparsersbad gstreamer1.0-plugins-bad-hls \
+        gstreamer1.0-plugins-bad-mpegtsdemux gstreamer1.0-libav"
+  # The SoC's video decoder for pages, ahead of FFmpeg's (14 §5): venus,
+  # stateful V4L2, the good set's video4linux2 with v4l2h264dec,
+  # v4l2h265dec, v4l2vp8dec and v4l2vp9dec, whose nodes the Shell gives an
+  # app's web process (phone-webview-videodec: their group). Where the
+  # phone has none or its firmware did not load (QEMU), FFmpeg decodes. It
+  # decodes H.264 and HEVC, patented: this section goes with
+  # phone-qemuarm64.yml's phone-patented, and yocto/kas/
+  # no-patented-codecs.yml empties both (an image without them decodes VP8
+  # and VP9 with libvpx and AV1 with FFmpeg's libdav1d, in software alone:
+  # the SoC's VP8 and VP9 would need the plugin with a list of its own).
+  zz-web-video-patented: |
+    PHONE_IMAGE_PACKAGES:append = " gstreamer1.0-plugins-good-video4linux2 phone-webview-videodec"

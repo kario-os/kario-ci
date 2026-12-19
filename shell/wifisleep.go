@@ -86,7 +86,7 @@ type wifiNL interface {
 // wifiSleep sets the radios up before each suspend; logged is the state
 // last logged, so that each is said once. While the file off is there no
 // radio gets a trigger: the phone as before, to compare on the same image
-// (47-6t-checklist-part1.md §14.28); it is in /run, gone at the next boot. It
+// (45-6t-checklist.md §14.28); it is in /run, gone at the next boot. It
 // turns power save on at screen off too (wifiidle.go): psOn are the
 // stations it turned it on on, by name, so that one found off again says
 // whether it is the same interface (on the 6T it was off before every

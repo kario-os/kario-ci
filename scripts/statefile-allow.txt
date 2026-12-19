@@ -30,6 +30,7 @@ antitheft/antitheftest/       test
 camerad/cameradtest/          test
 jsrt/nativetest/              test
 media/decoder/decodertest/    test
+media/testmedia/              test
 factory/fake.go:sleep 1       test
 factory/fake.go:write 1       test
 factory/fake.go:build 1       test
@@ -57,6 +58,7 @@ shell/devbench.go:jsCacheCmd 1 test
 shell/family_headless.go:familyStep 1 test
 shell/fetch_headless.go:fetchTrustOn 1 test
 shell/firstclock_headless.go:start 2 test
+shell/formats_headless.go:musicFormats 1 test
 shell/gostats.go:StartGoTrace 1 test
 shell/gostats.go:writeAllocProfile 1 test
 shell/headless.go:WriteJUnit 1 test

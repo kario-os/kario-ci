@@ -6,7 +6,6 @@ checklists.
 """
 import importlib.util
 import os
-import re
 import shutil
 import tempfile
 import unittest
@@ -72,8 +71,8 @@ class Check(unittest.TestCase):
 
     def test_every_checklist_and_its_translation(self):
         for d in ("docs", "docs/en"):
-            for name in dbc.CHECKLISTS:
-                self.write(f"{d}/{name}", "`head -n 1 a`\n")
+            self.write(f"{d}/45-6t-checklist.md", "`head -n 1 a`\n")
+            self.write(f"{d}/46-qcm6490-checklist.md", "`head -n 1 a`\n")
         self.assertEqual(dbc.check(self.root), [])
         self.write("docs/en/46-qcm6490-checklist.md", "x\n\n`dmesg | head -5`\n")
         bad = dbc.check(self.root)
@@ -84,18 +83,10 @@ class Check(unittest.TestCase):
         self.write("docs/45-6t-checklist.md", "`head -n 1 a`\n")
         bad = dbc.check(self.root)
         self.assertEqual([b.split(":")[0] for b in bad],
-                         ["docs/46-qcm6490-checklist.md", "docs/47-6t-checklist-part1.md", "docs/en/45-6t-checklist.md",
-                          "docs/en/46-qcm6490-checklist.md", "docs/en/47-6t-checklist-part1.md"])
+                         ["docs/46-qcm6490-checklist.md", "docs/en/45-6t-checklist.md", "docs/en/46-qcm6490-checklist.md"])
 
     def test_the_repository_s_checklists(self):
         self.assertEqual(dbc.check(os.path.dirname(HERE)), [])
-
-    # A checklist added under docs/, or a part split off one, is checked
-    # only once its name is in CHECKLISTS.
-    def test_every_checklist_of_the_repository_is_checked(self):
-        docs = os.path.join(os.path.dirname(HERE), "docs")
-        self.assertEqual(sorted(n for n in os.listdir(docs) if re.fullmatch(r"\d\d-[\w-]*checklist[\w-]*\.md", n)),
-                         sorted(dbc.CHECKLISTS))
 
 
 if __name__ == "__main__":

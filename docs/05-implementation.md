@@ -117,7 +117,7 @@ kario/
 
 **验收：** 通话音质可接受；电量显示正确。
 
-**现状**：通话的声音由 phone-audiod 按 UCM 切换（[20](20-audio.md)），6T 上基带的语音经 q6voiced（kario-bsp）：听筒在报告 009 上有声音，免提那时没有外放，改了**未上真机**（[47](47-6t-checklist-part1.md) §14.27）。电量由 Shell 经 `hal/power` 读 `power_supply`，不用 upower，也没有 `phone.Power`（[28](28-battery.md)）。
+**现状**：通话的声音由 phone-audiod 按 UCM 切换（[20](20-audio.md)），6T 上基带的语音经 q6voiced（kario-bsp）：听筒在报告 009 上有声音，免提那时没有外放，改了**未上真机**（[45](45-6t-checklist.md) §14.27）。电量由 Shell 经 `hal/power` 读 `power_supply`，不用 upower，也没有 `phone.Power`（[28](28-battery.md)）。
 
 ---
 

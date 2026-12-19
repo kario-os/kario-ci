@@ -53,8 +53,8 @@ FILES:${PN}-kariosink = "${libdir}/phone/bin/gstreamer-1.0/libgstkariosink.so"
 
 # The SoC's video decoder nodes to the phone-videodec group, which the
 # Shell gives an app's web process with those nodes (shell/webdecode.go):
-# an image with MP4 alone installs it (yocto/kas/webview.yml's
-# zz-web-video-mp4). A group without a user, its number fixed as the
+# an image with the patented formats alone installs it (yocto/kas/
+# webview.yml's zz-web-video-patented). A group without a user, its number fixed as the
 # services' (17-app-sandbox.md §5.8).
 FILES:${PN}-videodec = "${nonarch_base_libdir}/udev/rules.d/60-phone-videodec.rules"
 USERADD_PACKAGES = "${PN}-videodec"

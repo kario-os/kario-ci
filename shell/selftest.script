@@ -902,7 +902,7 @@ type 聊天示例
 key enter
 wait 站内搜索：
 
-== 浏览器：网页里的 WebM 视频能放：VP8 的、VP9 带 Opus 声音的都放过半秒；手机认 WebM 的 VP8、VP9、Vorbis、Opus，不认 AV1
+== 浏览器：网页里的 WebM 视频能放：VP8 的、VP9 带 Opus 声音的都放过半秒；手机认 WebM 的 VP8、VP9、AV1、Vorbis、Opus，不认 Theora
 require-webview
 require-browser
 # The image's GStreamer plugins (yocto/kas/webview.yml), not those of make
@@ -941,29 +941,53 @@ type 聊天示例
 key enter
 wait 站内搜索：
 
-== 浏览器：MP4 网页（B站的手机网页）在没有视频解码器的手机上说放不了，AAC、MSE、HLS 都在，网页进程不崩；AAC 的声音放得出来
+== 浏览器：MP4 网页（B站的手机网页、DASH、HLS）在带专利格式、没有视频解码器的手机上由 FFmpeg 解码：H.264、HEVC 和 AAC 都放过半秒，网页进程不崩；AAC 的声音放得出来
 require-webview
 require-browser
-# The image's GStreamer plugins with the MP4 pages' (yocto/kas/webview.yml's
-# zz-web-video-mp4) and no video decoder: QEMU. With some of the plugins
-# only the case runs and fails here.
-require-web-mp4 no-decoder partial
-web-mp4 no-decoder
+# The image's GStreamer plugins with the patented formats' (yocto/kas/
+# webview.yml's zz-web-video-patented) and no video decoder: QEMU, where
+# FFmpeg's decoders (gst-libav) play them. With some of the plugins only
+# the case runs and fails here.
+require-web-video software partial
+web-video software
 key f4
 at sys.idle
 type /
 type 浏览器
 key enter
 at com.phone.browser/home
-# bilibili's mobile page (phone-chatsrv's /web-test/mp4/, web/videopages)
-# asks for its H.264 and AAC first; without a decoder for H.264 WebKit
-# says no at once, and the title adds what the browser has of MP4 pages
-# besides.
+# bilibili's mobile page (phone-chatsrv's /web-test/mp4/, web/videopages):
+# a progressive MP4 of H.264 High and AAC-LC.
 fill {chat}/web-test/mp4/bilibili/
 key enter
-wait 网页 · MP4 cannot play; AAC MSE HLS 60000
+wait 网页 · MP4 ready 60000
 painted 30000
-sleep 2000
+key down
+wait 焦点：Play 10000
+key enter
+wait 网页 · MP4 played: H.264+AAC 60000
+web-ended 0
+key esc
+gone 网页 · 10000
+# A DASH player over MSE takes HEVC, the first it asks for.
+fill {chat}/web-test/mp4/dash/
+key enter
+wait 网页 · MSE ready 60000
+key down
+wait 焦点：Play 10000
+key enter
+wait 网页 · MSE played: HEVC+AAC 60000
+web-ended 0
+key esc
+gone 网页 · 10000
+# AcFun's mobile page: HLS, MPEG-TS segments of H.264 Main and AAC-LC.
+fill {chat}/web-test/mp4/hls/
+key enter
+wait 网页 · HLS ready 60000
+key down
+wait 焦点：Play 10000
+key enter
+wait 网页 · HLS played: H.264+AAC 60000
 web-ended 0
 key esc
 gone 网页 · 10000
@@ -999,12 +1023,13 @@ type 聊天示例
 key enter
 wait 站内搜索：
 
-== 浏览器：不带 MP4 网页的镜像里，B站的手机网页只说放不了，网页进程不崩
+== 浏览器：不带专利格式的镜像里，B站的手机网页（H.264、AAC）只说放不了，网页进程不崩
 require-webview
 require-browser
-# An image without the MP4 pages' plugins (yocto/kas/web-no-mp4.yml; make
-# web-selftest's container has no GStreamer plugins at all).
-require-web-mp4 none
+# An image without the patented formats (yocto/kas/no-patented-codecs.yml:
+# the page's title then says it has HLS alone, MSE and AAC gone with AAC;
+# make web-selftest's container has no GStreamer plugins at all).
+require-web-video royalty-free none
 key f4
 at sys.idle
 type /
@@ -1014,9 +1039,51 @@ at com.phone.browser/home
 fill {chat}/web-test/mp4/bilibili/
 key enter
 wait 网页 · MP4 cannot play 60000
-gone MP4 cannot play; 100
+gone MP4 cannot play; AAC 100
 painted 30000
 sleep 2000
+web-ended 0
+key esc
+gone 网页 · 10000
+fill
+wait 输入网址或搜索 10000
+wait 最近访问
+key tab
+wait 清除浏览数据
+type x
+wait 清除历史记录
+key enter
+wait 已清除网站数据 10000
+gone 最近访问
+wait 输入网址按 OK 打开
+key f4
+at sys.idle
+type /
+type 聊天示例
+key enter
+wait 站内搜索：
+
+== 浏览器：测试片的各个格式在网页里逐个放：镜像解得了的都放过半秒，不带专利格式的镜像里 H.264、HEVC、MPEG-4、H.263、AAC、AMR、AC-3 的放不了；网页进程不崩
+require-webview
+require-browser
+require-testmedia
+# The device's GStreamer, not make web-selftest's container's.
+require-web-video software decoder royalty-free partial
+key f4
+at sys.idle
+type /
+type 浏览器
+key enter
+at com.phone.browser/home
+# phone-chatsrv's /web-test/formats/ (web/formatpage) plays each clip of
+# the test media in turn, muted, and says in its title when each did what
+# the image's codecs say, or how many did not and the first; phone-chatsrv
+# logs each clip's line.
+fill {chat}/web-test/formats/
+key enter
+wait-re 网页 · Formats: (all|[0-9]+ wrong) 300000
+wait 网页 · Formats: all
+painted 30000
 web-ended 0
 key esc
 gone 网页 · 10000
@@ -7190,6 +7257,12 @@ wait-re 0:(09|1[0-4]) / 0:15
 key esc
 wait-re 图片（[0-9]+）
 key f4
+
+== 视频：测试片的各个格式（H.264、HEVC、MPEG-4、H.263、VP8、VP9、AV1，装在 MP4、3GP、MKV、WebM、MPEG-TS 里）放进图片，mediad 读出大小和截图，带声音放过一秒；不带专利格式的镜像里，专利格式的画面说解不了，专利格式的声音不放
+require-video
+require-testmedia
+# The step leaves the album as it was: the clips are taken out again.
+video-formats
 
 == 视频跳到哪里：点进度条上的一处跳到那里，数字键 0–9 跳到 0–90%（按十分之一算）；点进度条不是暂停或播放
 require-video
@@ -15324,6 +15397,13 @@ no-log phone-audiod not opened
 no-log phone-audiod ffmpeg:
 no-log phone-audiod killed at its CPU-time limit
 key f4
+
+== 音乐：测试片的各个声音格式（AAC-LC、HE-AAC v1 和 v2、AMR-NB、AMR-WB、AC-3、E-AC-3、MP3、FLAC、ALAC、Opus、Vorbis、WAV，装在 M4A、ADTS、AMR、3GP、Ogg 这些里）进音乐库，各放过一秒；不带专利格式的镜像里，专利格式的不进曲库
+require-audio
+require-ffmpeg
+require-testmedia
+# The step leaves Music as it was: its folder of the clips is removed.
+music-formats
 
 == 通知：聊天示例的新消息在通知中心里直接回复，应用不用回到前台；设置 › 应用权限里关掉它的通知后，新消息不再进通知中心
 appclear com.example.chat

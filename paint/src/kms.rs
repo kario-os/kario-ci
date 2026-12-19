@@ -1502,7 +1502,7 @@ fn describe(f: &FlipFacts) -> Vec<String> {
         why.push("the connector's DPMS is Off".into());
     }
     if why.is_empty() {
-        why.push("nothing here breaks a rule of a legacy flip: a check of the driver's own refused it; drm.debug=0x14 makes the kernel log which (47-6t-checklist-part1.md §14.4)".into());
+        why.push("nothing here breaks a rule of a legacy flip: a check of the driver's own refused it; drm.debug=0x14 makes the kernel log which (45-6t-checklist.md §14.4)".into());
     }
     out.extend(why.into_iter().map(|w| format!("likely: {w}")));
     for p in f.planes.iter().filter(|p| p.kind != "Primary" && p.crtc == f.crtc && p.fb != 0) {
@@ -1730,7 +1730,7 @@ impl PowerKey {
 }
 
 /// A line on the renderer's log for what the power key did: down, up and
-/// what went to the shell (the journal keeps the sequence, docs/47 §14.10).
+/// what went to the shell (the journal keeps the sequence, docs/45 §14.10).
 fn power_log(event: &str, sent: Option<&serde_json::Value>) {
     match sent {
         Some(m) if m["long"] == serde_json::json!(true) => eprintln!("phone-paint: power key {event}: long press ({} ms)", m["ms"]),

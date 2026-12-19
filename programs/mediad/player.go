@@ -24,6 +24,7 @@ import (
 
 	"github.com/kario-os/kario/audio"
 	"github.com/kario-os/kario/media"
+	"github.com/kario-os/kario/media/codecs"
 	"github.com/kario-os/kario/media/decoder"
 	"github.com/kario-os/kario/subproc"
 	"github.com/kario-os/kario/svc"
@@ -158,19 +159,22 @@ type probeInfo struct {
 	Sound bool    `json:"sound"`
 }
 
-// probe reads a video's size, length and whether it has sound.
+// probe reads a video's size, length and whether it has sound: sound in
+// a format the device does not decode (media/codecs) plays as none, a
+// picture in one is refused (svc.MediaErrNoCodec).
 func probe(f *os.File) (probeInfo, error) {
 	var out struct {
 		Streams []struct {
-			Type string `json:"codec_type"`
-			W    int    `json:"width"`
-			H    int    `json:"height"`
+			Type  string `json:"codec_type"`
+			Codec string `json:"codec_name"`
+			W     int    `json:"width"`
+			H     int    `json:"height"`
 		} `json:"streams"`
 		Format struct {
 			Duration string `json:"duration"`
 		} `json:"format"`
 	}
-	raw, err := readVideo(f, probeOutput, "ffprobe", "-v", "error", "-threads", "1", "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json",
+	raw, err := readVideo(f, probeOutput, "ffprobe", "-v", "error", "-threads", "1", "-show_entries", "stream=codec_type,codec_name,width,height:format=duration", "-of", "json",
 		"-fd", "3", "fd:")
 	if errors.Is(err, exec.ErrNotFound) {
 		return probeInfo{}, errNoDecoder
@@ -182,12 +186,16 @@ func probe(f *os.File) (probeInfo, error) {
 		return probeInfo{}, fmt.Errorf("not a video this device plays: %v", err)
 	}
 	var p probeInfo
+	video, sound := false, false // the first of each is played
 	for _, s := range out.Streams {
 		switch {
-		case s.Type == "video" && p.W == 0:
-			p.W, p.H = s.W, s.H
-		case s.Type == "audio":
-			p.Sound = true
+		case s.Type == "video" && !video:
+			if !codecs.Decodes(s.Codec) {
+				return probeInfo{}, fmt.Errorf("%s: %s", svc.MediaErrNoCodec, s.Codec)
+			}
+			p.W, p.H, video = s.W, s.H, true
+		case s.Type == "audio" && !sound:
+			p.Sound, sound = codecs.Decodes(s.Codec), true
 		}
 	}
 	p.Dur, _ = strconv.ParseFloat(out.Format.Duration, 64)

@@ -337,14 +337,14 @@ func (c *Core) webTierMB() int {
 
 // webBrowserMemory is the browser's pages' limit on a phone with 6 GB or
 // more: at the 6T's scale (4.5) a search page's tree takes more than 768 MB
-// (47-6t-checklist-part1.md §14.29).
+// (45-6t-checklist.md §14.29).
 const webBrowserMemory = 1536 << 20
 
 // webBrowserMemory4GB is the browser's pages' limit on a 4 GB phone: at the
 // reference phones' size (456x512 at scale 2) a heavy page's tree takes
 // 650 MB with llvmpipe in the development machine's container, and the
 // phone's WebKit at least half as much again (14-tui-route-and-app-framework.md
-// §5, 47-6t-checklist-part1.md §14.29).
+// §5, 45-6t-checklist.md §14.29).
 const webBrowserMemory4GB = 1280 << 20
 
 // webMemory is the memory an app's pages may use: the cgroup limit of its

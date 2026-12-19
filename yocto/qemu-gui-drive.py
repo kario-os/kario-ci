@@ -450,7 +450,7 @@ POWER_LINE = re.compile(r"phone-(shell|paint): (power key|screen (on|off)|panel)
 
 def power_lines():
     """The Shell's and the renderer's lines about the power key, the
-    screen and the panel on the console so far (docs/47 §14.10)."""
+    screen and the panel on the console so far (docs/45 §14.10)."""
     return [l[l.find("phone-"):].strip() for l in said() if POWER_LINE.search(l)]
 
 
@@ -516,7 +516,7 @@ def power_presses(n, gap):
 
 def power_key():
     """The power button held, then pressed again and again as the owner
-    pressed the 6T's (docs/47 §14.10), through the monitor: system_powerdown
+    pressed the 6T's (docs/45 §14.10), through the monitor: system_powerdown
     holds the virt machine's gpio-keys line down for 100 ms, and again from
     each new command. Held 0.9 s: one long press, the power menu. Ten
     presses 150 ms apart, then five, then one: each a short press (the

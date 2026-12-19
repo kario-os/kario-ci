@@ -123,6 +123,7 @@ const (
 	FormatFLAC           = 0xB906
 	FormatUndefinedVideo = 0xB980
 	FormatMP4            = 0xB982
+	Format3GP            = 0xB984
 	// FormatAbstractAVPlaylist is a playlist that is only its references
 	// (Windows Media Player's and libmtp's, "name.pla").
 	FormatAbstractAVPlaylist = 0xBA05

@@ -283,7 +283,7 @@ diff --git a/src/tests/test-modem-helpers-qmi.c b/src/tests/test-modem-helpers-q
 +}
 +
 +/* The OnePlus 6T booted without a card: no primary GW session, both slots
-+ * and both cards absent (47-6t-checklist-part1.md §14.26). */
++ * and both cards absent (45-6t-checklist.md §14.26). */
 +static void
 +test_no_card_in_any_slot_none (void)
 +{

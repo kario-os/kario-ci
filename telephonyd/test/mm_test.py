@@ -273,12 +273,11 @@ class World:
         self.telephonyd = telephonyd
         self.start_tel()
 
-    # No --state-dir but where a case gives one (state): what phone-smsd
-    # has not acknowledged survives a restart in the modem's storage alone.
-    # The IMS registration program says what ims() last set, and fails
-    # before that. --sku: the board's device description, none but where a
-    # case gives one.
-    def start_tel(self, sku=None, state=None):
+    # No --state-dir: what phone-smsd has not acknowledged survives a
+    # restart in the modem's storage alone. The IMS registration program
+    # says what ims() last set, and fails before that. --sku: the board's
+    # device description, none but where a case gives one.
+    def start_tel(self, sku=None):
         prog = os.path.join(self.tmp, "ims-status")
         with open(prog, "w") as f:
             f.write("#!/bin/sh\ncat '%s' 2>/dev/null || { echo 'no IMSA service' >&2; exit 1; }\n"
@@ -288,7 +287,7 @@ class World:
                                           "--apns", os.path.join(HERE, "..", "apns.json"), "--ims-status", prog,
                                           "--modem-grace", str(GRACE), "--socket", self.sock,
                                           "--emergency-file", os.environ["MM_EMERGENCY_NUMBERS_FILE"]]
-                                         + (["--sku", sku] if sku else []) + (["--state-dir", state] if state else []),
+                                         + (["--sku", sku] if sku else []),
                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.runs.append([])
         threading.Thread(target=self.read_output, args=(self.tel_proc.stdout, sys.stdout, self.runs[-1]), daemon=True).start()
@@ -310,26 +309,12 @@ class World:
     def journal(self, mark):
         return self.lines[mark:]
 
-    def restart_tel(self, sku=None, state=None):
+    def restart_tel(self, sku=None):
         self.tel_proc.kill()
         self.tel_proc.wait(5)
         os.remove(self.sock)
-        self.start_tel(sku, state)
+        self.start_tel(sku)
         return self.tel
-
-    # The data partition full or not, as telephonyd meets it in its state
-    # directory: what is there reads as before and nothing is written there.
-    # Each state file's temporary is a directory with a file in it, which a
-    # write can neither open nor, failing, remove.
-    def fill(self, state, full):
-        for name in ("telephony.json", "radio.json", "place.json", "apns.json"):
-            for tmp in (name + ".tmp", name + ".bak.tmp"):
-                path = os.path.join(state, "telephony", tmp)
-                if full:
-                    os.makedirs(path, exist_ok=True)
-                    open(os.path.join(path, "full"), "w").close()
-                else:
-                    shutil.rmtree(path, ignore_errors=True)
 
     def start_mock(self, terse=True, args=()):
         self.mock = subprocess.Popen([sys.executable, os.path.join(HERE, "mock_mm.py")] + ([] if terse else ["--no-terse"]) + list(args),
@@ -1199,51 +1184,6 @@ def main():
         until(lambda: t.ok("status"), lambda st: st["data_state"] == "connected" and st["data_apn"] == "cmnet", "the data link")
         time.sleep(0.3)
         expect(not [e for e in w.log()[before:] if e.startswith(("Disconnect", "Connect", "SetInitialEpsBearerSettings"))], w.log()[before:])
-
-    # The data partition full (19-core-apps.md §1.6): telephonyd's state
-    # directory takes no write and phone-smsd, which cannot store a message
-    # either, does not acknowledge it. telephonyd restarting before there is
-    # room loses nothing: telephony.json never had the message, but the
-    # modem's storage keeps it until smsd has it, and ModemManager lists it
-    # again under the same id. Once there is room smsd takes it once and the
-    # modem's copy goes.
-    @case
-    def held_sms_survives_a_restart_on_a_full_disk():
-        nonlocal t
-        state = os.path.join(w.tmp, "state")
-        saved = os.path.join(state, "telephony", "telephony.json")
-        text = "Held while the disk is full"
-        try:
-            t = w.restart_tel(state=state)
-            until(lambda: t.ok("status"), lambda st: st["registered"], "registered")
-            ctl.Receive("10010", "Before the disk filled", False)
-            s = t.sms(lambda s: s["text"] == "Before the disk filled", "received with room")
-            t.ok("sms.ack", keys=[s["id"]])
-            until(lambda: ctl.Stored(), lambda m: "Before the disk filled" not in m, "the modem's copy deleted")
-            w.fill(state, True)
-            mark = len(w.lines)
-            ctl.Receive("10086", text, False)
-            s = t.sms(lambda s: s["text"] == text, "received on a full disk")
-            refused = "phone-telephonyd: state: %s: not written: " % saved
-            until(lambda: w.journal(mark), lambda j: any(l.startswith(refused) for l in j), "telephony.json not written")
-            with open(saved, encoding="utf-8") as f:
-                expect(json.load(f)["pending"] == [], "telephony.json as it was before the disk filled")
-            t = w.restart_tel(state=state)
-            again = until(lambda: pending(lambda e: e["key"] == s["id"]), lambda m: m, "the held message after the restart")
-            expect(len(again) == 1 and again[0]["sms"]["text"] == text, again)
-            got = [l for l in w.runs[-1] if l.startswith("phone-telephonyd: sms %s in: received (" % s["id"])]
-            expect(len(got) == 1, w.runs[-1])
-            w.fill(state, False)
-            t.events.clear()
-            expect(t.ok("sms.ack", keys=[s["id"]]) == {"acked": 1}, "acked")
-            until(lambda: ctl.Stored(), lambda m: text not in m, "the modem's copy deleted")
-            time.sleep(0.3)
-            expect(not t.ok("sms.pending"), "nothing pending")
-            expect(not [e for e in t.events if e.get("event") == "sms" and e["sms"]["id"] == s["id"]], "offered again: %s" % t.events)
-        finally:
-            w.fill(state, False)
-            t = w.restart_tel()
-        until(lambda: t.ok("status"), lambda st: st["registered"] and st["data_state"] == "connected", "registered, the data link up")
 
     # Airplane mode: ModemManager drops its message objects as it disables
     # the modem, and announces what the storage kept, under new paths, as

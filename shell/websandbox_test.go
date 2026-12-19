@@ -42,7 +42,7 @@ import (
 
 // The web view as the Shell starts it on the OnePlus 6T: in its sandbox
 // (the web uid, namespaces, Landlock where the kernel has it, seccomp),
-// with the 6T's options and no GPU (47 §14.29). make web-sandbox-test runs
+// with the 6T's options and no GPU (45 §14.29). make web-sandbox-test runs
 // these in webview/sandbox.Containerfile's image, which has the phone's
 // Mesa; PHONE_WEB_SANDBOX is the directory with phone-webview and
 // phone-sandbox. Elsewhere they are skipped.
@@ -2201,7 +2201,7 @@ func (w *sandboxedWeb) dragLine(d time.Duration) string {
 // WebKit takes the Shell's memory settings: it ends a web process below
 // its tree's cgroup limit and measures often enough to come before the
 // kernel. Told only a limit, it measured every 30 s and ended none, and the
-// kernel killed the 6T's page instead, over and over (47 §14.29).
+// kernel killed the 6T's page instead, over and over (45 §14.29).
 func TestWebSandboxMemoryPressure(t *testing.T) {
 	w := startSandboxedWeb(t)
 	w.until(30*time.Second, "ready", func(m webMsg) bool { return m.T == "ready" })

@@ -151,37 +151,49 @@ local_conf_header:
     # apps, the renderer, WebKit read /usr/share/zoneinfo. Not tzdata-right
     # (leap-second variants) or tzdata-posix (duplicates).
     PHONE_IMAGE_PACKAGES += "tzdata-core tzdata-misc tzdata-africa tzdata-americas tzdata-antarctica tzdata-arctic tzdata-asia tzdata-atlantic tzdata-australia tzdata-europe tzdata-pacific"
-    # Video playback (mediad runs ffmpeg as its decoder) and the music
-    # codecs phone-audiod leaves to ffmpeg (audio/hifi): royalty-free
-    # formats only. Video: WebM and Ogg with VP8/VP9 and Opus/Vorbis, PNG
-    # for stills. Music: ALAC in MP4/M4A, Monkey's Audio, WavPack, and DST
-    # (SACD's lossless compression) in DSDIFF, decoded to 32-bit PCM; FLAC,
-    # WAV, AIFF, MP3, Ogg and plain DSD are decoded in Go. The share
-    # sheet's JPEG copy of a HEIC photo: mjpeg. AV1 photos (AVIF) need
-    # dav1d, which is in meta-multimedia, not in these layers (not
-    # implemented; obu is its demuxer). No devices, no network. The
-    # recipe carries the "commercial" flag for the patent-encumbered
-    # codecs left out here; HEVC stills are phone-heic's; webview.yml's
-    # zz-web-video-mp4 adds AAC's decoder (the web view's MP4 pages;
-    # mediad's ffmpeg then has it too), and H.264 and HEVC video are the
-    # SoC's video decoder's there.
+    # The formats phones play (11-platform-architecture.md §18.1; the
+    # owner, 2026-12-19): FFmpeg is the one decoder of phone-mediad (it
+    # runs ffmpeg in the decoders' sandbox), of the music phone-audiod
+    # leaves to it (audio/hifi) and of the web view (gst-libav,
+    # webview.yml), so all three play the same formats. Here the
+    # royalty-free ones, phone-patented the others. Video: VP8, VP9 and
+    # AV1 (dav1d, meta-phone's recipe; also AVIF photos, obu being their
+    # demuxer) in WebM/Matroska, MP4, Ogg and MPEG-TS; PNG for stills.
+    # Sound: Opus, Vorbis, FLAC, MP3, ALAC, PCM (WAV, A-law, µ-law),
+    # Monkey's Audio, WavPack and DST (SACD's lossless compression) in
+    # DSDIFF, decoded to 32-bit PCM; phone-audiod decodes FLAC, WAV, AIFF,
+    # MP3, Ogg and plain DSD in Go. The share sheet's JPEG copy of a HEIC
+    # photo: mjpeg. No devices, no network. The recipe's "commercial"
+    # flag stands for the patented formats, which phone-patented adds.
+    # phone-codecs tells the Shell which of those the image has.
     LICENSE_FLAGS_ACCEPTED += "commercial_ffmpeg"
     # zlib: the PNG codec of the poster stills needs it. swresample: DST's
     # PCM brought to 176.4 kHz.
-    PACKAGECONFIG:pn-ffmpeg = "avcodec avformat avfilter swresample swscale zlib"
-    EXTRA_OECONF:append:pn-ffmpeg = " --disable-network --disable-devices --disable-decoders --enable-decoder=vp8,vp9,opus,vorbis,png,alac,ape,wavpack,dst \
-        --disable-encoders --enable-encoder=png,mjpeg,rawvideo,pcm_s16le,pcm_s32le --disable-demuxers --enable-demuxer=matroska,ogg,mov,ape,wv,iff,obu \
+    PACKAGECONFIG:pn-ffmpeg = "avcodec avformat avfilter swresample swscale zlib dav1d"
+    EXTRA_OECONF:append:pn-ffmpeg = " --disable-network --disable-devices --disable-decoders \
+        --enable-decoder=vp8,vp9,libdav1d,opus,vorbis,flac,mp3float,alac,ape,wavpack,dst,png \
+        --enable-decoder=pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_u8,pcm_alaw,pcm_mulaw \
+        --disable-encoders --enable-encoder=png,mjpeg,rawvideo,pcm_s16le,pcm_s32le \
+        --disable-demuxers --enable-demuxer=matroska,mov,mpegts,ogg,flac,wav,mp3,ape,wv,iff,obu \
         --disable-muxers --enable-muxer=rawvideo,image2pipe,pcm_s16le,pcm_s32le"
+    PHONE_IMAGE_PACKAGES += "phone-codecs"
     # The renderer slot: phone-paint (phone-gui.yml puts phone-gui in it).
     PREFERRED_RPROVIDER_phone-renderer = "phone-paint"
-  # HEIC photos (an iPhone's, many Android phones'): FFmpeg's HEVC decoder
-  # on the raw HEVC stream phone-mediad cuts out of the file (11 §18).
-  # HEVC is patented: this section goes with the web view's H.264, HEVC and
-  # AAC section, the switch an overlay empties to leave them all out (the
-  # owner, 2026-12-19; kario-internal's strategy/82); on in every image.
-  # After "phone", whose list it adds to.
-  phone-heic: |
-    EXTRA_OECONF:append:pn-ffmpeg = " --enable-decoder=hevc --enable-demuxer=hevc"
+  # The patented formats (11 §18.1), on in every image (the owner,
+  # 2026-12-19; kario-internal's strategy/82 lists their licences):
+  # FFmpeg's H.264, HEVC (also HEIC photos: the raw HEVC stream
+  # phone-mediad cuts out of the file, 11 §18), MPEG-4 Part 2 and H.263
+  # (3GP), AAC (LC, HE-AAC v1 and v2, xHE-AAC; MP4, ADTS, LATM), AC-3,
+  # E-AC-3 and AMR-NB/WB, for phone-mediad, phone-audiod and the web view
+  # alike. AMR is FFmpeg's own decoder: FFmpeg with opencore-amr is
+  # LGPL-3.0, which the image refuses. phone-codecs lists them. The one
+  # switch, yocto/kas/no-patented-codecs.yml, empties this section and
+  # webview.yml's zz-web-video-patented. After "phone", whose lists it
+  # adds to.
+  phone-patented: |
+    PHONE_PATENTED_CODECS = "h264 hevc mpeg4 h263 aac ac3 eac3 amrnb amrwb"
+    EXTRA_OECONF:append:pn-ffmpeg = " --enable-decoder=h264,hevc,mpeg4,h263,h263p,aac,aac_latm,ac3,eac3,amrnb,amrwb \
+        --enable-demuxer=hevc,aac,amr,ac3,eac3"
   # Mesa (MIT) for phone-paint's GPU compositing (42-gpu-rendering.md): EGL,
   # GLES 2 and GBM on DRM, nothing for X11, Wayland or Vulkan, and no LLVM
   # (llvmpipe's libLLVM alone is several times the rest of Mesa; the images

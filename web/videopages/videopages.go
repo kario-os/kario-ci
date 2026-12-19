@@ -117,8 +117,9 @@ body { margin: 0; font-family: sans-serif; background: #fff }
 }
 
 // harness is every page's script: the title, the Play button, and what
-// the browser has of the MP4 pages besides H.264 and HEVC (yocto/kas/
-// webview.yml's zz-web-video-mp4): AAC, MSE and HLS. A page sets what
+// the browser has of the MP4 pages besides H.264 and HEVC: AAC, MSE and
+// HLS (an image without the patented formats, yocto/kas/
+// no-patented-codecs.yml, has HLS alone of them). A page sets what
 // (the video and the sound it plays) and may say cannot(). A WebKit
 // without GStreamer's playback has no media elements (make web-selftest's
 // container): there the video has no canPlayType, and nothing plays.

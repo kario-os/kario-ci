@@ -29,6 +29,7 @@ import (
 	"github.com/kario-os/kario/audio/tts"
 	"github.com/kario-os/kario/cts"
 	"github.com/kario-os/kario/hal/fingerprint"
+	"github.com/kario-os/kario/media/testmedia"
 	"github.com/kario-os/kario/obex"
 	"github.com/kario-os/kario/obex/btphone"
 	"github.com/kario-os/kario/svc"
@@ -274,7 +275,9 @@ var CTSScript string
 //	require-webview         skip the case without the web view (phone-webview and a pixel renderer)
 //	require-browser         skip the case without the browser, or on a phone with too little memory for it (under
 //	                        4 GB, docs/14 §5: launched, it reads links only; the skip says "no browser: " and why)
-//	require-web-mp4 <state>...   skip the case unless the web view's MP4 pages are in one of these states (web-mp4)
+//	require-web-video <state>...   skip the case unless the web view's videos are in one of these states (web-video)
+//	require-testmedia       skip the case without the test media (media/testmedia's clips, in /run/phone-testmedia: a
+//	                        QEMU run's disk of them, yocto/qemu-selftest.sh)
 //	phone-memory <MB>|real  the browser goes by MB as the phone's memory (whether it is on the menu, opens or reads
 //	                        links only); real: by the phone's own again
 //	net-send <app-id> <sent|blocked>   send UDP to TEST-NET-1 as the app's uid; the firewall must agree (without
@@ -790,9 +793,15 @@ var CTSScript string
 //	web-procs <n>           assert how many web processes were started since boot
 //	web-ended <n>           assert how many web processes ended without the Shell asking (crashed, killed) since the
 //	                        case began
-//	web-mp4 <state>         assert what the image's GStreamer and the phone give the web view's MP4 pages: none (the
-//	                        image leaves them out: yocto/kas/web-no-mp4.yml), partial (some of their plugins only),
-//	                        no-decoder (all of them, no video decoder: QEMU) or decoder
+//	web-video <state>       assert what the image's GStreamer and codecs and the phone give the web view's videos:
+//	                        none (no plugins: make web-selftest's container), partial (some of them only),
+//	                        royalty-free (the patented formats left out: yocto/kas/no-patented-codecs.yml), software
+//	                        (FFmpeg decodes them, no video decoder: QEMU) or decoder (the SoC's for H.264 and HEVC)
+//	video-formats           each video of the test media (require-testmedia) put in the album, probed by mediad and,
+//	                        where the image decodes its picture, played a second with its sound in mediad as the
+//	                        gallery's; one whose picture it leaves out refused as such (media/testmedia's Want)
+//	music-formats           each sound of the test media put in Music: the library lists the formats the image
+//	                        decodes and audiod plays a second of each; it leaves the others out
 //	masked                  assert the screen's snapshot contains secure (masked) content: a secure node or page
 //	sleep <ms>
 //	snap <name> [busy] [toast]   write the plain screen to the snapshot dir (and compare it, snapcmp.go), once the page
@@ -1874,9 +1883,17 @@ func (r *Runner) Run(script string) bool {
 			skipping = skipping || b == nil || r.C.browserHeld(b)
 			continue
 		}
-		if cmd == "require-web-mp4" {
-			st, _ := webMP4State(webGstDir, findWebDecoder("/dev"))
+		if cmd == "require-web-video" {
+			st, _ := webVideoState(webGstDir, imagePatented(), findWebDecoder("/dev"))
 			skipping = skipping || !slices.Contains(strings.Fields(arg), st)
+			continue
+		}
+		if cmd == "require-testmedia" {
+			clips, err := testmedia.Read(testmedia.GuestDir)
+			if (err != nil || len(clips) == 0) && !skipping {
+				why = "no test media in " + testmedia.GuestDir + " (make testmedia, yocto/qemu-selftest.sh)"
+			}
+			skipping = skipping || err != nil || len(clips) == 0
 			continue
 		}
 		if cmd == "require-netfw" {
@@ -3957,15 +3974,19 @@ func (r *Runner) step(cmd, arg string) error {
 		if got := r.C.WebProcsEnded() - r.caseWebEnded; got != n {
 			return fmt.Errorf("%d web processes ended without the Shell asking since the case began, want %d", got, n)
 		}
-	case "web-mp4":
-		st, missing := webMP4State(webGstDir, findWebDecoder("/dev"))
+	case "web-video":
+		st, missing := webVideoState(webGstDir, imagePatented(), findWebDecoder("/dev"))
 		if want := strings.TrimSpace(arg); st != want {
 			lacks := ""
 			if len(missing) > 0 {
 				lacks = "; " + webGstDir + " lacks " + strings.Join(missing, ", ")
 			}
-			return fmt.Errorf("the web view's MP4 pages are %s, want %s%s", st, want, lacks)
+			return fmt.Errorf("the web view's videos are %s, want %s%s", st, want, lacks)
 		}
+	case "video-formats":
+		return r.videoFormats()
+	case "music-formats":
+		return r.musicFormats()
 	case "masked":
 		if !strings.Contains(r.C.Capture().Plain(), "▒") {
 			return fmt.Errorf("secure content is not masked in the snapshot")

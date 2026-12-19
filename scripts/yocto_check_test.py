@@ -138,7 +138,7 @@ class PatchGaps(unittest.TestCase):
         self.assertGreaterEqual(found, 22)
 
     # Nura's ModemManager (Alpine's main snapshot) has these location fixes
-    # that 1.24.2 has not; the 6T's image is to match it (47-6t-checklist-part1.md
+    # that 1.24.2 has not; the 6T's image is to match it (45-6t-checklist.md
     # §14.30): each is backported and applied until OE's release has them.
     LOCATION_FIXES = ("90843b7a0d51f4422b7c51754c3282f0f6bb1280", "9c4aeeb33a1abdc513f315247bbd8120780675ed",
                       "81101b014755e98029aeb37593365fb52e4cd46b", "b529b69fb60b139222f1712957669b6da0e073bd",

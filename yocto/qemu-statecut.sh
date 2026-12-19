@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run inside `kas-container shell`: power cuts in the middle of state
-# writes on QEMU (11-platform-architecture.md §17, 47-6t-checklist-part1.md §14.41).
+# writes on QEMU (11-platform-architecture.md §17, 45-6t-checklist.md §14.41).
 # One QEMU, a boot for each of phone-statecut's cuts (statecut-test.sh with
 # phone.statecut-test=1): each boot checks what the cut before left, read
 # as the phone's readers read it, then cuts the power (sysrq b, nothing

@@ -28,6 +28,20 @@ if [ -x /usr/bin/btvirt ]; then
 		echo "btvirt ended with $? at $(cut -d' ' -f1 /proc/uptime) s"
 	} > /tmp/btvirt.log 2>&1 &
 fi
+# The test media (yocto/qemu-selftest.sh's disk of them, a tar, found by
+# its serial): unpacked where the media formats' cases and phone-chatsrv's
+# formats page read it (media/testmedia's GuestDir).
+for serial in /sys/block/vd*/serial; do
+	[ "$(cat "$serial" 2>/dev/null)" = testmedia ] || continue
+	disk=/dev/$(basename "$(dirname "$serial")")
+	mkdir -p /run/phone-testmedia
+	if tar -xf "$disk" -C /run/phone-testmedia; then
+		chmod -R a+rX /run/phone-testmedia
+		echo "phone-testmedia: $(ls /run/phone-testmedia | wc -l) files from $disk"
+	else
+		echo "phone-testmedia: $disk did not unpack"
+	fi
+done
 # The heartbeat, as a unit of its own (selftest-heartbeat.sh).
 systemd-run --quiet --unit=phone-selftest-heartbeat /usr/libexec/phone/selftest-heartbeat.sh /tmp/selftest.out
 # phone.selftest-only=<hex> (make yocto-selftest ONLY=, development only):

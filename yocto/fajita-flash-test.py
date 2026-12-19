@@ -1312,7 +1312,7 @@ def main():
               "a second backup replaces nothing")
         check(not any(l.startswith("fastboot boot") for l in phone.log()), "a second backup does not even start TWRP")
 
-        # boot-with (47-6t-checklist-part1.md §14.24, 45-6t-checklist.md §14.64): the build's boot
+        # boot-with (45-6t-checklist.md §14.24, §14.64): the build's boot
         # image once, with words after its own command line.
         bootimg = os.path.join(images, "boot-oneplus-fajita.img")
         boot = open(bootimg, "rb").read()
@@ -1348,7 +1348,7 @@ def main():
                   "boot-with %s is refused, nothing booted" % " ".join(repr(w[:20]) for w in words))
         rc, out = run("boot-with")
         check(rc == 2 and not booted(phone.log()), "boot-with without a word is refused")
-        # The soak (47-6t-checklist-part1.md §14.38) needs phone.gui=1 replaced:
+        # The soak (45-6t-checklist.md §14.38) needs phone.gui=1 replaced:
         # -WORD drops WORD, the rest keeps the image's order. Image 017's own
         # command line.
         own017 = b"root=PARTLABEL=userdata console=ttyMSM0,115200 phone.gui=1 vt.global_cursor_default=0"

@@ -743,7 +743,7 @@ func (c *Core) hasMedia(name string, e *backup.Entry) bool {
 // system keeps ends the restore.
 func (c *Core) restoreCopy(r io.Reader, e *backup.Entry, kind, rest string, res *backupResult) error {
 	ext := strings.TrimPrefix(path.Ext(rest), ".")
-	if c.media == nil || (kind == backup.KindFiles && c.files == nil) || (kind == backup.KindVideos && ext != "webm" && ext != "mp4") {
+	if c.media == nil || (kind == backup.KindFiles && c.files == nil) || (kind == backup.KindVideos && !videoExt(ext)) {
 		res.Failed[kind]++
 		return nil
 	}

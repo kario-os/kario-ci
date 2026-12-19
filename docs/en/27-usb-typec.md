@@ -157,7 +157,7 @@ Every other state (a normal boot, a provisioned phone booted with `kario.factory
 | Unit test (`shell`'s `TestFactoryUSB`) | ✓: no trust question; the chain has only TCP 7171 and UDP 67, all gone once the cable is out |
 | Dev machine selftest (the simulated cable, the 「工厂模式插上电脑」 (factory mode plugged into a computer) case) | ✓ |
 | Emulator (QEMU) | the test program ran over its socket ([40](40-testing.md) §10.6); this link on dummy_hcd is the same case's in `make yocto-selftest`, not run this time (**not run**) |
-| OnePlus 6T | **not tried on a phone**: in an image with the USB console the console holds the controller; it needs an image with `PHONE_BRINGUP = "0"` ([47](47-6t-checklist-part1.md) §14.24) |
+| OnePlus 6T | **not tried on a phone**: in an image with the USB console the console holds the controller; it needs an image with `PHONE_BRINGUP = "0"` ([45](45-6t-checklist.md) §14.24) |
 
 ## 4. For comparison: how an iPhone connects to a computer for debugging
 

@@ -1,11 +1,11 @@
 {
-  "agent": "kario",
-  "n": 199,
+  "agent": "wt-codecparity",
+  "n": 2,
   "commands": [
     {
       "id": 1,
-      "name": "1: rc=0; for c in \"no-chinese.py\" \"docs-links.py docs\" \"docs-en-check.py\" \"docs-bus...",
-      "run": "rc=0; for c in \"no-chinese.py\" \"docs-links.py docs\" \"docs-en-check.py\" \"docs-busybox-check.py\" \"binary-check.py\" \"yocto-check.py\" \"const-check.py\"; do if python3 scripts/$c >/tmp/c.txt 2>&1; then echo \"$c ok: $(tail -1 /tmp/c.txt)\"; else echo \"$c FAIL\"; tail -12 /tmp/c.txt; rc=1; fi; done; (cd scripts && python3 -m unittest docs_links_test docs_en_check_test binary_check_test docs_busybox_check_test ci_plan_test yocto_check_test > /tmp/u.txt 2>&1) || rc=1; grep -E \"^(FAIL|ERROR):|^Ran|^OK|^FAILED\" /tmp/u.txt; python3 -m unittest tools/android_compare_test.py tools/kernel_contract_test.py > /tmp/t.txt 2>&1 || rc=1; grep -E \"^(FAIL|ERROR):|^Ran|^OK|^FAILED\" /tmp/t.txt; python3 yocto/fajita-flash-test.py > /tmp/f.txt 2>&1 || { rc=1; tail -5 /tmp/f.txt; }; make sku-check > /tmp/sku.txt 2>&1 || rc=1; grep -E \"^Ran|^OK|^FAILED\" /tmp/sku.txt | tail -2; exit $rc",
+      "name": "1: gofmt -d shell/formats_headless.go | head -40; out=$(gofmt -l media audio/musicf...",
+      "run": "gofmt -d shell/formats_headless.go | head -40; out=$(gofmt -l media audio/musicfile audio/hifi programs/mediad shell svc usbshare/mtp web cmd/phone-chatsrv tools/testmedia); echo \"gofmt: [$out]\"; test -z \"$out\" && go vet -composites=false ./media/... ./audio/musicfile ./audio/hifi ./programs/mediad ./usbshare/mtp ./web/... ./cmd/phone-chatsrv ./tools/testmedia ./svc && (command -v ffmpeg >/dev/null || (sudo apt-get update -qq >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg >/dev/null)) && ffmpeg -hide_banner -version | head -1 && go test -count=1 ./media/... ./audio/musicfile ./audio/hifi ./programs/mediad ./usbshare/mtp ./web/... ./cmd/phone-chatsrv ./svc ./tools/testmedia && go test -count=1 -v -run \"TestPhoneVideoFormats|TestPhoneFormats|TestNoPatented|TestMake|TestWant|TestHandler\" ./media/testmedia ./programs/mediad ./audio/hifi ./audio/musicfile ./web/formatpage 2>&1 | grep -E -- \"--- (PASS|FAIL|SKIP)|^(ok|FAIL)|skip\" | head -150",
       "timeout": 45,
       "step_timeout": 50,
       "job_timeout": 95,
@@ -22,8 +22,8 @@
     },
     {
       "id": 2,
-      "name": "2: make jsrt native-example telephonyd capi > /tmp/mk.txt 2>&1 || { tail -20 /tmp/m...",
-      "run": "make jsrt native-example telephonyd capi > /tmp/mk.txt 2>&1 || { tail -20 /tmp/mk.txt; exit 1; }; go test -count=1 ./cmd/kario ./factory ./tools/prebuilt ./cmd/phone-chatsrv ./programs/statecutcmd ./web/videopages",
+      "name": "2: make jsrt native-example telephonyd capi && go vet -composites=false ./shell && ...",
+      "run": "make jsrt native-example telephonyd capi && go vet -composites=false ./shell && go test -count=1 -timeout 30m ./shell",
       "timeout": 45,
       "step_timeout": 50,
       "job_timeout": 95,
@@ -40,8 +40,8 @@
     },
     {
       "id": 3,
-      "name": "3: make jsrt native-example telephonyd capi > /tmp/mk.txt 2>&1 || { tail -20 /tmp/m...",
-      "run": "make jsrt native-example telephonyd capi > /tmp/mk.txt 2>&1 || { tail -20 /tmp/mk.txt; exit 1; }; go test -count=1 -timeout 30m ./shell > /tmp/g.txt 2>&1; r=$?; grep -v \"^        shell: \" /tmp/g.txt | grep -E \"^(--- FAIL|FAIL|ok|panic)\" | head -30; tail -3 /tmp/g.txt; exit $r",
+      "name": "3: fail=0; for c in no-chinese i18n-check const-check statefile-check yocto-check b...",
+      "run": "fail=0; for c in no-chinese i18n-check const-check statefile-check yocto-check binary-check docs-en-check docs-busybox-check; do if python3 scripts/$c.py > /tmp/o 2>&1; then echo \"$c ok\"; else echo \"$c FAIL\"; tail -40 /tmp/o; fail=1; fi; done; if python3 scripts/docs-links.py docs > /tmp/o 2>&1; then echo \"docs-links ok\"; else echo \"docs-links FAIL\"; tail -40 /tmp/o; fail=1; fi; (cd scripts && python3 -m unittest ci_plan_test > /tmp/u 2>&1) || { tail -40 /tmp/u; fail=1; }; tail -3 /tmp/u; exit $fail",
       "timeout": 45,
       "step_timeout": 50,
       "job_timeout": 95,

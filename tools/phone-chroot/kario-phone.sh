@@ -55,7 +55,7 @@
 #                     NAME=value; comma-separated) for the Shell, which starts
 #                     again; with core the kernel writes cores into the
 #                     browser's web data directory; web-debug=off clears it
-#                     and puts the core pattern back (47-6t-checklist-part1.md §14.29)
+#                     and puts the core pattern back (45-6t-checklist.md §14.29)
 #   check, facts      the board check, the facts again
 #   teardown          stop ours, start what setup or a step stopped; in the
 #                     chroot also unmount: Nura as before

@@ -2,7 +2,7 @@
 # system bus takes: its User=, Group= and SupplementaryGroups= in the
 # image's passwd and group, and no DynamicUser= while the bus is
 # dbus-daemon, which closes the connection of a user it cannot look up
-# (q6voiced's upstream unit on the OnePlus 6T, 47-6t-checklist-part1.md §14.20).
+# (q6voiced's upstream unit on the OnePlus 6T, 45-6t-checklist.md §14.20).
 # files/phone-svcusers-check.py reads the units (those udev rules start
 # with a device too), their drop-ins and the bus's.
 #

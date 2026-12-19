@@ -21,7 +21,7 @@ phone-statecut check $dir > /run/statecut-check.out 2>&1
 tell "boot: check exited with $?"
 while IFS= read -r l; do tell "$l"; done < /run/statecut-check.out
 # What the system services' readers said of their own state files at this
-# start, the services having run at the cut too (47-6t-checklist-part1.md §14.41
+# start, the services having run at the cut too (45-6t-checklist.md §14.41
 # step 4): told, not judged.
 journalctl -b --no-pager -o cat | grep -a -e 'read the copy' -e 'damaged' -e 'cut short' | head -n 20 > /run/statecut-journal.out
 while IFS= read -r l; do tell "journal: $l"; done < /run/statecut-journal.out

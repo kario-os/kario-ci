@@ -23,7 +23,7 @@ import (
 func skuJSONs(t *testing.T) []SKU {
 	t.Helper()
 	path := os.Getenv("KARIO_SKU_PATH")
-	if internal, err := filepath.Abs("../../kario-internal/sku"); err == nil && !skuPathNames(path, internal) {
+	if internal, err := filepath.Abs("../../kario-internal/sku"); err == nil {
 		if fi, err := os.Stat(internal); err == nil && fi.IsDir() && path == "" {
 			path = internal
 		} else if err == nil && fi.IsDir() {
@@ -51,22 +51,6 @@ print(json.dumps([sku.sku_json(sku.resolve(s)) for s in sku.names("skus")]))`)
 	return skus
 }
 
-// skuPathNames says whether the KARIO_SKU_PATH value path names dir already
-// (kario-internal's make test sets it to its sku/): tools/sku.py refuses a
-// directory named twice.
-func skuPathNames(path, dir string) bool {
-	want, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		return false
-	}
-	for _, d := range filepath.SplitList(path) {
-		if got, err := filepath.EvalSymlinks(d); err == nil && got == want {
-			return true
-		}
-	}
-	return false
-}
-
 // defines are the #define NAME NUMBER lines of a C header.
 func defines(t *testing.T, path string) map[string]float64 {
 	t.Helper()
@@ -82,7 +66,7 @@ func defines(t *testing.T, path string) map[string]float64 {
 }
 
 // The OnePlus 6T's pages never drew: its 1026x1892 body at 4.5 was over
-// phone-webview's 1920 x 4 (47 §14.29). Every SKU's web view, as the Shell
+// phone-webview's 1920 x 4 (45 §14.29). Every SKU's web view, as the Shell
 // sizes it, is one phone-webview opens: the bounds are one set in
 // webview/bounds.h, the Shell and tools/sku.py, and bounds.h's own check
 // (bounds_test.c, built here) takes each SKU's view.

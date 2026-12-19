@@ -586,7 +586,7 @@ func (l usbLibrary) Folders() []usbshare.Folder {
 	}
 	return []usbshare.Folder{
 		f("photos", "Photos", usbshare.Folder{MaxBytes: maxAlbumBytes, Accepts: usbPhotoExts, Thumbs: true}),
-		f("videos", "Videos", usbshare.Folder{MaxBytes: maxUSBVideo, Accepts: []string{".webm"}, Thumbs: true}),
+		f("videos", "Videos", usbshare.Folder{MaxBytes: maxUSBVideo, Accepts: usbVideoExts(), Thumbs: true}),
 		f("music", "Music", usbshare.Folder{Nested: true, MaxBytes: maxMusicFile}),
 		f("files", "Files", usbshare.Folder{MaxBytes: maxFileBytes}),
 		f(usbBackups, "Backups", usbshare.Folder{MaxBytes: backupCopyMax, Accepts: []string{backupExt}}),
@@ -820,13 +820,23 @@ func (l usbLibrary) savePhoto(name string, r io.Reader) (string, error) {
 	return got, err
 }
 
-// saveVideo adds a WebM video: copied next to the library outside the
-// loop, then put in place of a new, empty entry, and probed like a video
-// saved on the phone.
+// usbVideoExts are the names Videos takes: videoExts with their dots.
+func usbVideoExts() []string {
+	out := make([]string, len(videoExts))
+	for i, e := range videoExts {
+		out[i] = "." + e
+	}
+	return out
+}
+
+// saveVideo adds a video: copied next to the library outside the loop,
+// then put in place of a new, empty entry, and probed like a video saved
+// on the phone.
 func (l usbLibrary) saveVideo(name string, r io.Reader) (string, error) {
 	if !playableVideo(name) {
-		return "", errors.New(tr.T("Videos takes WebM videos"))
+		return "", errors.New(tr.T("Videos takes videos: WebM, MKV, MP4, MOV, 3GP, MTS"))
 	}
+	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
 	stem := strings.TrimSpace(strings.TrimSuffix(filepath.Base(name), filepath.Ext(name)))
 	if stem == "" || strings.HasPrefix(stem, ".") {
 		return "", errMusicName()
@@ -840,7 +850,7 @@ func (l usbLibrary) saveVideo(name string, r io.Reader) (string, error) {
 	var got string
 	l.call(func() {
 		var it *mediaItem
-		if it, err = l.c.media.adoptVideo(tmp, l.freeMediaName(stem), "webm", n, l.c.now()); err == nil {
+		if it, err = l.c.media.adoptVideo(tmp, l.freeMediaName(stem), ext, n, l.c.now()); err == nil {
 			l.c.probeVideos()
 			got = mediaFileName(it)
 		}

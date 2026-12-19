@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
 
@@ -70,8 +71,9 @@ func find(f *os.File, in atom, path ...string) (atom, bool) {
 	return cur, true
 }
 
-// probeMP4 reads an MP4 / M4A: the sound track's codec (ALAC; AAC is not
-// played here), rate, depth and length, and the iTunes-style tags.
+// probeMP4 reads an MP4 / M4A / 3GP: the sound track's codec (ALAC, AAC,
+// MP3, AC-3, E-AC-3, AMR, Opus, FLAC), rate, depth and length, and the
+// iTunes-style tags.
 func probeMP4(f *os.File) (Info, error) {
 	be := binary.BigEndian
 	st, err := f.Stat()
@@ -88,6 +90,11 @@ func probeMP4(f *os.File) (Info, error) {
 		return Info{}, errors.New("MP4 without moov")
 	}
 	i := Info{Container: "M4A"}
+	var brand [4]byte
+	f.ReadAt(brand[:], top[0].body)
+	if b := string(brand[:3]); b == "3gp" || b == "3g2" {
+		i.Container = "3GP"
+	}
 	for _, trak := range atoms(f, moov.body, moov.body+moov.size) {
 		if trak.typ != "trak" {
 			continue
@@ -121,21 +128,49 @@ func probeMP4(f *os.File) (Info, error) {
 			continue
 		}
 		e := entries[0]
+		// The sound sample entry (ISO 14496-12 §12.2.3), then its boxes;
+		// QuickTime's versions 1 and 2 have more fields between, and 2
+		// its rate and channels there.
+		var b [28 + 36]byte
+		f.ReadAt(b[:], e.body)
+		i.Channels, i.Bits, i.Rate = int(be.Uint16(b[16:])), int(be.Uint16(b[18:])), int(be.Uint32(b[24:])>>16)
+		boxes := e.body + 28
+		switch be.Uint16(b[8:]) {
+		case 1:
+			boxes += 16
+		case 2:
+			boxes += 36
+			i.Rate, i.Channels = int(math.Float64frombits(be.Uint64(b[32:]))), int(be.Uint32(b[40:]))
+		}
 		switch e.typ {
 		case "alac":
 			i.Codec = ALAC
-			var b [28 + 12 + 24]byte
-			n, _ := f.ReadAt(b[:], e.body)
-			i.Channels, i.Bits, i.Rate = int(be.Uint16(b[16:])), int(be.Uint16(b[18:])), int(be.Uint32(b[24:])>>16)
-			for _, c := range atoms(f, e.body+28, e.body+e.size) {
-				if c.typ == "alac" && c.size >= 28 && n >= 0 {
+			for _, c := range atoms(f, boxes, e.body+e.size) {
+				if c.typ == "alac" && c.size >= 28 {
 					var cfg [28]byte
 					f.ReadAt(cfg[:], c.body)
 					i.Bits, i.Channels, i.Rate = int(cfg[9]), int(cfg[13]), int(be.Uint32(cfg[24:]))
 				}
 			}
 		case "mp4a":
-			return i, fmt.Errorf("AAC: %w", ErrUnsupported)
+			i.Codec = AAC
+			if mp4aMP3(f, boxes, e.body+e.size) {
+				i.Codec = MP3
+			}
+		case ".mp3":
+			i.Codec = MP3
+		case "ac-3":
+			i.Codec = AC3
+		case "ec-3":
+			i.Codec = EAC3
+		case "samr":
+			i.Codec, i.Rate, i.Channels = AMRNB, 8000, 1
+		case "sawb":
+			i.Codec, i.Rate, i.Channels = AMRWB, 16000, 1
+		case "Opus":
+			i.Codec, i.Rate = Opus, 48000
+		case "fLaC":
+			i.Codec = FLAC
 		default:
 			return i, fmt.Errorf("MP4 audio %q: %w", e.typ, ErrUnsupported)
 		}
@@ -151,6 +186,54 @@ func probeMP4(f *os.File) (Info, error) {
 		mp4Tags(f, ilst, &i.Tags)
 	}
 	return i, nil
+}
+
+// mp4aMP3: the decoder config in the esds box among an mp4a entry's
+// boxes in [from, to) names MPEG-1 or MPEG-2 audio (MP3), not AAC
+// (ISO 14496-1 §7.2.6.5-6, §7.2.2.1).
+func mp4aMP3(f *os.File, from, to int64) bool {
+	for _, c := range atoms(f, from, to) {
+		if c.typ != "esds" || c.size < 6 || c.size > 4096 {
+			continue
+		}
+		b := make([]byte, c.size)
+		f.ReadAt(b, c.body)
+		tag, es := descriptor(b[4:])
+		if tag != 3 || len(es) < 3 {
+			return false
+		}
+		flags := es[2]
+		es = es[3:]
+		if flags&0x80 != 0 {
+			es = es[min(2, len(es)):]
+		}
+		if flags&0x40 != 0 && len(es) > 0 {
+			es = es[min(1+int(es[0]), len(es)):]
+		}
+		if flags&0x20 != 0 {
+			es = es[min(2, len(es)):]
+		}
+		tag, cfg := descriptor(es)
+		return tag == 4 && len(cfg) > 0 && (cfg[0] == 0x69 || cfg[0] == 0x6b)
+	}
+	return false
+}
+
+// descriptor is the tag and body of the MPEG-4 descriptor at b's start.
+func descriptor(b []byte) (int, []byte) {
+	if len(b) < 2 {
+		return 0, nil
+	}
+	n, i := 0, 1
+	for i < len(b) && i <= 4 {
+		c := b[i]
+		i++
+		n = n<<7 | int(c&0x7f)
+		if c&0x80 == 0 {
+			break
+		}
+	}
+	return int(b[0]), b[i:min(i+n, len(b))]
 }
 
 var mp4Keys = map[string]string{"\xa9nam": "TITLE", "\xa9ART": "ARTIST", "\xa9alb": "ALBUM", "aART": "ALBUMARTIST",

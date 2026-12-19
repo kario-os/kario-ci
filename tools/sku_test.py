@@ -821,7 +821,7 @@ class SKUTest(unittest.TestCase):
         self.assertIn('    PACKAGECONFIG:append:pn-phone-camerad = " hal"\n', overlay)
         self.assertEqual(sku.CAMERA_BACKENDS, ("libcamera", "hal"))
 
-    # The web view per SKU (47-6t-checklist-part1.md §14.29): the 6T's image had
+    # The web view per SKU (45-6t-checklist.md §14.29): the 6T's image had
     # none, so its browser opened nothing. Its kas overlay includes
     # yocto/kas/webview.yml by the repository's name (the internal
     # workspace's copy of the overlay resolves that too) and its pages are
@@ -2855,7 +2855,7 @@ class BSPLayersTest(unittest.TestCase):
 
     # meta-phone gives the kernel's test drivers to the emulator alone
     # (24-sku-framework.md §8.10.2); the 6T's kernel recipe adds them
-    # itself: vivid, the camera its mediad falls back to (47-6t-checklist-part1.md
+    # itself: vivid, the camera its mediad falls back to (45-6t-checklist.md
     # §14.35), and the virtio sound card it has always had.
     def test_the_6t_keeps_vivid_and_virtio_sound(self):
         have = sku.machine_kconfig(sku.load("boards", "oneplus-fajita"))

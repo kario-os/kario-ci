@@ -68,6 +68,11 @@ const (
 	// MediaErrNoDecoder: mediad's refusal of a probe or a player on a
 	// device without FFmpeg; asking again changes nothing.
 	MediaErrNoDecoder = "no video decoder on this device (ffmpeg)"
+	// MediaErrNoCodec starts mediad's refusal of a video whose picture is
+	// in a format the device does not decode (a patented one an image
+	// leaves out, media/codecs), then ": " and ffprobe's name of it;
+	// asking again changes nothing either.
+	MediaErrNoCodec = "this device does not decode the video's format"
 )
 
 // PictureArgs: picture.decode's size, no smaller than W × H (0 × 0:

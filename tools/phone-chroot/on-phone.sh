@@ -853,7 +853,7 @@ f_power() { FIELDS="type status capacity voltage_now current_now charge_now char
 f_iio() { FIELDS="name" each /sys/bus/iio/devices/*; }
 f_rfkill() { FIELDS="type name state" each /sys/class/rfkill/*; }
 # Wi-Fi: the regulatory domain and what it leaves of each channel, the
-# link, iwd's events and the driver's lines of this boot (47-6t-checklist-part1.md
+# link, iwd's events and the driver's lines of this boot (45-6t-checklist.md
 # §14.25).
 f_wifi() {
 	if have iw; then
@@ -1021,17 +1021,17 @@ f_unverified() {
 	for u in $KARIO_UNVERIFIED; do
 		case $u in
 		gnss) w="== modem (location status); then an app asking for the position" ;;
-		ims) w="== modem (81voltd, the bearers, the configurations, IMS registration); then a VoLTE call (47-6t-checklist-part1.md §14.6)" ;;
+		ims) w="== modem (81voltd, the bearers, the configurations, IMS registration); then a VoLTE call (45-6t-checklist.md §14.6)" ;;
 		leds.*) w="== leds" ;;
 		display.inset) w="look at the panel: the status bar clear of the notch, the soft keys of the corners" ;;
 		display.panel | display.touchscreen) w="== dmesg (the drivers that probed), == input" ;;
 		display.width_mm | display.height_mm) w="== drm (modetest), or measure the panel" ;;
-		input.sound_switch) w="== input ($KARIO_SOUND_SWITCH with abs bit 0x22, ABS_SND_PROFILE); then move the slider (47-6t-checklist-part1.md §14.18)" ;;
+		input.sound_switch) w="== input ($KARIO_SOUND_SWITCH with abs bit 0x22, ABS_SND_PROFILE); then move the slider (45-6t-checklist.md §14.18)" ;;
 		input.*) w="== input (names with key bits)" ;;
-		nfc) w="== rfkill (nfc0, of type nfc), == dmesg (nxp-nci); then a tag held to the phone (47-6t-checklist-part1.md §14.34)" ;;
+		nfc) w="== rfkill (nfc0, of type nfc), == dmesg (nxp-nci); then a tag held to the phone (45-6t-checklist.md §14.34)" ;;
 		partitions.*) w="== partitions (names, sizes, what the board names and the phone lacks)" ;;
 		rtc.*) w="== sleep (rtc0's since_epoch); again after a reboot and after a power-off: it kept counting (39-oneplus-6t.md)" ;;
-		watchdog.*) w="== watchdog after a reboot: systemd-shutdown's timeout in the journal of the boot before, no second boot (47-6t-checklist-part1.md §14.10)" ;;
+		watchdog.*) w="== watchdog after a reboot: systemd-shutdown's timeout in the journal of the boot before, no second boot (45-6t-checklist.md §14.10)" ;;
 		*) w="" ;;
 		esac
 		echo "$u: $w"
@@ -1526,7 +1526,7 @@ step_shell_start() {
 # The whole phone's Shell is phone-display.service, on the panel already.
 whole_has_its_shell() {
 	[ "$TARGET" = whole ] || return 0
-	die "the whole phone's Shell is phone-display.service, on the panel already: systemctl stop or start it; its environment (PHONE_PAINT_TRACE=1) goes into a drop-in under /run (47-6t-checklist-part1.md §14.1), its log is journalctl -u phone-display"
+	die "the whole phone's Shell is phone-display.service, on the panel already: systemctl stop or start it; its environment (PHONE_PAINT_TRACE=1) goes into a drop-in under /run (45-6t-checklist.md §14.1), its log is journalctl -u phone-display"
 }
 
 step_shell_stop() {
@@ -1562,7 +1562,7 @@ step_mem() {
 	cat "$out"
 }
 
-# web-check: what decides whether the browser opens a page (47-6t-checklist-part1.md
+# web-check: what decides whether the browser opens a page (45-6t-checklist.md
 # §14.29), into web-check-<time>.txt: the clock, the network and DNS, https
 # to KARIO_WEB_SITE (www.bing.com) outside the sandbox with the certificate's
 # dates, the web view's files, and what the Shell and phone-webview logged.
@@ -1636,7 +1636,7 @@ step_web_check() {
 }
 
 # web-debug WORDS|off: the web processes' debug run (PHONE_WEBVIEW_DEBUG,
-# 17-app-sandbox.md §2.1; 47-6t-checklist-part1.md §14.29) set in systemd's
+# 17-app-sandbox.md §2.1; 45-6t-checklist.md §14.29) set in systemd's
 # environment, or cleared (off), then the Shell's service started again:
 # the web processes it starts take it, none started before. With core the
 # kernel's core pattern points into the browser's web data directory until

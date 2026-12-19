@@ -23,7 +23,7 @@
 //
 // The cut is sysrq's b: the kernel resets the machine at once, nothing
 // synced, the page cache lost and the disk keeping what it was given
-// (47-6t-checklist-part1.md §14.41 does the same on the phone). Right before it a
+// (45-6t-checklist.md §14.41 does the same on the phone). Right before it a
 // control file is written and never synced: the check wants it gone or
 // short, else the cut lost no page cache and proved nothing.
 package statecutcmd

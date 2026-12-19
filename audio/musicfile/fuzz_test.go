@@ -13,7 +13,7 @@ import (
 
 // probeExts are the kinds of file a fuzzed one is named as (its second
 // argument); an SACD image's bytes start at its master TOC.
-var probeExts = []string{".flac", ".wav", ".aiff", ".m4a", ".ape", ".wv", ".mp3", ".ogg", ".dsf", ".dff", ".cue", ".iso"}
+var probeExts = []string{".flac", ".wav", ".aiff", ".m4a", ".ape", ".wv", ".mp3", ".ogg", ".dsf", ".dff", ".cue", ".iso", ".aac", ".amr", ".ac3"}
 
 const sacdAt = 510 * dsd.SectorSize
 
@@ -63,6 +63,12 @@ func FuzzProbe(f *testing.F) {
 	f.Add(dsdtest.DFF(dsd.Base, 2, tone, true, true, "Title", "Artist"), kind(".dff"))
 	f.Add(dsdtest.SACD("Album", "Artist", dsdtest.Area{Channels: 2, Tracks: []dsdtest.Track{{Title: "One", Frames: tone}}})[sacdAt:], kind(".iso"))
 	f.Add(wavSeed(), kind(".wav"))
+	vectors := filepath.Join("..", "..", "media", "testmedia", "vectors")
+	f.Add(head(filepath.Join(vectors, "tone-heaac.aac"), 4096), kind(".aac"))
+	f.Add(head(filepath.Join(vectors, "tone-amrnb.amr"), 4096), kind(".amr"))
+	f.Add(head(filepath.Join(vectors, "tone-amrwb.awb"), 4096), kind(".amr"))
+	f.Add(append(ac3Header(7, true), make([]byte, 760)...), kind(".ac3"))
+	f.Add(append(append(eac3Header(64, 0), make([]byte, 56)...), eac3Header(64, 1)...), kind(".ac3"))
 	f.Fuzz(func(t *testing.T, data []byte, k uint8) {
 		if len(data) > 1<<17 {
 			return

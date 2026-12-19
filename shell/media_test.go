@@ -52,7 +52,7 @@ func TestOfferVideoAddsDownloadToAlbum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !playableVideo(f.Name) || playableVideo("clip.mp4") {
+	if !playableVideo(f.Name) || !playableVideo("clip.MP4") || !playableVideo("clip.3gp") || playableVideo("song.m4a") || playableVideo("clip.txt") {
 		t.Fatal("playableVideo")
 	}
 	before := len(c.media.items)

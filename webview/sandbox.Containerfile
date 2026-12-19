@@ -17,19 +17,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # 2026-12-16): the base set as oe-core builds it (with opus, which
 # webview.yml adds; not the X11 sinks or pango, which a web view never
 # uses), of the good set those wpewebkit depends on and WebM's demuxer and
-# VP8/VP9 decoders (matroska, vpx); and the MP4 pages' (zz-web-video-mp4):
-# the MP4 demuxer, the V4L2 decoders' plugin (no decoder here: no device),
-# the H.264 and H.265 parsers, HLS and the MPEG-TS demuxer. So no H.264,
-# HEVC, AV1 or AAC decoder. GST_PLUGIN_SYSTEM_PATH_1_0=/usr/lib/kario-gst-phone
-# gives a web view these alone, /usr/lib/kario-gst-phone-webm those of an
-# image without MP4 pages (yocto/kas/web-no-mp4.yml). kariosink is not
-# among them: as on the phone it is in gstreamer-1.0 beside phone-webview
-# (here /w, make webview-dev's build), which puts it on its web processes'
-# GST_PLUGIN_PATH. /usr/lib/kario-gst-standin is Debian's gst-libav alone,
-# a stand-in for the phone's video decoder (its avdec_h264 and avdec_h265
-# for Venus's v4l2h264dec and v4l2h265dec) and AAC decoder (avdec_aac,
-# FFmpeg's aac, as the phone's): for tests only, never in an image, whose
-# gst-libav has FFmpeg's AAC decoder alone (gstreamer1.0-libav_%.bbappend).
+# VP8/VP9 decoders (matroska, vpx); and the MP4 demuxer, the V4L2
+# decoders' plugin (no decoder here: no device; zz-web-video-patented),
+# the H.264 and H.265 parsers, HLS and the MPEG-TS demuxer. Not dav1d's
+# AV1 or the image's gst-libav (FFmpeg's decoders of the formats phones
+# play: gstreamer1.0-libav_%.bbappend). GST_PLUGIN_SYSTEM_PATH_1_0=
+# /usr/lib/kario-gst-phone gives a web view these alone; /usr/lib/
+# kario-gst-phone-webm WebM's alone, standing for an image without the
+# patented formats (yocto/kas/no-patented-codecs.yml), whose MP4 pages
+# say they cannot play: that image has the MP4 demuxer, HLS and FFmpeg's
+# royalty-free decoders besides (the selftest's case on QEMU). kariosink
+# is not among them: as on the phone it is in gstreamer-1.0 beside
+# phone-webview (here /w, make webview-dev's build), which puts it on its
+# web processes' GST_PLUGIN_PATH. /usr/lib/kario-gst-standin is Debian's
+# gst-libav alone, for the phone's (avdec_h264, avdec_h265 and avdec_aac,
+# FFmpeg's, as the image's; a phone's Venus decodes H.264 and HEVC first):
+# for tests only, never in an image.
 # Debian's FFmpeg needs Vulkan's loader, which the phone's Mesa below takes
 # away: a copy in /usr/lib/kario-gst-standin-libs, on the LD_LIBRARY_PATH of
 # the stand-in's tests alone.

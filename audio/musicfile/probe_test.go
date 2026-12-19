@@ -258,7 +258,9 @@ func TestTestdata(t *testing.T) {
 			t.Fatalf("%s: %+v", name, i)
 		}
 	}
-	if _, err := Probe(filepath.Join("..", "testdata", "mpeg2-22khz.mp3")); err == nil {
-		t.Fatal("MPEG-2 MP3 must be refused")
+	// MPEG-2 Layer III: FFmpeg's to decode (audio/hifi); refused before
+	// 2026-12-19.
+	if i, err := Probe(filepath.Join("..", "testdata", "mpeg2-22khz.mp3")); err != nil || i.Rate != 22050 || i.Frames == 0 {
+		t.Fatalf("MPEG-2 MP3: %+v %v", i, err)
 	}
 }

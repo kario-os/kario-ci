@@ -91,7 +91,7 @@
 # command line field (bytes 64 to 575, outside what the header's id hashes),
 # every other byte as in the image, which fastboot boot starts. A word
 # written -WORD drops WORD from the image's command line instead (the soak
-# replaces phone.gui=1 with phone.soak=140, 47-6t-checklist-part1.md §14.38), and is
+# replaces phone.gui=1 with phone.soak=140, 45-6t-checklist.md §14.38), and is
 # refused where the command line lacks it; the words left keep the image's
 # order. No kernel parameter starts with -, so -- is no escape: it would
 # drop a word -, which no command line has. It writes

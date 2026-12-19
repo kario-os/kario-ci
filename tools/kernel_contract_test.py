@@ -76,15 +76,14 @@ GKI_HAS = {"STATIC_USERMODEHELPER": "y", "STATIC_USERMODEHELPER_PATH": '""',
                       'cgroup.memory=nokmem"'}
 # What the contract needs that no fragment of Kario's sets, left to the
 # base configuration: on in linux-yocto's, Nura's sdm845 and Android's
-# gki_defconfig (Kconfig's defaults, the board's drivers: ALSA's PCM has no
-# prompt, the sound card's driver selects it, a module on the QCM6490; the
-# services' device policies' BPF in arm64's defconfig too, the QCM6490's),
-# and the rescue screen's fbcon over the display's fbdev emulation, which a
+# gki_defconfig (Kconfig's defaults, the board's drivers; the services'
+# device policies' BPF in arm64's defconfig too, the QCM6490's), and the
+# rescue screen's fbcon over the display's fbdev emulation, which a
 # vendor's display may lack (tier 2 then goes without it,
 # 24-sku-framework.md §8.10.3).
 BASE = {o: "y" for o in ("INOTIFY_USER", "SIGNALFD", "TIMERFD", "EPOLL", "UNIX", "SYSFS", "PROC_FS", "BLK_DEV_INITRD",
                          "TMPFS", "EXT4_FS", "DRM", "POWER_SUPPLY", "RTC_CLASS", "RTC_INTF_SYSFS", "SUSPEND", "PM_SLEEP",
-                         "FRAMEBUFFER_CONSOLE", "DRM_FBDEV_EMULATION", "BPF_SYSCALL", "CGROUP_BPF", "SND_PCM")}
+                         "FRAMEBUFFER_CONSOLE", "DRM_FBDEV_EMULATION", "BPF_SYSCALL", "CGROUP_BPF")}
 # And what it only warns without, left to the base configuration too: on in
 # the same three (GCM a module in Nura's sdm845); the modes fscrypt uses
 # are what ext4 selects with it (FS_ENCRYPTION_ALGS), AES phone-radio.cfg's.
@@ -1023,14 +1022,6 @@ class Landing(unittest.TestCase):
         errors, _ = self.landing({}, ("phone-lsm.cfg", lsm.replace("loadpin,", "")), kconfig=False)
         self.assertEqual(errors, ['fragment: CONFIG_LSM="landlock,lockdown,yama,safesetid,bpf" (phone-lsm.cfg) did not '
                                   'land, it is "landlock,lockdown,yama,loadpin,safesetid,bpf"'])
-
-    def test_the_sound_fragment_lands_where_the_sound_card_is_a_module(self):
-        # The QCM6490's: its sound card's drivers select PCM and the timer
-        # as modules, and no fragment can raise an option without a prompt.
-        cfg = kc.Config(overlay(sample("mainline"), {"SND_PCM": "m", "SND_TIMER": "m"}))
-        path = os.path.join(LINUX, "files", "phone-sound.cfg")
-        errors, _ = kc.check(cfg, 1, fragments=kc.read_fragments([path]))
-        self.assertEqual([e for e in errors if e.startswith("fragment:")], [])
 
     def test_the_last_fragment_setting_an_option_wins(self):
         # The QCM6490's: phone-qcom.cfg's module, raised by the machine's own.

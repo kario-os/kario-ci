@@ -8,7 +8,7 @@ import (
 
 // webOOMWindow: a page whose web process was killed for memory is loaded
 // again once; killed again within this time, it waits for the user's
-// Reload (47-6t-checklist-part1.md §14.29: a page that outgrows its limit would
+// Reload (45-6t-checklist.md §14.29: a page that outgrows its limit would
 // otherwise load, fill the limit and be killed for as long as it is shown).
 const webOOMWindow = 10 * time.Minute
 

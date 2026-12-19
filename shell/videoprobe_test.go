@@ -240,6 +240,27 @@ func TestVideoProbeWithoutADecoderAskedOnce(t *testing.T) {
 	}
 }
 
+// So does its answer that the device does not decode the video's format
+// (a patented one the image leaves out, media/codecs).
+func TestVideoProbeOfAFormatNotDecodedAskedOnce(t *testing.T) {
+	quickProbes(t, 10*time.Millisecond, 40*time.Millisecond, 2*time.Second)
+	c := loopCore(t, t.TempDir())
+	why := svc.MediaErrNoCodec + ": h264"
+	p := &fakeProber{fail: 1 << 20, err: errors.New(why)}
+	p.serve(t, c.cfg.RunDir)
+	probedVideo(t, c)
+	until(t, c, "the probes given up", func() bool { return !c.probingVideos() })
+	time.Sleep(4 * probeRetryMax)
+	if n := p.calls.Load(); n != 1 {
+		t.Errorf("mediad was asked %d times, want 1", n)
+	}
+	var off string
+	_ = c.onLoop(func() error { off = c.videoOff(); return nil })
+	if !strings.HasSuffix(off, " failed: "+why) {
+		t.Errorf("why no video plays: %q", off)
+	}
+}
+
 // A video whose tries ended is asked again when its tile is shown (or it
 // is opened), once probeRetryMax has passed since: a mediad that answers
 // by then fills the tile in on the same boot.

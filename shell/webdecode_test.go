@@ -63,42 +63,56 @@ func TestWebDecoderNodes(t *testing.T) {
 	}
 }
 
-// require-web-mp4: the image's MP4 plugins, all or none, and the decoder.
-func TestWebMP4State(t *testing.T) {
+// require-web-video: the image's video plugins, all or none, the
+// patented formats' one where the image has them, and the decoder.
+func TestWebVideoState(t *testing.T) {
 	gst := t.TempDir()
 	dec := webDecoder{nodes: []string{"/dev/video0"}, gid: 9820}
-	if s, missing := webMP4State(gst, dec); s != "none" || missing != nil {
-		t.Errorf("no plugins: %q, missing %q", s, missing)
+	for _, patented := range []bool{true, false} {
+		if s, missing := webVideoState(gst, patented, dec); s != "none" || missing != nil {
+			t.Errorf("patented %v, no plugins: %q, missing %q", patented, s, missing)
+		}
 	}
-	for i, p := range webMP4Plugins {
+	for i, p := range webVideoPlugins {
 		if err := os.WriteFile(filepath.Join(gst, p), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if s, missing := webMP4State(gst, dec); i < len(webMP4Plugins)-1 && (s != "partial" || !slices.Equal(missing, webMP4Plugins[i+1:])) {
+		if s, missing := webVideoState(gst, false, dec); i < len(webVideoPlugins)-1 && (s != "partial" || !slices.Equal(missing, webVideoPlugins[i+1:])) {
 			t.Errorf("up to %s: %q, missing %q", p, s, missing)
 		}
 	}
-	if s, _ := webMP4State(gst, webDecoder{}); s != "no-decoder" {
+	if s, missing := webVideoState(gst, false, dec); s != "royalty-free" || missing != nil {
+		t.Errorf("the plugins, no patented formats: %q, missing %q", s, missing)
+	}
+	if s, missing := webVideoState(gst, true, dec); s != "partial" || !slices.Equal(missing, webPatentedPlugins) {
+		t.Errorf("patented formats without their plugin: %q, missing %q", s, missing)
+	}
+	for _, p := range webPatentedPlugins {
+		if err := os.WriteFile(filepath.Join(gst, p), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s, _ := webVideoState(gst, true, webDecoder{}); s != "software" {
 		t.Errorf("the plugins without a decoder: %q", s)
 	}
-	if s, missing := webMP4State(gst, dec); s != "decoder" || missing != nil {
+	if s, missing := webVideoState(gst, true, dec); s != "decoder" || missing != nil {
 		t.Errorf("the plugins and a decoder: %q, missing %q", s, missing)
 	}
 }
 
-// web-mp4 says which of the plugins the image lacks; require-web-mp4
+// web-video says which of the plugins the image lacks; require-web-video
 // takes one state of several.
-func TestWebMP4Steps(t *testing.T) {
-	if st, _ := webMP4State(webGstDir, findWebDecoder("/dev")); st != "none" {
-		t.Skipf("this machine's %s has the MP4 pages' plugins (%s)", webGstDir, st)
+func TestWebVideoSteps(t *testing.T) {
+	if st, _ := webVideoState(webGstDir, imagePatented(), findWebDecoder("/dev")); st != "none" {
+		t.Skipf("this machine's %s has the web view's video plugins (%s)", webGstDir, st)
 	}
 	var out strings.Builder
 	r := &Runner{C: snapCore(t), Out: &out}
-	r.Run("== none\nweb-mp4 none\n== skipped\nrequire-web-mp4 no-decoder partial\nweb-mp4 none\n== run\nrequire-web-mp4 partial none\nweb-mp4 none\n== no decoder\nweb-mp4 no-decoder\n")
-	if got := caseLine(r.Cases); got != "none PASS, skipped SKIP, run PASS, no decoder FAIL" {
+	r.Run("== none\nweb-video none\n== skipped\nrequire-web-video software partial\nweb-video none\n== run\nrequire-web-video partial none\nweb-video none\n== software\nweb-video software\n")
+	if got := caseLine(r.Cases); got != "none PASS, skipped SKIP, run PASS, software FAIL" {
 		t.Fatalf("got %s\n%s", got, out.String())
 	}
-	if m := r.Cases[3].Message; !strings.Contains(m, "the web view's MP4 pages are none, want no-decoder") || strings.Contains(m, "lacks") {
+	if m := r.Cases[3].Message; !strings.Contains(m, "the web view's videos are none, want software") || strings.Contains(m, "lacks") {
 		t.Errorf("the failure says %q", m)
 	}
 }

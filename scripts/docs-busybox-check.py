@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""The phone checklists (docs/45-6t-checklist.md and its first part
-docs/47-6t-checklist-part1.md, docs/46-qcm6490-checklist.md, and their
-English translations) call head and od in their code only as the
+"""The phone checklists (docs/45-6t-checklist.md, docs/46-qcm6490-checklist.md
+and their English translations) call head and od in their code only as the
 image's busybox takes them: head with -n N alone, the rule
 scripts/yocto-check.py keeps for the layer's files (head_refused), and od
 with its small set of options (oe-core's defconfig has no DESKTOP, so no
@@ -25,7 +24,7 @@ _spec = importlib.util.spec_from_file_location("yocto_check", os.path.join(HERE,
 yc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(yc)
 
-CHECKLISTS = ("45-6t-checklist.md", "46-qcm6490-checklist.md", "47-6t-checklist-part1.md")
+CHECKLISTS = ("45-6t-checklist.md", "46-qcm6490-checklist.md")
 FENCE = re.compile(r"^\s*(```|~~~)")
 SPAN = re.compile(r"(`+)(.+?)\1")
 OD_CALL = re.compile(yc.SHELL_COMMAND + r"od((?:[ \t]+-[^\s|;&)`]*)*)")

@@ -135,7 +135,7 @@ func (s *webScopes) stop(p *webProc, again bool) {
 }
 
 // The 6T's Bing results page outgrew its web process tree's limit and was
-// killed five times in four minutes (47-6t-checklist-part1.md §14.29, report
+// killed five times in four minutes (45-6t-checklist.md §14.29, report
 // 018): phone-webview reloaded it after each kill, and once systemd had
 // stopped its scope for the kill the Shell started another for the page.
 // Now a page killed for memory loads again once; killed again within ten
@@ -265,7 +265,7 @@ func TestWebOOMScopeGone(t *testing.T) {
 
 // The 6T's SKU is the 2 GB memory tier, which the phones tested (6 and
 // 8 GB) are well over: a search page in the browser outgrew the tier's
-// 512 MB (47-6t-checklist-part1.md §14.29). The browser's pages get what the
+// 512 MB (45-6t-checklist.md §14.29). The browser's pages get what the
 // phone's memory allows; an app's keep its tier's; with no SKU the tier is
 // the phone's memory, not a guess.
 func TestWebMemoryFollowsThePhone(t *testing.T) {

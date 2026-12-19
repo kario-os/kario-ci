@@ -179,7 +179,11 @@ var formats = map[string]uint16{
 	".wav": FormatWAV, ".mp3": FormatMP3, ".aif": FormatAIFF, ".aiff": FormatAIFF, ".flac": FormatFLAC,
 	".ogg": FormatOGG, ".oga": FormatOGG, ".opus": FormatOGG, ".aac": FormatAAC, ".m4a": FormatAAC,
 	".ape": FormatUndefinedAudio, ".wv": FormatUndefinedAudio, ".dsf": FormatUndefinedAudio, ".dff": FormatUndefinedAudio,
-	".webm": FormatUndefinedVideo, ".mp4": FormatMP4, ".m3u": FormatM3U, ".m3u8": FormatM3U, ".pls": FormatPLS,
+	".m4b": FormatAAC, ".amr": FormatUndefinedAudio, ".awb": FormatUndefinedAudio, ".ac3": FormatUndefinedAudio,
+	".eac3": FormatUndefinedAudio, ".ec3": FormatUndefinedAudio,
+	".webm": FormatUndefinedVideo, ".mkv": FormatUndefinedVideo, ".mov": FormatUndefinedVideo, ".mts": FormatUndefinedVideo,
+	".m2ts": FormatUndefinedVideo, ".mp4": FormatMP4, ".m4v": FormatMP4, ".3gp": Format3GP, ".3g2": Format3GP, ".3ga": Format3GP,
+	".m3u": FormatM3U, ".m3u8": FormatM3U, ".pls": FormatPLS,
 }
 
 func formatOf(name string) uint16 {
@@ -192,7 +196,7 @@ func formatOf(name string) uint16 {
 // playbackFormats are the formats DeviceInfo lists.
 var playbackFormats = []uint16{FormatUndefined, FormatAssociation, FormatText, FormatHTML, FormatAIFF, FormatWAV, FormatMP3,
 	FormatJPEG, FormatBMP, FormatGIF, FormatPNG, FormatUndefinedAudio, FormatOGG, FormatAAC, FormatFLAC,
-	FormatUndefinedVideo, FormatMP4, FormatM3U, FormatPLS, FormatAbstractAVPlaylist}
+	FormatUndefinedVideo, FormatMP4, Format3GP, FormatM3U, FormatPLS, FormatAbstractAVPlaylist}
 
 // validName is a file or folder name the computer may give: one element,
 // valid UTF-8, no control characters, not "." or "..", at most 255 bytes.

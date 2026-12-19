@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"log"
 	"maps"
 	"net"
 	"net/http"
@@ -15,13 +16,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kario-os/kario/media/testmedia"
+	"github.com/kario-os/kario/web/formatpage"
 	"github.com/kario-os/kario/web/smooth"
 	"github.com/kario-os/kario/web/videopages"
 )
 
 // The web view's pages that need no network: the device test's
 // (yocto/qemu-web.sh, 40-testing.md §15) and a tester's on a phone
-// (47-6t-checklist-part1.md §14.29). webTestColours are what the test looks for in
+// (45-6t-checklist.md §14.29). webTestColours are what the test looks for in
 // a screendump (yocto/qemu-web-drive.py has the same).
 //
 //	/web-test/                   text, a block of colour, a link to the form
@@ -64,12 +67,15 @@ import (
 //	                             pages); ?aac: the tone in AAC-LC (MP4) instead; the page's title says how
 //	                             it ended, or that the browser has no media (docs/14 §5)
 //	/web-test/video/             a VP8 WebM and a VP9 WebM with Opus sound playing muted; its title says
-//	                             when both played past half a second and the phone takes WebM's codecs
-//	                             and not AV1 (docs/14 §5); the clips at /web-test/clip.webm and
-//	                             /web-test/clip-vp9.webm
+//	                             when both played past half a second and the phone takes WebM's codecs,
+//	                             AV1 among them, and not Theora (docs/14 §5); the clips at
+//	                             /web-test/clip.webm and /web-test/clip-vp9.webm
 //	/web-test/mp4/               the MP4 pages (web/videopages): bilibili's mobile page, DASH over MSE and
 //	                             HLS, whose titles say whether they played half a second, or that the
 //	                             phone cannot play them (docs/14 §5)
+//	/web-test/formats/           the test media (web/formatpage): each clip of /run/phone-testmedia played
+//	                             muted in turn, judged by the image's codecs; its title says when all did
+//	                             as the image should, or how many did not (40-testing.md §16)
 //	/web-test/commit/            a link to /web-test/commit/hold/ of another site
 //	                             (phone-test-other.localhost), with its own query
 //	/web-test/commit/hold/       a link to /web-test/commit/next/ of its site; leaving, the page holds
@@ -363,9 +369,10 @@ setInterval(() => { document.title = "Sound: " + said }, 200);
 
 // webTestVideo's title is at most 31 characters, as the viewport page's:
 // "WebM played: VP8, VP9+Opus" once both clips played and the codecs are
-// what the phone has (canPlayType, which asks GStreamer's elements),
-// otherwise what went wrong. H.264 and HEVC are the MP4 pages' to say
-// (/web-test/mp4/): a phone with them and a video decoder plays them.
+// what the phone has (canPlayType, which asks GStreamer's elements: AV1
+// too, dav1d's; Theora, which no image has, not), otherwise what went
+// wrong. H.264 and HEVC are the MP4 pages' to say (/web-test/mp4/), every
+// format the formats page's (/web-test/formats/).
 const webTestVideo = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>WebM test</title></head>
 <body style="font-family:sans-serif;margin:8px;background:#fff">
@@ -374,8 +381,8 @@ const webTestVideo = `<!doctype html><html><head><meta charset="utf-8"><meta nam
 <p>A VP8 WebM and a VP9 WebM with Opus sound, played muted.</p>
 <script>
 const v = [...document.querySelectorAll("video")];
-const want = [["VP8+Vorbis", 'video/webm; codecs="vp8, vorbis"'], ["VP9+Opus", 'video/webm; codecs="vp9, opus"']];
-const never = [["AV1", 'video/webm; codecs="av01.0.05M.08"']];
+const want = [["VP8+Vorbis", 'video/webm; codecs="vp8, vorbis"'], ["VP9+Opus", 'video/webm; codecs="vp9, opus"'], ["AV1", 'video/webm; codecs="av01.0.05M.08"']];
+const never = [["Theora", 'video/ogg; codecs="theora"']];
 const say = () => {
   const bad = v.find(e => e.error);
   if (bad) { document.title = "WebM error " + bad.error.code + ": " + bad.getAttribute("src").split("/").pop(); return }
@@ -483,6 +490,7 @@ func webTest(mux *http.ServeMux) {
 	mux.HandleFunc("GET /web-test/image.png", page(string(webTestImage()), "image/png"))
 	mux.Handle("GET /web-test/smooth/", http.StripPrefix("/web-test/smooth", smooth.Handler()))
 	mux.Handle("GET /web-test/mp4/", http.StripPrefix("/web-test/mp4", videopages.Handler()))
+	mux.Handle("/web-test/formats/", http.StripPrefix("/web-test/formats", formatpage.Handler(testmedia.GuestDir, log.Printf)))
 	mux.HandleFunc("GET /web-test/origin/{$}", page(webTestOrigin, html))
 	mux.HandleFunc("GET /web-test/origin/go/{$}", webTestOriginGo)
 	mux.HandleFunc("GET /web-test/origin/next/{$}", webTestOriginNextPage)

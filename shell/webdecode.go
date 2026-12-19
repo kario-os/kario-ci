@@ -8,20 +8,23 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/kario-os/kario/media/codecs"
 )
 
 // webDecoderGroup owns the nodes of the SoC's video decoder, which
 // decodes a page's H.264 and HEVC (14-tui-route-and-app-framework.md §5):
 // the image's udev rule gives them to it (phone-webview-videodec, in an
-// image with MP4 pages only: yocto/kas/webview.yml's zz-web-video-mp4).
+// image with the patented formats only: yocto/kas/webview.yml's
+// zz-web-video-patented).
 // A sandboxed web process gets those nodes and the group, and no other
 // device node but the GPU's render nodes (17-app-sandbox.md §5.8).
 const webDecoderGroup = "phone-videodec"
 
 // webDecoder is the video decoder as a web process gets it: its nodes and
 // the group owning them; none on a phone without the group (an image
-// without MP4 pages) or without the nodes (no decoder, or its driver or
-// firmware not loaded: QEMU).
+// without the patented formats) or without the nodes (no decoder, or its
+// driver or firmware not loaded: QEMU).
 type webDecoder struct {
 	nodes []string
 	gid   uint32
@@ -60,32 +63,59 @@ func webDecoderIn(dir string, gid uint32) webDecoder {
 // webGstDir holds the image's GStreamer plugins.
 const webGstDir = "/usr/lib/gstreamer-1.0"
 
-// webMP4Plugins are what an image with MP4 pages has there and one
-// without lacks: the MP4 and MPEG-TS demuxers, HLS, the H.264 and H.265
-// parsers, the V4L2 decoders' plugin and FFmpeg's AAC decoder.
-var webMP4Plugins = []string{"libgstisomp4.so", "libgstmpegtsdemux.so", "libgsthls.so",
-	"libgstvideoparsersbad.so", "libgstvideo4linux2.so", "libgstlibav.so"}
+// webVideoPlugins are what every image with the web view's videos has
+// there (yocto/kas/webview.yml's zz-web-video): the WebM (Matroska), MP4
+// and MPEG-TS demuxers, HLS, the video parsers, libvpx's VP8 and VP9 and
+// FFmpeg's decoders (gst-libav: AV1's, libdav1d, and those of the image's
+// FFmpeg, the patented ones in an image with them).
+var webVideoPlugins = []string{"libgstmatroska.so", "libgstisomp4.so", "libgstmpegtsdemux.so", "libgsthls.so",
+	"libgstvideoparsersbad.so", "libgstvpx.so", "libgstlibav.so"}
 
-// webMP4State is what the image (its plugins in gst) and the phone (its
-// decoder) give a web view's MP4 pages: "none" without the plugins,
-// "no-decoder" with them but no video decoder (QEMU), "decoder" with both;
-// "partial" with some of the plugins only, and then the missing ones.
-func webMP4State(gst string, dec webDecoder) (string, []string) {
+// webPatentedPlugins are what an image with the patented formats adds
+// (zz-web-video-patented): the SoC decoders' plugin, for H.264 and HEVC.
+var webPatentedPlugins = []string{"libgstvideo4linux2.so"}
+
+// webVideoState is what the image (its plugins in gst; patented: its
+// codecs, package codecs, take in the patented formats) and the phone
+// (its decoder) give the web view's videos: "none" without the plugins;
+// "royalty-free" with them and without the patented formats
+// (yocto/kas/no-patented-codecs.yml: VP8, VP9, AV1 and the sound of no
+// patent pool); "software" with those too and no video decoder, FFmpeg
+// decoding H.264 and HEVC (QEMU); "decoder" with the SoC's; "partial"
+// with some of the plugins only, and then the missing ones.
+func webVideoState(gst string, patented bool, dec webDecoder) (string, []string) {
 	var missing []string
-	for _, p := range webMP4Plugins {
+	for _, p := range webVideoPlugins {
 		if _, err := os.Stat(filepath.Join(gst, p)); err != nil {
 			missing = append(missing, p)
 		}
 	}
-	switch {
-	case len(missing) == len(webMP4Plugins):
+	if len(missing) == len(webVideoPlugins) {
 		return "none", nil
+	}
+	if patented {
+		for _, p := range webPatentedPlugins {
+			if _, err := os.Stat(filepath.Join(gst, p)); err != nil {
+				missing = append(missing, p)
+			}
+		}
+	}
+	switch {
 	case len(missing) > 0:
 		return "partial", missing
+	case !patented:
+		return "royalty-free", nil
 	case len(dec.nodes) == 0:
-		return "no-decoder", nil
+		return "software", nil
 	}
 	return "decoder", nil
+}
+
+// imagePatented: the image decodes the patented formats (its codecs
+// file lists them, or it has none: an image from before the switch).
+func imagePatented() bool {
+	list, ok := codecs.Image()
+	return !ok || len(list) > 0
 }
 
 // env is what the web process takes with the decoder: GStreamer's registry

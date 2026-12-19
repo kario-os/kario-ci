@@ -56,7 +56,8 @@ RACE_PKGS = (
     "./hal/backlight", "./hal/fingerprint", "./hal/input", "./hal/lastboot", "./hal/led", "./hal/nfc", "./hal/pm",
     "./hal/power", "./hal/powerlog", "./hal/rtc", "./hal/se", "./hal/se/tsm", "./hal/sensor", "./hal/usbgadget",
     "./hal/usbhost", "./hal/vibrator",
-    "./i18n", "./i18n/i18ntest", "./ime", "./jsrt", "./keyset", "./keystore", "./keystore/ta", "./licence", "./location", "./media", "./media/decoder", "./media/imgfmt", "./media/jpegscale", "./media/qrscan", "./media/thumbhash",
+    "./i18n", "./i18n/i18ntest", "./ime", "./jsrt", "./keyset", "./keystore", "./keystore/ta", "./licence", "./location", "./media", "./media/codecs", "./media/decoder", "./media/imgfmt", "./media/jpegscale", "./media/qrscan",
+    "./media/testmedia", "./media/thumbhash",
     "./metered", "./mms", "./netclock", "./netfw", "./obex", "./obex/btphone", "./ota", "./ota/avb", "./ota/bootstate", "./ota/delta",
     "./ota/delta/bsdiff", "./ota/delta/ext4", "./ota/delta/squashfs", "./ota/delta/xz", "./ota/verity", "./pay",
     "./pay/merchant", "./phonenum",
@@ -68,7 +69,7 @@ RACE_PKGS = (
     "./pushgw", "./sandbox",
     "./sdk", "./sdwatch", "./shell", "./smsbackup", "./statefile", "./statefile/statefiletest", "./storedev", "./subproc", "./svc", "./switchrecv",
     "./tools/adlist", "./tools/cfuzz", "./tools/covflush", "./tools/prebuilt", "./tools/tsgen", "./ui", "./usbshare", "./usbshare/mtp",
-    "./vpn", "./web/reader", "./web/smooth", "./web/videopages", "./wipe", "./wire", "./wire/rpcfuzz",
+    "./vpn", "./web/formatpage", "./web/reader", "./web/smooth", "./web/videopages", "./wipe", "./wire", "./wire/rpcfuzz",
 )
 RACE_LEFT_OUT = {}
 # -race turns on checkptr in every package; opus-go (libopus translated to Go)
@@ -487,6 +488,12 @@ RULES = [
     # phone-fw installing and enabling it.
     ("yocto/meta-phone/recipes-phone/phone-fw/files/phone-clock.service", set(), (), ("programs/clockcmd",)),
     ("yocto/meta-phone/recipes-phone/phone-fw/phone-fw_0.1.bb", set(), (), ("programs/clockcmd",)),
+    # Package codecs' lists are the image's: FFmpeg's decoders in the kas
+    # file's phone and phone-patented sections, the list phone-codecs
+    # writes and the switch that empties it (docs/11 §18.1).
+    ("yocto/kas/phone-qemuarm64.yml", set(), (), ("media/codecs",)),
+    ("yocto/kas/no-patented-codecs.yml", set(), (), ("media/codecs",)),
+    ("yocto/meta-phone/recipes-phone/phone-codecs/phone-codecs_0.1.bb", set(), (), ("media/codecs",)),
     ("tools/gomodinc.py", {"yocto"}),
     ("tools/gomodinc_test.py", {"yocto"}),
     # The kernel contract's checker: the checks job (every run) runs its test.

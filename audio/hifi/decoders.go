@@ -29,21 +29,34 @@ type PCM interface {
 	Close() error
 }
 
-// openPCM opens the decoder for a file of the given kind.
+// openPCM opens the decoder for a file of the given kind: Go's for the
+// files it reads, FFmpeg's for the rest (MP3, FLAC and Opus in MP4 too,
+// and MPEG-2 MP3) and for the patented lossy codecs (openLossy).
 func openPCM(path string, i musicfile.Info) (PCM, error) {
 	switch i.Codec {
 	case musicfile.FLAC:
+		if i.Container != "FLAC" {
+			return openFFmpeg(path, i)
+		}
 		return openFLAC(path)
 	case musicfile.PCM:
 		return openRaw(path, i)
 	case musicfile.MP3:
+		if i.Container != "MP3" || i.Rate < 32000 {
+			return openLossy(path, i)
+		}
 		return openMP3(path, i)
 	case musicfile.Vorbis:
 		return openVorbis(path, i)
 	case musicfile.Opus:
+		if i.Container != "Opus" {
+			return openLossy(path, i)
+		}
 		return openOpus(path, i)
 	case musicfile.ALAC, musicfile.APE, musicfile.WavPack:
 		return openFFmpeg(path, i)
+	case musicfile.AAC, musicfile.AC3, musicfile.EAC3, musicfile.AMRNB, musicfile.AMRWB:
+		return openLossy(path, i)
 	}
 	return nil, fmt.Errorf("%s: %w", i.Codec, musicfile.ErrUnsupported)
 }

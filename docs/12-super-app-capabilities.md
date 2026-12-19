@@ -31,14 +31,14 @@
 | 能力 | 谁在用 | 平台接口 | 状态 |
 |------|--------|----------|------|
 | 视频通话会话（本地流 + 远端流 + 画中画） | 微信 | `media.call.start / control / end` | 模拟（合成画面，无网络传输） |
-| 相机采集 | 扫码、拍照、通话 | mediad 相机 | V4L2 ✓（模拟器上是 vivid）；libcamera 经 phone-camerad（6T，**未上真机**，[47](47-6t-checklist-part1.md) §14.35） |
+| 相机采集 | 扫码、拍照、通话 | mediad 相机 | V4L2 ✓（模拟器上是 vivid）；libcamera 经 phone-camerad（6T，**未上真机**，[45](45-6t-checklist.md) §14.35） |
 | 只为可见画面解码与合成 | 全部媒体 | Shell 订阅管理 | ✓ |
 | 硬件编解码 | 通话、视频播放 | `media.codec`（V4L2 M2M） | 设计 |
 | 回声消除、降噪、自动增益 | 通话、语音消息 | mediad 内置音频处理 | 设计 |
 | 应用自产帧（厂商自研编解码） | 微信 | `media.surface.produce`：共享缓冲，系统合成 | 设计 |
 | 录音、语音消息 | 微信 | `audio.record`：运行时授权「麦克风」、状态栏指示、只限前台或通话中（[20](20-audio.md) §3.1） | ✓（模拟麦克风；聊天示例语音消息可录可放） |
 | 音频焦点（来电暂停音乐、提示音压低） | 全部发声的应用 | `phone-audiod` 类别优先级（[20](20-audio.md)） | ✓ |
-| 音频路由（听筒 / 扬声器 / 蓝牙） | 通话 | `audio.route` | 部分（接口 ✓；一加 6T 上经 ALSA UCM 切听筒和扬声器，[20](20-audio.md) §10：听筒有声音（报告 009），扬声器修过、**未上真机**（[47](47-6t-checklist-part1.md) §14.27）；蓝牙要 PipeWire，**未实现**） |
+| 音频路由（听筒 / 扬声器 / 蓝牙） | 通话 | `audio.route` | 部分（接口 ✓；一加 6T 上经 ALSA UCM 切听筒和扬声器，[20](20-audio.md) §10：听筒有声音（报告 009），扬声器修过、**未上真机**（[45](45-6t-checklist.md) §14.27）；蓝牙要 PipeWire，**未实现**） |
 | 音乐播放、后台播放 | 音乐 | `media.list` + `audio.play / control / state`；`background: ["audio"]` | ✓ |
 | 应用自带音频流（VoIP 解码后的声音） | 微信通话 | `audio.stream`：共享内存环形缓冲区，经 fd 传递交给应用，数据不经过 Shell | ✓ |
 | 视频播放 | B站 | `video.open` | ✓ |
@@ -53,7 +53,7 @@
 | 可信输入（支付密码） | 支付 | 系统可信确认界面 | ✓（量产需 TEE 可信输入路径） |
 | 服务端验证库 | 厂商服务端 | `keystore.VerifyAttestation / VerifyConfirm / VerifySign` | ✓ |
 | 安全画面（防截屏、录屏、投屏） | 付款码、密码 | 节点 `secure: true`；付款码另有 `bright`（码在前台时屏幕最亮、不变暗）和条形码 `bar:`（Code 128，给收银台的激光扫码枪，[22](22-developer-api.md) §13）；系统画的码每个模块整数个屏幕像素、带静区，屏幕放不下时写明并给出号码 | ✓；整页禁止截屏**未实现** |
-| 扫码（只给结果，不给画面） | 扫一扫 | `scan.qr` | ✓（mediad 从相机画面解码，开发机的合成相机、模拟器的 vivid 上测过；真机相机**未上真机**，6T 的见 [47](47-6t-checklist-part1.md) §14.35） |
+| 扫码（只给结果，不给画面） | 扫一扫 | `scan.qr` | ✓（mediad 从相机画面解码，开发机的合成相机、模拟器的 vivid 上测过；真机相机**未上真机**，6T 的见 [45](45-6t-checklist.md) §14.35） |
 | 生物识别支付 | 指纹支付 | `auth.confirm{key, bio_key, prompt, payload}`：用户打开「指纹用于支付」后，指纹匹配了用绑定指纹的密钥签名，支付密码照样能用；录入或删除指纹后这把密钥作废，用支付密码确认一次再生成（[31](31-lock-and-biometrics.md) §5）；对接 IFAA / SOTER 类标准**未实现**；键盘机的传感器可以做在 OK 键上（键帽下，手指放上去就读、不用按），只在系统指纹框里通电、不用来解锁（[31](31-lock-and-biometrics.md) §4.5）；证明里的 `security` 如实写 `software` | ✓（模拟传感器、keystored 代 TEE）；真机传感器和 TEE **未实现** |
 | 国密算法 SM2 / SM3 / SM4 | 金融合规 | keystore 算法套件：应用密钥可选 SM2（`alg: "sm2"`，SM3 摘要） | SM2、SM3、SM4 ✓（软件实现，SM4 是恒定时间的）；放进 TEE **未实现** |
 | NFC 卡模拟（公交卡、门禁、付款） | 支付宝、微信 | 清单的 `nfc`（AID 组、类别）+ `nfc.apdu` 事件 / `nfc.reply`；系统卡包、复制门禁卡、快捷交通卡、默认付款应用（[30](30-nfc.md)） | 模拟（模拟控制器和读卡器；真机的 NCI 后端**未实现**） |

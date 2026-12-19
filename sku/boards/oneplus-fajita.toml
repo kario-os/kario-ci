@@ -148,7 +148,7 @@ alarm = "relative"
 # PID 1 pings it every 10 s (half of runtime less pretimeout), so a kernel
 # that stops scheduling resets the phone within 30 s (Android's
 # watchdogd: a 10 s interval, 20 s margin); the driver stops it across a
-# suspend (qcom_wdt_suspend). To confirm on the phone (47-6t-checklist-part1.md
+# suspend (qcom_wdt_suspend). To confirm on the phone (45-6t-checklist.md
 # §14.10). Its bark interrupt (sdm845.dtsi's GIC SPI 0, "wdt_bark") comes
 # pretimeout before the bite, and the kernel's governor panics there
 # (phone-pstore.cfg): the panic's record goes to pstore and the kernel

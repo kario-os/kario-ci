@@ -24,10 +24,12 @@ import (
 
 // The codecs that are hard to get right (ALAC, Monkey's Audio, WavPack,
 // DST) are ffmpeg's, run as a child process like mediad's video decoder:
-// ffmpeg is LGPL and stays a separate program. It decodes to 32-bit PCM
-// at the file's own rate and channels; a 16- or 24-bit source comes out
-// shifted left, so the samples are the file's exactly (bit-perfect
-// output stays possible). A goroutine keeps a few seconds decoded ahead,
+// ffmpeg is LGPL and stays a separate program. So are the patented lossy
+// ones phones play (AAC, AC-3, E-AC-3, AMR; openLossy), where the image
+// has them (11-platform-architecture.md §18.1). It decodes the lossless
+// ones to 32-bit PCM at the file's own rate and channels; a 16- or 24-bit
+// source comes out shifted left, so the samples are the file's exactly
+// (bit-perfect output stays possible). A goroutine keeps a few seconds decoded ahead,
 // which also starts the next track's decoder before the current one ends.
 // It runs in the decoders' sandbox (package media/decoder), reading only
 // what it is handed.
@@ -314,9 +316,9 @@ func (l *limited) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// openFFmpeg decodes ALAC, APE and WavPack files. A run decodes at most
-// to the file's end (the next tracks of a cue sheet's image take its
-// decoder over), so its CPU time is the file's length's.
+// openFFmpeg decodes ALAC, APE and WavPack files, and FLAC in MP4. A run
+// decodes at most to the file's end (the next tracks of a cue sheet's
+// image take its decoder over), so its CPU time is the file's length's.
 func openFFmpeg(path string, i musicfile.Info) (PCM, error) {
 	var sec float64
 	if i.Rate > 0 {
@@ -337,6 +339,36 @@ func openFFmpeg(path string, i musicfile.Info) (PCM, error) {
 	format := Format{Rate: i.Rate, Channels: i.Channels, Bits: bits, Float: i.Float}
 	d := newFF(format, i.Frames, func(at int64, p *producer) {
 		if _, err := runFFmpeg(p, dec, f, float64(at)/float64(i.Rate), i.Channels, nil, 0, 0); err != nil {
+			p.fail(err)
+		}
+	})
+	return &fileFF{ffPCM: d, f: f}, nil
+}
+
+// lossyRate is the rate openLossy's sound comes out at, in stereo.
+const lossyRate = 48000
+
+// openLossy decodes the lossy codecs Go's decoders do not (AAC, AC-3,
+// E-AC-3, AMR; MP3 and Opus in MP4, MPEG-2 MP3) to stereo at lossyRate:
+// the header's rate and channels are not always what the decoder gives
+// (HE-AAC's are its core's: half the rate, and mono under parametric
+// stereo), and a lossy file's own rate is no quality to keep bit for bit.
+func openLossy(path string, i musicfile.Info) (PCM, error) {
+	var sec float64
+	if i.Rate > 0 {
+		sec = float64(i.Frames) / float64(i.Rate)
+	}
+	dec, err := newFFDecoder(i.Codec, sec)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	extra := []string{"-ar", strconv.Itoa(lossyRate), "-ac", "2"}
+	d := newFF(Format{Rate: lossyRate, Channels: 2, Bits: 24}, int64(sec*lossyRate), func(at int64, p *producer) {
+		if _, err := runFFmpeg(p, dec, f, float64(at)/lossyRate, 2, extra, 0, 0); err != nil {
 			p.fail(err)
 		}
 	})

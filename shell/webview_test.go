@@ -90,7 +90,7 @@ func webEvents(a *App) ([]ui.WebState, error) {
 	return got, nil
 }
 
-// An image without the web view (the 6T's: 47 §14.29): the page says why
+// An image without the web view (the 6T's: 45 §14.29): the page says why
 // instead of "Opening the web page…" for ever, its app is told once per
 // page, the cause is logged once and the start is not tried at every frame.
 func TestWebViewMissingSaysWhy(t *testing.T) {

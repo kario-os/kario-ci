@@ -14,7 +14,7 @@ import (
 	"github.com/kario-os/kario/ui"
 )
 
-// Wi-Fi at boot (47-6t-checklist-part1.md §14.25). iwd joins a saved network by
+// Wi-Fi at boot (45-6t-checklist.md §14.25). iwd joins a saved network by
 // itself once its radio is up (autoconnect); the Shell watches that first
 // join of a boot and says in its log how it went and why ("wifi: at boot:").
 // Until it is over the Wi-Fi country waits (wifireg.go): a new country has

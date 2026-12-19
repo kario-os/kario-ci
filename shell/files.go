@@ -256,9 +256,19 @@ func (c *Core) saveFile(a *App, origin string, args ui.FileArgs, reply func(any,
 		onNo: func() { reply(nil, errors.New(ui.ErrCancelled)) }})
 }
 
-// playableVideo: a file the media library can play (mediad decodes WebM;
-// MP4's codecs are the device's hardware decoders', not implemented).
-func playableVideo(name string) bool { return strings.EqualFold(filepath.Ext(name), ".webm") }
+// videoExts are the containers of the video formats phones play
+// (11-platform-architecture.md §18.1), by the extension the album keeps:
+// WebM and Matroska, MP4 (QuickTime's .mov, Apple's .m4v), 3GP and
+// MPEG-TS as cameras write it (.mts, .m2ts; .ts is TypeScript's as
+// often). mediad's FFmpeg plays the codecs in them the image has
+// (media/codecs).
+var videoExts = []string{"webm", "mkv", "mp4", "m4v", "mov", "3gp", "3g2", "mts", "m2ts"}
+
+// videoExt: ext (without its dot, any case) is one of videoExts.
+func videoExt(ext string) bool { return slices.Contains(videoExts, strings.ToLower(ext)) }
+
+// playableVideo: a file the media library can play, by its name.
+func playableVideo(name string) bool { return videoExt(strings.TrimPrefix(filepath.Ext(name), ".")) }
 
 // offerVideo asks whether a video that came into Files goes into Pictures as
 // well, where the apps with the album permission see it.

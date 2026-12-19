@@ -13,7 +13,7 @@ import (
 )
 
 // webDebugEnv asks the web processes for a debug run (17-app-sandbox.md
-// §2.1, 47-6t-checklist-part1.md §14.29): set in the Shell's own environment, by
+// §2.1, 45-6t-checklist.md §14.29): set in the Shell's own environment, by
 // root only (a test boot's systemd.setenv=, systemctl set-environment on a
 // phone), never by default. Its words, separated by commas or spaces:
 //
@@ -86,7 +86,7 @@ func webEnvNames() []string {
 }
 
 // webEndFacts is what the kernel knows of a web process that ended, for
-// the Shell's log (47-6t-checklist-part1.md §14.29: report 017's crashes left no
+// the Shell's log (45-6t-checklist.md §14.29: report 017's crashes left no
 // core and no reason): the tree's group (its memory against its limit and
 // the OOM kills, its tasks against pids.max and the forks refused) and the
 // kernel's last lines naming WebKit's processes or a Landlock denial (a

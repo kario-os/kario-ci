@@ -8,7 +8,7 @@
 # (0002). As SIM cards come and go the modem object is torn down and made
 # anew, and signal handlers of the old one could run on freed memory (0003,
 # 0004). These are on ModemManager's main branch after 1.24.2
-# (47-6t-checklist-part1.md §14.20, §14.26). Not upstream: with a card in each of
+# (45-6t-checklist.md §14.20, §14.26). Not upstream: with a card in each of
 # the 6T's slots, both active, the second slot's SIM was taken for the
 # modem's while the session read the first's, and the modem was probed
 # again every few seconds (0005, issue 664); a QRTR port was reset through
@@ -27,7 +27,7 @@
 # unlocks it: no NMEA, no fix, and no XTRA servers to read; upstream
 # unlocks it at the modem's start (0010, 0011) and gives the engine the
 # time when it asks (0012), as the main snapshot Nura runs does
-# (47-6t-checklist-part1.md §14.30).
+# (45-6t-checklist.md §14.30).
 # A message the 6T's modem hands over unstored after it came over IMS
 # (VoLTE) was acknowledged on the default domain, and the IMS network
 # never got its acknowledgement; 0013 acknowledges it over IMS, as
@@ -42,12 +42,12 @@
 # still had its SIM: the status bar showed the network all that time
 # (owner, 2026-12-04). 0015 sets the modem's Sim to "/" as its card leaves,
 # before the probe, which phone-telephonyd shows as no SIM at once
-# (47-6t-checklist-part1.md §14.26; not upstream).
+# (45-6t-checklist.md §14.26; not upstream).
 # The new modem without a card failed only after its unlock check was asked
 # 7 times 2 s apart (at boot without a card too), and placed no emergency
 # call meanwhile; 0016 fails it at once when the slot status says no slot
 # has a card and the card status agrees, keeping the retries for a card
-# present but not ready (47-6t-checklist-part1.md §14.26; not upstream).
+# present but not ready (45-6t-checklist.md §14.26; not upstream).
 # Off the network ModemManager allows calls only to 112, 911, the SIM's
 # EF_ECC and without a SIM 000, 08, 110, 999, 118 and 119: China's 120 and
 # 122 were refused without a SIM (owner, 2026-12-05). Emergency numbers go
@@ -67,11 +67,11 @@
 # (0022). And when the unlock of 0011 or the registration of 0012 failed,
 # the warning took the QMI client for the modem's log object and crashed
 # (0023). All five are on the main branch after 1.24.2 and in the snapshot
-# Nura runs (47-6t-checklist-part1.md §14.30).
+# Nura runs (45-6t-checklist.md §14.30).
 # When the unlock request of 0011 got no answer (it timed out, or the modem
 # went away as it restarted), the error was freed, then read and freed
 # again: ModemManager could crash as the modem came back. 0024 frees it once,
-# and the one a "no permission" answer left too (47-6t-checklist-part1.md §14.30,
+# and the one a "no permission" answer left too (45-6t-checklist.md §14.30,
 # yocto/mm-loc-unlock-test.py). Main has the same code: 0024 stays past
 # OE's move until upstream takes it.
 # A text with a character outside the GSM 7-bit alphabet (Chinese, an
@@ -107,7 +107,7 @@
 # modem's indications, so an emergency call placed on it said "dialing"
 # until hung up, whether the other end answered or hung up. 0029 enables
 # them as ModemManager makes a locked or failed modem
-# (04-ui-language-telephonyd.md, emergency calls; 47-6t-checklist-part1.md
+# (04-ui-language-telephonyd.md, emergency calls; 45-6t-checklist.md
 # §14.20; not tried on a phone; upstream main sets them up only as it
 # enables the modem too).
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"

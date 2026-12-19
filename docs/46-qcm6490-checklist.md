@@ -1,6 +1,6 @@
 # QCM6490 参考机：第一块板子的真机待验证清单
 
-> 给连着第一块 QCM6490 板子（Quectel SG560D-CE 模组的样品，熔丝没烧，[24](24-sku-framework.md) §9）的电脑上的人或 agent。三部参考机（九宫格 `ref-t9-qcm6490-4g`、全键盘 `ref-qwerty-qcm6490-4g`、翻盖 `ref-flip-qcm6490-4g`）里，别的文档标着 **未上真机**、**未验证**、**未核实**、要板子才答得了的事，按第一块板子起来的次序排：调试串口和模组原来的引导程序、Kario 的 ABL、内核、屏和键盘、基带、声卡、QTEE、充电、挂起、NFC、工厂包。每项写跑什么、应该看到什么、证据存成哪个文件、结果记到哪、不要做什么。系统第一次起来以后的第一步是板子探针 `phone-boardprobe`（§1.5，2026-12-18）：一次跑完，每个部件答 PASS、FAIL 或 MISSING，再照它的答案一节节看。2026-12-14 照这棵树的文档和 kario-bsp 2026-12-13 的版本（后来发布了，这棵树 2026-12-19 起钉在 pin-4d202cb）写的；还没有板子，**没有一项跑过**，「应该」写的是文档预计的，不是结果。一加 6T 的清单在 [47](47-6t-checklist-part1.md)、[45](45-6t-checklist.md)。
+> 给连着第一块 QCM6490 板子（Quectel SG560D-CE 模组的样品，熔丝没烧，[24](24-sku-framework.md) §9）的电脑上的人或 agent。三部参考机（九宫格 `ref-t9-qcm6490-4g`、全键盘 `ref-qwerty-qcm6490-4g`、翻盖 `ref-flip-qcm6490-4g`）里，别的文档标着 **未上真机**、**未验证**、**未核实**、要板子才答得了的事，按第一块板子起来的次序排：调试串口和模组原来的引导程序、Kario 的 ABL、内核、屏和键盘、基带、声卡、QTEE、充电、挂起、NFC、工厂包。每项写跑什么、应该看到什么、证据存成哪个文件、结果记到哪、不要做什么。系统第一次起来以后的第一步是板子探针 `phone-boardprobe`（§1.5，2026-12-18）：一次跑完，每个部件答 PASS、FAIL 或 MISSING，再照它的答案一节节看。2026-12-14 照这棵树的文档和 kario-bsp 2026-12-13 的版本（后来发布了，这棵树 2026-12-19 起钉在 pin-4d202cb）写的；还没有板子，**没有一项跑过**，「应该」写的是文档预计的，不是结果。一加 6T 的清单在 [45](45-6t-checklist.md)。
 
 ## 1. 先读：要什么、怎么跑、记在哪、不要做什么
 
@@ -157,7 +157,7 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 
 ### 3.4 A/B 槽：选槽、数次数、退回
 
-- 跑：`fastboot getvar current-slot`，两个槽各自的 `slot-successful:`、`slot-retry-count:`、`slot-unbootable:`；系统里 `phone-abslot slots`、`cat /var/lib/slots/boot`。坏槽：解锁着 `fastboot erase boot_a`、`fastboot --set-active=a`、重启，串口录着，数 ABL 试了几次 a、什么时候换回 b；然后把 `boot_a` 写回（`flash boot_a boot.img`）。再照 [47](47-6t-checklist-part1.md) §14.13 装一次更新包（RAUC 写另一个槽、换过去、标好）。
+- 跑：`fastboot getvar current-slot`，两个槽各自的 `slot-successful:`、`slot-retry-count:`、`slot-unbootable:`；系统里 `phone-abslot slots`、`cat /var/lib/slots/boot`。坏槽：解锁着 `fastboot erase boot_a`、`fastboot --set-active=a`、重启，串口录着，数 ABL 试了几次 a、什么时候换回 b；然后把 `boot_a` 写回（`flash boot_a boot.img`）。再照 [45](45-6t-checklist.md) §14.13 装一次更新包（RAUC 写另一个槽、换过去、标好）。
 - 应该：槽在 `boot_a/b` 的 GPT 属性里（`slots = "abl"`，RAUC 用 `rauc-abl`）：新写的槽在试用（`successful: no`，有次数），起来、健康检查过了才标好；ABL 认出 a 起不来，换到标好的 b（[43](43-phone-partitions.md) §3.3；是马上标 `unbootable` 还是先扣完次数，记下来）；`phone-abslot` 读到的和 fastboot 说的一样；更新以后起的是新槽，标好以后才提回滚号（§3.5）。
 - 证据：`slots.txt`（每一步的 `getvar` 和 `phone-abslot slots`）、`uart-slots.log`。
 - 记到：[43](43-phone-partitions.md) §8.8.4 表「选槽、数次数、退回」一行（要板子才知道的：ABL 真的这样做）、[43](43-phone-partitions.md) §8.3 表「新系统起不来时回去」一行；[43](43-phone-partitions.md) §3.3（ABL 照这样换槽**未核实**，**未上真机**）。
@@ -195,7 +195,7 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 - 应该：`none [integrity] confidentiality`；`PHONE-MODULES: PASS`；`Lockdown:` 只有 module-check.sh 的副本那一次；`lsmod` 里有 `qcomtee` 和基带、DSP、Wi-Fi、声卡的模块（固件在时）；签名者是 `Kario kernel modules (development)`。
 - 证据：`lockdown.txt`。
 - 记到：[24](24-sku-framework.md) §9.12「查过的」一句（模块签名的检查在构建上过了，**未上真机**）；[17](17-app-sandbox.md) §7 的表那一行写上 lockdown。
-- 不要：拿别的构建目录的 `userdata` 配这个启动镜像（模块的钥匙跟着构建目录，全部加载不了，[47](47-6t-checklist-part1.md) §14.12）；`echo none > /sys/kernel/security/lockdown`。
+- 不要：拿别的构建目录的 `userdata` 配这个启动镜像（模块的钥匙跟着构建目录，全部加载不了，[45](45-6t-checklist.md) §14.12）；`echo none > /sys/kernel/security/lockdown`。
 
 ### 4.4 看门狗
 
@@ -229,7 +229,7 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 - 应该：TCA8418 在 i2c9 的 0x34 上探测到，中断是 GPIO 77；九宫格 5×5、全键盘 8×8 每个键都对；电源键和音量下是 PMK8350 的（`pm8941_pwrkey` 一类），音量上是 `gpio-keys`；键盘背光跟着按键亮。
 - 证据：`keys.txt`（输入设备的列表、每个键对不对）。
 - 记到：[24](24-sku-framework.md) §9.4 表「键盘」「接线」两行（中断 GPIO 77 **未验证**）；[24](24-sku-framework.md) §9.3 表「电源键、音量减」「音量加」「通知灯、键盘背光」三行（**未验证**）；板子文件的 `unverified` 删 `wiring.keypad_irq`、`keyboard_backlight`、`leds.notify`（翻盖的文件没有这一个）。
-- 不要：拿蓝牙或 USB 键盘的结果当成板子的键盘（6T 只能那样试，[47](47-6t-checklist-part1.md) §14.11）。
+- 不要：拿蓝牙或 USB 键盘的结果当成板子的键盘（6T 只能那样试，[45](45-6t-checklist.md) §14.11）。
 
 ### 5.3 开机时按住的键，ABL 和救援模式的画面（每部）
 
@@ -267,8 +267,8 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 
 ### 6.2 SIM 卡、注册、电话、短信、移动数据
 
-- 跑：插着 SIM 卡，在屏上的 Shell 里照 [47](47-6t-checklist-part1.md) §14.6 的做法（同样是 ModemManager 的后端）：注册上网络、给第二部手机打电话和接电话、收发短信、开移动数据（`ping` 一个地址、打开网页）、VoLTE（81voltd）、定位（ModemManager 的 GNSS）。有几家的卡试几家（中国移动、联通、电信、广电）；每通电话时记下 `mmcli -m 0` 的 `access tech`、`ue mode of operation` 和 `qmicli -d qrtr://0 --nas-get-serving-system` 的 CS 一项（[47](47-6t-checklist-part1.md) §14.20 的读法）。通话的声音在 §7.3。
-- 应该：照 [47](47-6t-checklist-part1.md) §14.6；VoLTE 注册上（板子的 `ims = "81voltd"`）；定位出位置（`gnss = "modemmanager"`）。-CE 没有 GSM（[24](24-sku-framework.md) §9.2.3）：[47](47-6t-checklist-part1.md) §14.6 说的「没有 VoLTE 时要有 2G、3G 的语音网才打得了电话」在这里不成立，IMS 没注册上时哪家的卡都打不了电话（中国移动的也一样，打不通时照 [47](47-6t-checklist-part1.md) §14.21 看 IMS 的注册）；`access tech` 不会是 `gsm`。
+- 跑：插着 SIM 卡，在屏上的 Shell 里照 [45](45-6t-checklist.md) §14.6 的做法（同样是 ModemManager 的后端）：注册上网络、给第二部手机打电话和接电话、收发短信、开移动数据（`ping` 一个地址、打开网页）、VoLTE（81voltd）、定位（ModemManager 的 GNSS）。有几家的卡试几家（中国移动、联通、电信、广电）；每通电话时记下 `mmcli -m 0` 的 `access tech`、`ue mode of operation` 和 `qmicli -d qrtr://0 --nas-get-serving-system` 的 CS 一项（[45](45-6t-checklist.md) §14.20 的读法）。通话的声音在 §7.3。
+- 应该：照 [45](45-6t-checklist.md) §14.6；VoLTE 注册上（板子的 `ims = "81voltd"`）；定位出位置（`gnss = "modemmanager"`）。-CE 没有 GSM（[24](24-sku-framework.md) §9.2.3）：[45](45-6t-checklist.md) §14.6 说的「没有 VoLTE 时要有 2G、3G 的语音网才打得了电话」在这里不成立，IMS 没注册上时哪家的卡都打不了电话（中国移动的也一样，打不通时照 [45](45-6t-checklist.md) §14.21 看 IMS 的注册）；`access tech` 不会是 `gsm`。
 - 证据：`calls.txt`（每一项 ✓ 或 ✗ 和现象，运营商、网络制式，IMS 的注册）。
 - 记到：[24](24-sku-framework.md) §9.3 表「基带和它的 GNSS」「移动数据」两行；板子文件的 `unverified` 删 `ims`、`gnss`。
 - 不要：拨紧急号码（-CE 上紧急电话只走 IMS 的紧急呼叫或 WCDMA，[24](24-sku-framework.md) §9.2.3：通不通要在有网络模拟器的实验室里试，**未验证**）；PIN 码输错一次以上。
@@ -302,7 +302,7 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 ### 7.3 q6voiced 和通话的声音
 
 - 跑：`systemctl status q6voiced`；`journalctl -u q6voiced`；给第二部手机打电话（§6.2），接通、开免提、静音、挂断，每一步 `cat /run/phone/audiod-ucm.json`、`journalctl -u phone-audiod | grep 'call routing'`。
-- 应该：九宫格、全键盘：内核有 q6voice，底板的树有 `VoiceMMode1`（[24](24-sku-framework.md) §9.13.4 第 3 条），照 [47](47-6t-checklist-part1.md) §14.5、§14.20 的做法试听筒、免提、静音、通话音量。翻盖：底板的树没有 WCD9370，`Voice Call` 停在第一个没有的控件上（audiod 写进日志），通话接得通、没有声音，挂断后媒体照常（[24](24-sku-framework.md) §9.13.4 第 2 条）。q6voiced 打不开 `hw:0,3` 时把它的日志记下来。
+- 应该：九宫格、全键盘：内核有 q6voice，底板的树有 `VoiceMMode1`（[24](24-sku-framework.md) §9.13.4 第 3 条），照 [45](45-6t-checklist.md) §14.5、§14.20 的做法试听筒、免提、静音、通话音量。翻盖：底板的树没有 WCD9370，`Voice Call` 停在第一个没有的控件上（audiod 写进日志），通话接得通、没有声音，挂断后媒体照常（[24](24-sku-framework.md) §9.13.4 第 2 条）。q6voiced 打不开 `hw:0,3` 时把它的日志记下来。
 - 证据：`q6voiced.txt`。
 - 记到：[24](24-sku-framework.md) §9.13.4 第 4、6 条；[24](24-sku-framework.md) §9.3 表「声卡」一行（通话的声音**未实现**）。
 - 不要：把翻盖上通话没声音记成新问题（预计的，等翻盖的原理图和底板的树里的 WCD9370）。
@@ -403,7 +403,7 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 - 应该，充电器的通知（**推断**）：`qcom-battmgr-bat` 的 `event_count` 涨的数除以小时数，是固件每小时报几次电量，这些都不叫醒手机；拔着线的一夜 `pmic_glink.power-supply.0` 的 `event_count` 一直是 0：每涨一个都是没插充电器时来的一个通知，也是一次唤醒（每天一次约 0.003 mA，一天 96 次 0.29 mA，[24](24-sku-framework.md) §9.10.10「哪些情况会达不到」）。插着充电器的那一夜，它叫醒手机的次数记下来（那些电是充电器出的，不是电池）。
 - 证据：`standby-report.txt`、`standby-current.txt`（量的条件和数：驻留的制式、频段、网络给的寻呼周期，和电流一起记）；`ab-syncstate.txt`、`ab-sound.txt`（每个对照小时的待机报告 zip、前后的 `qcom_stats` 和电流；`ab-syncstate.txt` 还有带着那个变量那次开机的 `/proc/cmdline`、`Forcing sync_state` 那几行和 `state_synced` 的列表；`ab-sound.txt` 还有两次开机各自的 `LPASS_HW_*` 计数、`runtime_status` 和放音、通话、录音好不好用）；`charger-notifications.txt`（两夜每个唤醒源睡前、早上的 `event_count`，插着充电器那一夜叫醒的次数）。
 - 记到：[28](28-battery.md) §5.2 的状态（**未上真机**）、[28](28-battery.md) §13.4 表（加一列 QCM6490）；[24](24-sku-framework.md) §9.10.10 的表（照量的数改，**估计**换成量的）；[28](28-battery.md) §13.2「QCM6490 的电源路径」（每个对照小时动了什么）；充电器的通知记到 [28](28-battery.md) §13.2「QCM6490 的电源路径」的「充电器叫醒」和 §10「QCM6490 的手机」的「唤醒」、[24](24-sku-framework.md) §9.10.10「软件上必须成立的」第 2 条（没插充电器时有通知，就照量的次数加进「哪些情况会达不到」）；量的数交给负责人记进验证基线（§1.3）。
-- 不要：量的时候接着 USB 或串口的电源脚；把一夜的数直接当成七天的结论（写清条件）；像 6T 那样把 ADSP 停一小时（[47](47-6t-checklist-part1.md) §14.19）：QCM6490 上电池的电量计、充电和 USB-C（`pmic_glink`）也在它上面跑。
+- 不要：量的时候接着 USB 或串口的电源脚；把一夜的数直接当成七天的结论（写清条件）；像 6T 那样把 ADSP 停一小时（[45](45-6t-checklist.md) §14.19）：QCM6490 上电池的电量计、充电和 USB-C（`pmic_glink`）也在它上面跑。
 
 ## 11. NFC 和 eSE（SN220）
 
@@ -474,7 +474,7 @@ nfcd 经 eSE 自己的 SPI 开通道是 2026-12-15 写的，只对着假 eSE 测
 
 ### 12.3 工厂模式和出厂标记
 
-- 跑：刚刷完、没有出厂标记的开机（§12.2，或 §3.2 的第一次开机）：`cat /proc/cmdline`；`ls -l /var/lib/phone/factory/`；`phone-factory-test --auto --out /tmp/factory-auto.json; echo exit=$?`（照 [47](47-6t-checklist-part1.md) §14.24 的做法）；工厂画面上逐项试（SKU 的计划里有 `audio.ucm` 和 `microphone`，[24](24-sku-framework.md) §9.13.3）；`fastboot getvar slot-successful:<槽>`。最后 `fastboot oem kario-ship`，开机。
+- 跑：刚刷完、没有出厂标记的开机（§12.2，或 §3.2 的第一次开机）：`cat /proc/cmdline`；`ls -l /var/lib/phone/factory/`；`phone-factory-test --auto --out /tmp/factory-auto.json; echo exit=$?`（照 [45](45-6t-checklist.md) §14.24 的做法）；工厂画面上逐项试（SKU 的计划里有 `audio.ucm` 和 `microphone`，[24](24-sku-framework.md) §9.13.3）；`fastboot getvar slot-successful:<槽>`。最后 `fastboot oem kario-ship`，开机。
 - 应该：命令行有 `kario.factory=1`；Shell 只有工厂测试的画面（[31](31-lock-and-biometrics.md) §13.4）；`phone-factory-test` 按这个 SKU 的计划跑完（[40](40-testing.md) §10）；工厂画面起来以后槽标成好的（[43](43-phone-partitions.md) §8.2）；`oem kario-ship` 以后不再进工厂模式。
 - 证据：`factory-mode.txt`、`factory-auto.json`（只放在结果目录里）。
 - 记到：[40](40-testing.md) §10.6（一加 6T 那一行是**未上真机**，加一行 QCM6490 参考机）；[43](43-phone-partitions.md) §8.2 表「工厂、救援的开机」一行、[43](43-phone-partitions.md) §8.6 表「出厂标记」一行。
@@ -509,7 +509,17 @@ nfcd 经 eSE 自己的 SPI 开通道是 2026-12-15 写的，只对着假 eSE 测
 - 记到：[24](24-sku-framework.md) §9.12 的「网页里的视频」那一条和 [14](14-tui-route-and-app-framework.md) §5「网页里的视频」（QCM6490 的「**未上真机**」），中文和英文一起改；带网页视图的镜像多大、`super` 还剩多少（[43](43-phone-partitions.md)；这块板子第一个带它的镜像）。
 - 不要：在网站上登录。
 
+### 13.3 手机放的各个格式在网页里放得出来；Venus 认哪些格式
+
+[11](11-platform-architecture.md) §18.1：手机放的格式由镜像里同一份 FFmpeg 解，网页的 H.264、HEVC、VP8、VP9 有 Venus 时由 Venus 解。照 6.18.54 的 venus 驱动给 Venus 6xx 的表（**推断**）：解 H.264、HEVC、VP8、VP9（还有 MPEG-2），编 H.264、HEVC（还有 VP8）；AV1、MPEG-4 Part 2、H.263 都不解。实际认哪些还要看 Quectel 交付的固件（13.1）。
+
+- 跑：13.2 之后，在这块板子上做 [45](45-6t-checklist.md) §14.137 的第 1、3、4 步（测试片放到 `/run/phone-testmedia`，浏览器里的 `http://127.0.0.1:8791/web-test/formats/`，网页进程的 GStreamer 注册表里的 `v4l2…dec`）。相册的视频和音乐那两个自测用例（§14.137 第 2 步）要一个在板子上跑自测的办法，本清单还没有：不做。
+- 应该：标题最后是 `Formats: all 30 as expected`；注册表里 `v4l2h264dec`、`v4l2h265dec`、`v4l2vp8dec`、`v4l2vp9dec`（也许还有 `v4l2mpeg2dec`），没有 `…enc`。
+- 证据：`formats.txt`（最后的标题、`journalctl` 里 `web-test formats` 的行、注册表的那几行）。
+- 记到：[11](11-platform-architecture.md) §18.1 表里 SoC 那一列 QCM6490 的「**推断**」，中文和英文一起改。
+- 不要：把测试片拷进板子的存储。
+
 ## 14. 还没写进这份清单的、第一块板子答不了的
 
-- 还没写的项（各自一步，写法照上面）：Wi-Fi 和蓝牙（WCN6750）、两颗摄像头和对焦、光线距离、加速度计和振动（都在 [24](24-sku-framework.md) §9.3 的表里，**未验证**）、3.5 mm 耳机（Kario **未实现**，[24](24-sku-framework.md) §9.13.4 第 5 条）、phone-paint 的 GPU 路（`paint_gpu` 是 `off`，[24](24-sku-framework.md) §9.12；网页在 GPU 上合成是 §5.5）、系统更新的整条路（[47](47-6t-checklist-part1.md) §14.13，本清单的 §3.4 只装了一次更新包）、上次重启的原因和 pstore（[45](45-6t-checklist.md) §14.52）。
+- 还没写的项（各自一步，写法照上面）：Wi-Fi 和蓝牙（WCN6750）、两颗摄像头和对焦、光线距离、加速度计和振动（都在 [24](24-sku-framework.md) §9.3 的表里，**未验证**）、3.5 mm 耳机（Kario **未实现**，[24](24-sku-framework.md) §9.13.4 第 5 条）、phone-paint 的 GPU 路（`paint_gpu` 是 `off`，[24](24-sku-framework.md) §9.12；网页在 GPU 上合成是 §5.5）、系统更新的整条路（[45](45-6t-checklist.md) §14.13，本清单的 §3.4 只装了一次更新包）、上次重启的原因和 pstore（[45](45-6t-checklist.md) §14.52）。
 - 第一块板子答不了的：烧了熔丝的整条链（Sectools、HSM 里的 OEM 密钥、VIP 的摘要表，[43](43-phone-partitions.md) §8.8.4 表「熔丝、OEM 签的整条链」「签名」两行）；翻盖的外屏画面和 OK 键的指纹（Kario **未实现**，[24](24-sku-framework.md) §9.10.9、§9.10.5）；通话的声音（等内核的 q6voice，§7.3）；关机充电（§9.3，abl-kario 的 0010 没编过）；看门狗（等 Gunyah 的驱动，§4.4）；应用经 OMAPI 到 eSE（nfcd 经 `/dev/p73` 的通道 Kario **未实现**，[30](30-nfc.md) §6.4）。

@@ -80,7 +80,7 @@ CAPI_TAR := yocto/meta-phone/recipes-phone/phone-capi/files/phone-capi-src.tar.g
 HAL_TAR := yocto/meta-phone/recipes-phone/phone-halhost/files/phone-halhost-src.tar.gz
 TEE_TAR := yocto/meta-phone/dynamic-layers/meta-arm/recipes-security/phone-tee/files/phone-tee-src.tar.gz
 
-.PHONY: all build telephonyd capi halhost radio-selftest lsp run preview selftest selftest-baselines pixel-baselines test license-check vendor doctor gomods src-conf paint gui gui-selftest skins renderer cts pixel-selftest webview-dev web-selftest web-sandbox-test yocto-src yocto-build yocto-selftest yocto-gki-test yocto-gui yocto-gui-gpu yocto-web-test yocto-web-build yocto-bench yocto-stress yocto-run yocto-vnc sku-check bsp-fetch kernel-fetch sku-gen sku ota-keys yocto-bundle yocto-ota-test yocto-ota-cut-test yocto-ota-stall-test yocto-userdata-test yocto-fwparts-test yocto-super-test yocto-uboot-test yocto-tee-test yocto-radio-test yocto-fajita-uboot yocto-charger-test yocto-lastboot-test yocto-statecut-test yocto-fulldata-test yocto-statepart-test yocto-wiperepair-test yocto-rescueerase-test yocto-shellwatchdog-test yocto-stoptimeout-test yocto-servicepaths-test yocto-rescue-test yocto-ota-base yocto-ota-delta yocto-ota-release yocto-cloud-test mm-selftest publish clean
+.PHONY: all build telephonyd capi halhost radio-selftest lsp run preview selftest selftest-baselines pixel-baselines test license-check vendor doctor gomods src-conf paint gui gui-selftest skins renderer cts pixel-selftest webview-dev web-selftest web-sandbox-test yocto-src yocto-build testmedia yocto-selftest yocto-gki-test yocto-gui yocto-gui-gpu yocto-web-test yocto-web-build yocto-bench yocto-stress yocto-run yocto-vnc sku-check bsp-fetch kernel-fetch sku-gen sku ota-keys yocto-bundle yocto-ota-test yocto-ota-cut-test yocto-ota-stall-test yocto-userdata-test yocto-fwparts-test yocto-super-test yocto-uboot-test yocto-tee-test yocto-radio-test yocto-fajita-uboot yocto-charger-test yocto-lastboot-test yocto-statecut-test yocto-fulldata-test yocto-statepart-test yocto-wiperepair-test yocto-rescueerase-test yocto-shellwatchdog-test yocto-stoptimeout-test yocto-servicepaths-test yocto-rescue-test yocto-ota-base yocto-ota-delta yocto-ota-release yocto-cloud-test mm-selftest publish clean
 
 all: build
 
@@ -786,7 +786,7 @@ web-selftest: build renderer webview-dev
 	    --gui $(RENDERER) --device bar-t9 --pixel-dir build/pixel-web
 
 # The web view in the Shell's sandbox on the OnePlus 6T's Mesa, without a
-# GPU (shell/websandbox_test.go, 47 §14.29). The container's network gives
+# GPU (shell/websandbox_test.go, 45 §14.29). The container's network gives
 # it an address and a default route, as a phone online has (without them
 # glibc looks no name up); the tests' names come from their own resolver.
 web-sandbox-test: webview-dev
@@ -856,6 +856,12 @@ web-gpu-test: webview-dev
 yocto-build: version-conf yocto-src
 	$(KASCMD) build $(KASCONF)$(VERSIONCONF)
 
+# The media formats' clips (media/testmedia, 40-testing.md §16), made by
+# this computer's ffmpeg (without one: none, and their cases skip), as the
+# tar yocto/qemu-selftest.sh gives the machines as a disk.
+testmedia:
+	$(GO) run ./tools/testmedia -tar $(WORK)/build/testmedia.tar
+
 # Boots the image in QEMU with phone.selftest=1; the image runs the same
 # scenario at boot, prints PHONE-SELFTEST-RESULT and powers off; its parts
 # on several emulators at once (at most SELFTEST_VMS, default from the
@@ -871,7 +877,7 @@ yocto-build: version-conf yocto-src
 # as YOCTO_JOBS is: rootless podman's container does not see the user's
 # memory limit.
 SELFTEST_VMS ?= $(shell python3 yocto/selftest-plan.py --machines shell/selftest.script shell/cts.script)
-yocto-selftest: build sku-gen src-conf
+yocto-selftest: build sku-gen src-conf testmedia
 	$(KASCMD) shell $(KASCONF) -c '$(if $(ONLY),PHONE_SELFTEST_ONLY=$(shell printf %s '$(ONLY)' | od -An -tx1 | tr -d ' \n') )$(if $(SELFTEST_ENV),PHONE_SELFTEST_ENV=$(shell printf %s '$(SELFTEST_ENV)' | od -An -tx1 | tr -d ' \n') )$(if $(SELFTEST_MEM),PHONE_SELFTEST_MEM=$(SELFTEST_MEM) )PHONE_SELFTEST_VMS=$(SELFTEST_VMS) sh $(KAS_KARIO)/yocto/qemu-selftest.sh'
 	$(if $(ONLY),,python3 yocto/audio-check.py $(WORK)/build/selftest/vm*/audio.wav)
 	$(if $(ONLY),,$(PREFIX)/bin/phone-cts-verify --root-beside $(WORK)/build/selftest/vm*/cts-device.json)
@@ -929,7 +935,7 @@ yocto-gui-gpu: sku-gen src-conf
 # runs (d-core+noseccomp: PHONE_WEBVIEW_DEBUG=core,noseccomp).
 KAS_WEBTEST ?= yocto/kas/web-test.yml
 WEB_RUNS ?=
-yocto-web-test:
+yocto-web-test: testmedia
 	$(MAKE) yocto-build KASEXTRA=$(KAS_WEBTEST)$(if $(KASEXTRA),:$(KASEXTRA))
 	$(KASCMD) shell $(KASFILE)$(if $(SKUYML),:$(SKUYML))$(SRCCONF):$(KAS_WEBTEST)$(if $(KASEXTRA),:$(KASEXTRA)) \
 	    -c 'PHONE_WEB_RUNS="$(WEB_RUNS)" sh $(KAS_KARIO)/yocto/qemu-web.sh'
@@ -1163,7 +1169,7 @@ yocto-lastboot-test: sku-gen src-conf
 	$(KASCMD) shell $(KASCONF) -c 'sh $(KAS_KARIO)/yocto/qemu-lastboot.sh'
 
 # Power cuts in the middle of state writes on QEMU (11-platform-architecture.md
-# §17, 47-6t-checklist-part1.md §14.41): a boot for each cut (sysrq b) at a point of
+# §17, 45-6t-checklist.md §14.41): a boot for each cut (sysrq b) at a point of
 # package statefile's writes, of files written in place the old way, or at a
 # random moment among rounds of writes; the boot after each checks what it
 # left as the readers read it.

@@ -81,7 +81,12 @@ echo "booting $machine (TCG, no KVM for aarch64 on x86); logs: $runs/vm*/console
 # run fails. A second virtio disk holds a partition named frp
 # (qemu-frp.py), where phone-oemunlock keeps "Allow OEM unlocking": the
 # root file system is the first (/dev/vda), and snapshot keeps both
-# images as they were.
+# images as they were. A third, when make testmedia wrote it, is the test
+# media (media/testmedia's clips, made by the host's ffmpeg), a tar that
+# selftest-boot.sh finds by its serial and unpacks; without it the media
+# formats' cases skip.
+media=
+[ -s /work/build/testmedia.tar ] && media=" -drive id=media,file=/work/build/testmedia.tar,if=none,format=raw -device virtio-blk-pci,drive=media,serial=testmedia"
 boot() {
 	params="phone.selftest=1 mac80211_hwsim.radios=3 printk.devkmsg=on systemd.setenv=PHONE_SELFTEST_BUTTONS=power systemd.setenv=PHONE_SELFTEST_TOUCH=1 systemd.setenv=PHONE_SELFTEST_USB_PLUG=1 systemd.setenv=PHONE_SELFTEST_LID=1${only:+ phone.selftest-only=$only}${extra_env:+ phone.selftest-env=$extra_env}"
 	if [ -n "$2" ]; then
@@ -90,7 +95,7 @@ boot() {
 	fi
 	start=$(date +%s)
 	timeout "$4" runqemu "$conf" "$rootfs" nographic slirp snapshot bootparams="$params" \
-		qemuparams="-audiodev wav,id=snd0,path=$1/audio.wav -device virtio-sound-pci,audiodev=snd0 -device i6300esb -drive if=virtio,format=raw,file=$1/frp.img -monitor unix:$1/monitor.sock,server,nowait -qmp unix:$1/qmp.sock,server,nowait${mem:+ -m $mem}" </dev/null >"$1/console.log" 2>&1 &
+		qemuparams="-audiodev wav,id=snd0,path=$1/audio.wav -device virtio-sound-pci,audiodev=snd0 -device i6300esb -drive if=virtio,format=raw,file=$1/frp.img -monitor unix:$1/monitor.sock,server,nowait -qmp unix:$1/qmp.sock,server,nowait${mem:+ -m $mem}$media" </dev/null >"$1/console.log" 2>&1 &
 	qemu=$!
 	python3 "$here"/qemu-buttons.py "$1/console.log" "$1/monitor.sock" "$qemu" "$1/qmp.sock" > "$1/buttons.log" &
 	buttons=$!

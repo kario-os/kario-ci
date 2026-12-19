@@ -294,7 +294,8 @@ func TestWebTestVideo(t *testing.T) {
 	page := get("/web-test/video/", "")
 	for _, want := range []string{`<video src="/web-test/clip.webm" preload="auto" autoplay muted`,
 		`<video src="/web-test/clip-vp9.webm" preload="auto" autoplay muted`, `'video/webm; codecs="vp9, opus"'`,
-		`const never = [["AV1", 'video/webm; codecs="av01.0.05M.08"']];`, "e.currentTime > 0.5 && e.readyState >= 2", `"WebM played: VP8, VP9+Opus"`} {
+		`["AV1", 'video/webm; codecs="av01.0.05M.08"']];`, `const never = [["Theora", 'video/ogg; codecs="theora"']];`,
+		"e.currentTime > 0.5 && e.readyState >= 2", `"WebM played: VP8, VP9+Opus"`} {
 		if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), want) {
 			t.Errorf("/web-test/video/: %d, lacks %s", page.Code, want)
 		}

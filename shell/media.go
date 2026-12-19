@@ -47,7 +47,7 @@ type mediaItem struct {
 	H      int      `json:"h"`
 	At     int64    `json:"at"`
 	Size   int64    `json:"size"`
-	Ext    string   `json:"ext,omitempty"`    // png | jpg | gif | webp | bmp | heic | avif | webm | mp4 ("" from before JPEG support: png)
+	Ext    string   `json:"ext,omitempty"`    // png | jpg | gif | webp | bmp | heic | avif, or one of videoExts ("" from before JPEG support: png)
 	DurMS  int64    `json:"dur_ms,omitempty"` // videos
 	Grants []string `json:"grants,omitempty"` // apps the user handed it to
 	From   string   `json:"from,omitempty"`   // the HEIC or AVIF photo this is the JPEG copy of (shareJPEG)
@@ -60,7 +60,7 @@ type mediaItem struct {
 
 // video: a video, not a photo. Its size, length and still (the thumbnail)
 // come from mediad (probeVideos); W is 0 until then.
-func (it *mediaItem) video() bool { return it.Ext == "webm" || it.Ext == "mp4" }
+func (it *mediaItem) video() bool { return videoExt(it.Ext) }
 
 func (it *mediaItem) ext() string {
 	if it.Ext == "" {
@@ -239,7 +239,8 @@ var albumExt = map[string]string{"png": "png", "jpeg": "jpg", "gif": "gif", "web
 
 // albumMime is the type of each extension of the library's files.
 var albumMime = map[string]string{"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp",
-	"heic": "image/heic", "avif": "image/avif", "webm": "video/webm", "mp4": "video/mp4"}
+	"heic": "image/heic", "avif": "image/avif", "webm": "video/webm", "mkv": "video/x-matroska", "mp4": "video/mp4", "m4v": "video/x-m4v",
+	"mov": "video/quicktime", "3gp": "video/3gpp", "3g2": "video/3gpp2", "mts": "video/mp2t", "m2ts": "video/mp2t"}
 
 // decodeAlbum decodes a photo of the album whose header (format, sides)
 // is checked against what the album takes before anything is allocated
@@ -477,7 +478,8 @@ func (m *mediaStore) storePhoto(raw []byte, name string, at time.Time) (*mediaIt
 }
 
 // addVideo copies a video into the library; probeVideos fills in the rest.
-// ext is its container (webm), the file at path may have no extension.
+// ext is its container (one of videoExts), the file at path may have no
+// extension.
 func (m *mediaStore) addVideo(path, name, ext string, at time.Time) (*mediaItem, error) {
 	if m.locked {
 		return nil, errCredentialLocked()

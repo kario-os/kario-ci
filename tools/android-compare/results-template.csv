@@ -63,7 +63,7 @@ standby.delivery_s,standby,"Spot checks: sent to shown in the notification, medi
 update.kernel,updates,Kernel version,,uname (kit facts),uname -r
 update.os,updates,System and version,,os-release (kit facts),getprop ro.build.version.release
 update.patch,updates,Security patch level or image date,,image build date (by hand),getprop ro.build.version.security_patch
-update.ab,updates,A/B updates (install in the background; roll back),,by hand (47-6t-checklist-part1.md §14.13),getprop ro.build.ab_update
+update.ab,updates,A/B updates (install in the background; roll back),,by hand (45-6t-checklist.md §14.13),getprop ro.build.ab_update
 update.promise,updates,Updates the vendor promises,,by hand,by hand (vendor's page)
 update.last,updates,Latest update offered (date),,by hand,by hand (Settings > System update)
 facts.model,facts,Phone,,kit facts,getprop ro.product.model

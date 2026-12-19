@@ -18,7 +18,7 @@
 - every patch beside a recipe is in the SRC_URI of a recipe or append
   there, and every patch they name is there: do_patch applies only what
   SRC_URI names, so a patch left out never reaches the image and nothing
-  says so (a backport of ModemManager's location fixes, 47-6t-checklist-part1.md
+  says so (a backport of ModemManager's location fixes, 45-6t-checklist.md
   §14.30), and a name without its file stops do_fetch;
 - what a recipe fetches over the network is pinned: a git repository to a
   commit (SRCREV, or SRCREV_<name>; AUTOREV is none), a download to its

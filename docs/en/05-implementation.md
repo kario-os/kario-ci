@@ -119,7 +119,7 @@ Status: the Shell is now a general-purpose `phone.Ui` renderer, and the three ph
 
 **Acceptance:** call audio quality is acceptable; the battery level is shown correctly.
 
-**Current state**: phone-audiod switches the call's sound by UCM ([20](20-audio.md)); on the 6T the modem's voice goes through q6voiced (kario-bsp): the earpiece had sound on report 009, the speakerphone gave none then, changed, **not tried on a phone** ([47](47-6t-checklist-part1.md) §14.27). The Shell reads `power_supply` through `hal/power`, without upower and without a `phone.Power` ([28](28-battery.md)).
+**Current state**: phone-audiod switches the call's sound by UCM ([20](20-audio.md)); on the 6T the modem's voice goes through q6voiced (kario-bsp): the earpiece had sound on report 009, the speakerphone gave none then, changed, **not tried on a phone** ([45](45-6t-checklist.md) §14.27). The Shell reads `power_supply` through `hal/power`, without upower and without a `phone.Power` ([28](28-battery.md)).
 
 ---
 

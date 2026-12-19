@@ -481,7 +481,7 @@ int main(int argc, char **argv) {
      * the settings); frames leave through shared memory either way. Asked
      * for, Mesa goes straight to it: the shared-memory compositor names no
      * device, and Mesa 26 then tries Zink, whose Vulkan loader the phone
-     * has not (47 §14.29). A debug run's own value of either stays. */
+     * has not (45 §14.29). A debug run's own value of either stays. */
     gboolean cpu_paint = !gpu && !debug_word("gpu-paint"), soft = soft_gl || (!gpu && !debug_word("gl-hw"));
     if (cpu_paint)
         g_setenv("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1", FALSE);

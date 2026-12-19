@@ -13,6 +13,7 @@ import (
 
 	"github.com/kario-os/kario/audio/dsd"
 	"github.com/kario-os/kario/audio/tags"
+	"github.com/kario-os/kario/media/codecs"
 )
 
 // Codecs.
@@ -27,7 +28,22 @@ const (
 	Opus    = "Opus"
 	DSD     = "DSD" // DSF, DFF, SACD
 	DST     = "DST" // DST-compressed DFF, SACD
+	// The patented ones (lossy.go).
+	AAC   = "AAC" // LC, HE-AAC v1 and v2, xHE-AAC: ADTS, M4A, 3GP
+	AC3   = "AC-3"
+	EAC3  = "E-AC-3"
+	AMRNB = "AMR-NB" // AMR, 3GP
+	AMRWB = "AMR-WB"
 )
+
+// ffprobeNames are the codecs' names in package codecs, where it is
+// one the image may leave out.
+var ffprobeNames = map[string]string{AAC: "aac", AC3: "ac3", EAC3: "eac3", AMRNB: "amrnb", AMRWB: "amrwb"}
+
+// lossy: players show its rate alone.
+func lossy(codec string) bool {
+	return codec == MP3 || codec == Vorbis || codec == Opus || ffprobeNames[codec] != ""
+}
 
 // Info describes one audio file (or an SACD area).
 type Info struct {
@@ -69,7 +85,7 @@ func (i Info) Quality() string {
 	}
 	k := float64(i.Rate) / 1000
 	rate := fmt.Sprintf("%g", k)
-	if i.Codec == MP3 || i.Codec == Vorbis || i.Codec == Opus {
+	if lossy(i.Codec) {
 		return rate + " kHz"
 	}
 	bits := fmt.Sprint(i.Bits)
@@ -112,10 +128,12 @@ var byExt = map[string]func(*os.File) (Info, error){
 	".flac": probeFLAC, ".wav": probeWAV, ".wave": probeWAV, ".aif": probeAIFF, ".aiff": probeAIFF, ".aifc": probeAIFF,
 	".m4a": probeMP4, ".mp4": probeMP4, ".alac": probeMP4, ".ape": probeAPE, ".wv": probeWV, ".mp3": probeMP3,
 	".ogg": probeOgg, ".oga": probeOgg, ".opus": probeOgg, ".dsf": probeDSF, ".dff": probeDFF,
+	".m4b": probeMP4, ".3gp": probeMP4, ".3ga": probeMP4, ".3gpp": probeMP4, ".aac": probeADTS,
+	".amr": probeAMR, ".awb": probeAMR, ".ac3": probeAC3, ".eac3": probeAC3, ".ec3": probeAC3,
 }
 
-// ErrUnsupported marks a file of a known kind in a codec not played here
-// (AAC in .m4a, for one).
+// ErrUnsupported marks a file of a known kind in a codec not played here:
+// a patented one the image leaves out (package codecs), ADPCM in WAV.
 var ErrUnsupported = errors.New("not a format this phone plays")
 
 // Probe reads an audio file's headers and tags.
@@ -135,6 +153,9 @@ func Probe(path string) (Info, error) {
 	}
 	if i.Rate <= 0 || i.Channels <= 0 {
 		return Info{}, fmt.Errorf("%s: no audio format in its header", filepath.Base(path))
+	}
+	if name := ffprobeNames[i.Codec]; name != "" && !codecs.Decodes(name) {
+		return Info{}, fmt.Errorf("%s: %s: %w", filepath.Base(path), i.Codec, ErrUnsupported)
 	}
 	return i, nil
 }

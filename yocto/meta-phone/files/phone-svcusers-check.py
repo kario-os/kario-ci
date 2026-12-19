@@ -25,7 +25,7 @@ PID 1's dynamic users; systemd 259 reads its direct: symlinks for them
 nowhere either. dbus-daemon looks up the groups of every peer's UID before
 it takes the connection (bus_policy_allow_unix_user) and closes it when
 the lookup fails, which libdbus reports as "Did not receive a reply":
-q6voiced on the OnePlus 6T (47-6t-checklist-part1.md §14.20). dbus-broker reads
+q6voiced on the OnePlus 6T (45-6t-checklist.md §14.20). dbus-broker reads
 the peer's groups from the socket instead and takes such services.
 
 Exit status 1 when a service breaks one of these.

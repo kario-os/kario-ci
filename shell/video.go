@@ -645,7 +645,8 @@ func (c *Core) probeVideo(it *mediaItem) {
 			if err != nil {
 				it.probeErr = err.Error()
 				wait := min(probeRetry<<min(it.probes-1, 16), probeRetryMax)
-				if it.probeErr != svc.MediaErrNoDecoder && c.media.get(it.ID) == it && time.Since(it.probeAt)+wait <= probeFor {
+				final := it.probeErr == svc.MediaErrNoDecoder || strings.HasPrefix(it.probeErr, svc.MediaErrNoCodec)
+				if !final && c.media.get(it.ID) == it && time.Since(it.probeAt)+wait <= probeFor {
 					c.log.Printf("video %s: %v (try %d, again in %v)", it.ID, err, it.probes, wait)
 					time.AfterFunc(wait, func() { c.Post(func() { c.probeVideo(it) }) })
 				} else {

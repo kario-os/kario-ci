@@ -14,20 +14,22 @@ import (
 // The web view's MP4 pages (web/videopages, 14-tui-route-and-app-framework.md
 // §5) in the 6T's sandbox, by the GStreamer plugins the web process has:
 //
-//   - the image's with MP4 pages (/usr/lib/kario-gst-phone: yocto/kas/
-//     webview.yml's zz-web-video-mp4 too) and Debian's gst-libav
-//     (/usr/lib/kario-gst-standin), whose avdec_h264 and avdec_h265 stand
-//     in for the phone's video decoder (Venus: v4l2h264dec, v4l2h265dec)
-//     and avdec_aac for its AAC decoder (FFmpeg's aac, as on the phone):
-//     test-only, never in an image. Each page plays half a second at a
-//     tap, and its sound, decoded, is its tone in the Shell's ring (read
-//     here, played nowhere).
+//   - the image's with the patented formats (/usr/lib/kario-gst-phone:
+//     yocto/kas/webview.yml's zz-web-video-patented too) and Debian's
+//     gst-libav (/usr/lib/kario-gst-standin), whose avdec_h264 and
+//     avdec_h265 stand in for the phone's video decoder (Venus:
+//     v4l2h264dec, v4l2h265dec; the image's FFmpeg's where it has none,
+//     as on QEMU) and avdec_aac for its AAC decoder (FFmpeg's aac, as on
+//     the phone): test-only, never in an image. Each page plays half a
+//     second at a tap, and its sound, decoded, is its tone in the Shell's
+//     ring (read here, played nowhere).
 //   - the same with the stand-in's H.264 and HEVC decoders ranked NONE, as
-//     on a phone whose decoder did not come up (QEMU has none): each page
-//     says it cannot play, and that AAC, MSE and HLS are there.
-//   - the image's without MP4 pages (yocto/kas/web-no-mp4.yml; /usr/lib/
-//     kario-gst-phone-webm): each page says it cannot play, and nothing
-//     more.
+//     with no decoder of them at all: each page says it cannot play, and
+//     that AAC, MSE and HLS are there.
+//   - about the image's without the patented formats (yocto/kas/
+//     no-patented-codecs.yml; /usr/lib/kario-gst-phone-webm, which lacks
+//     its MP4 demuxer and HLS too): each page says it cannot play, and
+//     nothing more.
 //
 // No page has a script error, and no web process ends.
 func TestWebSandboxMP4Pages(t *testing.T) {

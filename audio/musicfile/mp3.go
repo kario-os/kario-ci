@@ -17,11 +17,11 @@ var mp3Rates = [4]int{44100, 48000, 32000, 0}
 // players drop besides LAME's encoder delay.
 const mp3Decoder = 529
 
-// probeMP3 reads an MPEG-1 Layer III file: ID3v2 at the start, the first
+// probeMP3 reads an MPEG Layer III file: ID3v2 at the start, the first
 // frame's header, the Xing/Info (with LAME's encoder delay and padding)
 // or VBRI header for the frame count, else the length from the bitrate;
-// APEv2 and ID3v1 at the end. MPEG-2 and 2.5 (lower rates) are refused:
-// the decoder in use plays them wrongly.
+// APEv2 and ID3v1 at the end. MPEG-2 and 2.5 (the rates under 32 kHz)
+// are FFmpeg's to decode (audio/hifi): the Go decoder plays them wrongly.
 func probeMP3(f *os.File) (Info, error) {
 	st, err := f.Stat()
 	if err != nil {
@@ -47,8 +47,8 @@ func probeMP3(f *os.File) (Info, error) {
 		return i, errors.New("MP3 without frames")
 	}
 	h := buf[at:]
-	if h[1]>>3&3 != 3 || h[1]>>1&3 != 1 {
-		return i, fmt.Errorf("MPEG-2/2.5 or not Layer III: only MPEG-1 Layer III (32, 44.1, 48 kHz) is played: %w", ErrUnsupported)
+	if h[1]>>1&3 != 1 {
+		return i, fmt.Errorf("MPEG audio, not Layer III: %w", ErrUnsupported)
 	}
 	i.Rate = mp3Rates[h[2]>>2&3]
 	i.Channels = 2
@@ -56,9 +56,16 @@ func probeMP3(f *os.File) (Info, error) {
 	if mono {
 		i.Channels = 1
 	}
-	side := 32
+	side, per := 32, int64(1152)
 	if mono {
 		side = 17
+	}
+	if v := h[1] >> 3 & 3; v != 3 {
+		i.Rate /= 4 - int(v) // 2: MPEG-2, 0: MPEG-2.5
+		side, per = 17, 576
+		if mono {
+			side = 9
+		}
 	}
 	be := binary.BigEndian
 	var frames int64
@@ -91,7 +98,7 @@ func probeMP3(f *os.File) (Info, error) {
 	if frames <= 0 {
 		frames = (end - start - int64(at)) / int64(frameLen(h))
 	}
-	i.Frames = frames * 1152
+	i.Frames = frames * per
 	if i.Delay > 0 || i.Padding > 0 {
 		i.Delay += mp3Decoder
 		i.Padding = max(0, i.Padding-mp3Decoder)
