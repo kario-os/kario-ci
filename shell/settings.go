@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/kario-os/kario/audio"
@@ -31,6 +33,10 @@ type sysSettings struct {
 	RingVolume   float64 `json:"ring_volume"`
 	MediaVolume  float64 `json:"media_volume"`
 	NotifyVolume float64 `json:"notify_volume"`
+	// SpeechVolume: the speech service's voice (the screen reader, a
+	// reading aloud), never below ui.MinSpeechVolume, whatever the file
+	// or a settings.set says.
+	SpeechVolume float64 `json:"speech_volume"`
 	// OutputVolumes: media's volume on each headset, USB and Bluetooth
 	// device, by its key (audio/route); MediaVolume is the speaker's.
 	OutputVolumes map[string]float64 `json:"output_volumes,omitempty"`
@@ -196,6 +202,16 @@ type sysSettings struct {
 	DataSaver      bool              `json:"data_saver,omitempty"`
 	DataSaverAllow map[string]bool   `json:"data_saver_allow,omitempty"`
 	AppDataLimit   map[string]uint64 `json:"app_data_limit,omitempty"`
+	// The SOS (sos.go): SOSOff turns the power key's five presses off,
+	// SOSAlarmOff the countdown's alarm; SOSNumber is the emergency number
+	// it calls ("" the region's), SOSFirst calls it before the contacts.
+	// Here, in shell/ (device class), they are read before the first
+	// unlock.
+	SOSOff      bool         `json:"sos_off,omitempty"`
+	SOSAlarmOff bool         `json:"sos_alarm_off,omitempty"`
+	SOSNumber   string       `json:"sos_number,omitempty"`
+	SOSFirst    bool         `json:"sos_emergency_first,omitempty"`
+	SOSContacts []sosContact `json:"sos_contacts,omitempty"`
 	// A11y: Settings › Accessibility (a11y.go).
 	A11y a11ySettings `json:"accessibility"`
 }
@@ -207,7 +223,7 @@ var themes = []struct{ ID, Name string }{{"", "Dark"}, {"light", "Light"}, {"ret
 var autoLockChoices = []int{0, 15, 30, 60}
 
 func defaultSettings() sysSettings {
-	return sysSettings{RingVolume: 0.9, MediaVolume: 0.7, NotifyVolume: 0.6, BatterySaverAt: saverAtDefault, A11y: defaultA11y()}
+	return sysSettings{RingVolume: 0.9, MediaVolume: 0.7, NotifyVolume: 0.6, SpeechVolume: 0.7, BatterySaverAt: saverAtDefault, A11y: defaultA11y()}
 }
 
 // settingsPaths: where the settings were, at the state directory's top,
@@ -226,6 +242,7 @@ func (c *Core) loadSettings() {
 		}
 	}
 	readState(c.log.Printf, c.settingsPath(), &c.settings)
+	c.settings.SpeechVolume = max(c.settings.SpeechVolume, ui.MinSpeechVolume)
 	moveWebKeys(c.settings.LocationApprox, func(a, b bool) bool { return a || b })
 	textBold = c.settings.A11y.BoldText
 	applyTheme(c.settings.Theme, c.settings.A11y.HighContrast)
@@ -243,7 +260,7 @@ var writeSettings = statefile.Write
 // queued still under way. One that does not end in settingsQueueWait has
 // it queued behind instead, never to be overtaken by those older settings.
 // The error is the write's on the loop (the disk full); one queued behind
-// is not waited for.
+// is not waited for (saveSettingsNow's is).
 func (c *Core) saveSettings() error {
 	raw, _ := json.MarshalIndent(c.settings, "", "  ")
 	path := c.settingsPath()
@@ -254,14 +271,52 @@ func (c *Core) saveSettings() error {
 	return nil
 }
 
-// keepSettings writes the settings a settings.set changed from was. A
-// change the flash did not take (the disk full) is not kept: the settings
-// are was again, and the error is the write's.
+// settingsKeepWait: how long past settingsQueueWait a change the user made
+// waits for the write still under way to let its own start. One held up
+// longer is taken back rather than hold the keys and the screen past the
+// loop's watchdog's loopStuck for a write that is not its own.
+const settingsKeepWait = settingsQueueWait
+
+// saveSettingsNow is saveSettings for a change the user is told was kept
+// or not (keepSettings): queued behind a write still under way, it waits
+// for its own write's error, for good once that write has started, as for
+// one on the loop. One not started in settingsKeepWait is not written:
+// the error says so.
+func (c *Core) saveSettingsNow() error {
+	raw, _ := json.MarshalIndent(c.settings, "", "  ")
+	path := c.settingsPath()
+	if c.settingsW.flush(settingsQueueWait) {
+		return writeSettings(path, raw, 0o600)
+	}
+	const queued, started, takenBack = 0, 1, 2
+	var state atomic.Int32
+	done := make(chan error, 1)
+	c.settingsW.do(func() {
+		if state.CompareAndSwap(queued, started) {
+			done <- writeSettings(path, raw, 0o600)
+		}
+	})
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(settingsKeepWait):
+	}
+	if state.CompareAndSwap(queued, takenBack) {
+		return errors.New(tr.T("The phone is still saving an earlier change, so this one was not saved. Try again."))
+	}
+	return <-done
+}
+
+// keepSettings writes the settings a user's change (settings.set, a Wi-Fi
+// network's metered choice, a Bluetooth device's phone book, the
+// wallpaper) changed from was. A change the flash did not take (the disk
+// full) is not kept: the settings are was again, and the error is the
+// write's.
 func (c *Core) keepSettings(was sysSettings) error {
 	if reflect.DeepEqual(was, c.settings) {
 		return nil
 	}
-	if err := c.saveSettings(); err != nil {
+	if err := c.saveSettingsNow(); err != nil {
 		c.settings = was
 		c.log.Printf("settings: a change not kept: %v", err)
 		return err
@@ -286,6 +341,7 @@ func (s sysSettings) clone() sysSettings {
 	s.StandbyExempt, s.LocationApprox, s.BTPhonebook = maps.Clone(s.StandbyExempt), maps.Clone(s.LocationApprox), maps.Clone(s.BTPhonebook)
 	s.WifiMetered, s.Alerts = maps.Clone(s.WifiMetered), maps.Clone(s.Alerts)
 	s.BgDataOff, s.DataSaverAllow, s.AppDataLimit = maps.Clone(s.BgDataOff), maps.Clone(s.DataSaverAllow), maps.Clone(s.AppDataLimit)
+	s.SOSContacts = slices.Clone(s.SOSContacts)
 	if p := s.A11y.PowerEndsCall; p != nil {
 		on := *p
 		s.A11y.PowerEndsCall = &on
@@ -305,7 +361,7 @@ func (c *Core) saveSettingsLater() {
 // applyVolumes hands the volumes to audiod (when it comes up, and on change).
 func (c *Core) applyVolumes() {
 	s := c.settings
-	for cat, v := range map[string]float64{audio.Ring: s.RingVolume, audio.Alarm: s.RingVolume, audio.Media: s.MediaVolume, audio.Notify: s.NotifyVolume} {
+	for cat, v := range map[string]float64{audio.Ring: s.RingVolume, audio.Alarm: s.RingVolume, audio.Media: s.MediaVolume, audio.Notify: s.NotifyVolume, audio.Speech: s.SpeechVolume} {
 		c.sendVolume(cat, v, "")
 	}
 	for key, v := range s.OutputVolumes {
@@ -406,6 +462,7 @@ func (c *Core) settingsGet() map[string]any {
 	out["reports"] = c.reportsView()
 	out["storage"] = c.storageView()
 	out[ui.SettingLocation] = c.locationView()
+	out[ui.SettingSOS] = c.sosView()
 	out["display"] = c.displayView()
 	// Where the end key is the power key, the end key hangs up anyway.
 	if c.powerKey {
@@ -485,6 +542,11 @@ func (c *Core) changeSetting(key string, v float64) (then []func(), err error) {
 		c.mediaVolumeSet(v)
 	case ui.SettingNotifyVolume:
 		err = vol(&c.settings.NotifyVolume)
+	case ui.SettingSpeechVolume:
+		if v >= 0 {
+			v = max(v, ui.MinSpeechVolume)
+		}
+		err = vol(&c.settings.SpeechVolume)
 	case ui.SettingIMEFuzzy:
 		c.settings.IMEFuzzy = v != 0
 		c.whenKept(func() { c.ime.SetFuzzy(c.settings.IMEFuzzy) })
@@ -625,6 +687,29 @@ func (c *Core) autoLock() {
 func (c *Core) unlocked() bool {
 	_, err := os.Stat(keystore.UnlockedPath(c.cfg.StateDir))
 	return err == nil
+}
+
+// devModeSetting is settings.set developer_mode; false for another key.
+// Developer mode gives a computer trusted on the cable the developer link
+// (27-usb-typec.md §4): with a lock-screen PIN set, turning it on takes the
+// PIN first, as unlocking the device does, so holding the unlocked phone is
+// not enough. The answer waits for the PIN: Settings shows its switch from
+// the answer.
+func (c *Core) devModeSetting(args ui.SettingArgs, done func(error)) bool {
+	if args.Key != ui.SettingDeveloperMode {
+		return false
+	}
+	if args.Value == 0 || c.settings.DeveloperMode || !c.lock.pin {
+		done(c.settingsSet(args.Key, args.Value))
+		return true
+	}
+	c.askLockPIN("devmode", 0, func(_ string, err error) {
+		if err == nil {
+			err = c.settingsSet(args.Key, args.Value)
+		}
+		done(err)
+	})
+	return true
 }
 
 // confirmUnlock asks the owner, in a system dialog, before unlocking or

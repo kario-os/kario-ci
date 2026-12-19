@@ -32,7 +32,7 @@ import (
 // that writes and the one that asked it to ("writer < caller"), and why it
 // may keep the keys and the screen waiting for the flash.
 var loopMayWait = map[string]string{
-	"saveSettings < keepSettings": "the user changed a setting in Settings, which shows the new value " +
+	"saveSettingsNow < keepSettings": "the user changed a setting in Settings, which shows the new value " +
 		"once the request returns, or the write's error (the disk full); a power cut a moment later must not bring the old one back",
 	"(*broker).save < (*broker).dispatch": "the user granted or took back a permission in Settings › App permissions; " +
 		"a grant taken back must not come back with a power cut",

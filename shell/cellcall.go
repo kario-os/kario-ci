@@ -293,7 +293,7 @@ func (c *Core) cellNotifNodes() []ui.Node {
 	}
 	return []ui.Node{{Kind: ui.KindItem, ID: "call:" + call.ID, Icon: d.M.Icon, Title: d.M.Name + " · " + strings.TrimPrefix(c.cellStatus(), "● "),
 		Subtitle: displayName(*call), Actions: []ui.Action{
-			{ID: ui.ActionOpen, Label: tr.T("Back to the call"), Primary: true},
+			{ID: ui.ActionOpen, Label: tr.T("Back to call"), Primary: true},
 			{ID: ui.ActionHangup, Label: tr.T("Hang up"), Key: "e"},
 		}}}
 }

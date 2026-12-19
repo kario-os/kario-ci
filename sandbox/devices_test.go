@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -60,9 +59,7 @@ func TestLandlockDevices(t *testing.T) {
 }
 
 // The process runs as GID where the policy names one, else as the group
-// numbered as its uid, with the supplementary groups it names (the web
-// process's video decoder's) and no other; the launcher reads the fields
-// from the policy.
+// numbered as its uid; the launcher reads both fields from the policy.
 func TestPolicyGID(t *testing.T) {
 	if g := (Policy{UID: 9900}).gid(); g != 9900 {
 		t.Errorf("gid %d, want the uid's", g)
@@ -70,19 +67,16 @@ func TestPolicyGID(t *testing.T) {
 	if g := (Policy{UID: 9900, GID: 44}).gid(); g != 44 {
 		t.Errorf("gid %d, want 44", g)
 	}
-	raw, err := json.Marshal(Policy{UID: 9900, GID: 44, Groups: []uint32{9820}, Devices: []string{"/dev/video*"}})
+	raw, err := json.Marshal(Policy{UID: 9900, GID: 44, Devices: []string{"/dev/video*"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var back Policy
-	if err := json.Unmarshal(raw, &back); err != nil || back.GID != 44 || !slices.Equal(back.Groups, []uint32{9820}) ||
-		len(back.Devices) != 1 || back.Devices[0] != "/dev/video*" {
+	if err := json.Unmarshal(raw, &back); err != nil || back.GID != 44 || len(back.Devices) != 1 || back.Devices[0] != "/dev/video*" {
 		t.Errorf("%s read back as %+v (%v)", raw, back, err)
 	}
 	raw, _ = json.Marshal(Policy{UID: 10001})
-	for _, field := range []string{"gid", "groups", "devices"} {
-		if strings.Contains(string(raw), `"`+field+`"`) {
-			t.Errorf("an app's policy names %s: %s", field, raw)
-		}
+	if strings.Contains(string(raw), "gid") || strings.Contains(string(raw), "devices") {
+		t.Errorf("an app's policy names a group or devices: %s", raw)
 	}
 }

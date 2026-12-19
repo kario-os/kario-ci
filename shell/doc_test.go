@@ -67,6 +67,23 @@ func TestTexToUnicode(t *testing.T) {
 	}
 }
 
+// A backslash before a punctuation mark shows the mark alone, kept from
+// being markup (how Settings shows a licence's plain text); in code the
+// backslash stays.
+func TestDocBackslashEscapes(t *testing.T) {
+	res := renderDoc("\\# not a heading\\\n\\* not \\*emphasis\\* 2\\.0\\, C\\:\\\\path \\$x\\$ \\<b\\> `a\\*b`", 80)
+	if got, want := docText(res), []string{"# not a heading", "* not *emphasis* 2.0, C:\\path $x$ <b> a\\*b"}; !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	for _, l := range res.lines {
+		for _, r := range l {
+			if r.st.Italic || r.st.FG == colMath {
+				t.Fatalf("markup: %+v", r)
+			}
+		}
+	}
+}
+
 func TestDocMath(t *testing.T) {
 	res := renderDoc("Area $\\pi r^2$, price $5 to $10.\n\n$$E = mc^2$$\n\n```math\na^2 + b^2 = c^2\n```", 40)
 	lines := docText(res)

@@ -9,7 +9,7 @@
   "Equals %s": "Igual a %s",
   "Error: %s": "Error: %s",
   "Incomplete expression": "Expresión incompleta",
-  "Left parenthesis": "Paréntesis izquierdo",
+  "Left paren": "Abre (",
   "Minus": "Menos",
   "Missing closing parenthesis": "Falta cerrar un paréntesis",
   "Multiply": "Multiplicar",
@@ -17,5 +17,5 @@
   "Number out of range: %s": "Número fuera de rango: %s",
   "Plus": "Más",
   "Point": "Punto",
-  "Right parenthesis": "Paréntesis derecho"
+  "Right paren": "Cierra )"
 }

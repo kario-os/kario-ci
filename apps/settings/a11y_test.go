@@ -17,7 +17,7 @@ func TestA11yPage(t *testing.T) {
 	i18ntest.SetLang(t, "en")
 	var p app
 	raw := `{"settings": {"accessibility": {"magnification": 2, "key_repeat_delay": 250, "key_repeat_rate": 30, "long_press": 600,
-		"bold_text": true, "audio_balance": -0.3, "color_correction": "tritanomaly"}}, "power_ends_call": true}`
+		"bold_text": true, "audio_balance": -0.3, "color_correction": "tritanomaly"}, "speech_volume": 0.7}, "power_ends_call": true}`
 	if err := json.Unmarshal([]byte(raw), &p.s); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,8 @@ func TestA11yPage(t *testing.T) {
 	}
 	for id, want := range map[string]string{ui.SettingAudioBalance: "Left 30%", ui.SettingColorCorrection: "Tritanomaly (blue-yellow)",
 		ui.SettingKeyRepeatDelay: "0.25 s", ui.SettingKeyRepeatRate: "30 a second", ui.SettingLongPress: "0.6 s", ui.SettingSlowKeys: "Off",
-		ui.SettingMagnification: "2×", ui.SettingA11yShortcut: "Magnification", ui.SettingReaderOnDemand: "When the focus moves", ui.SettingKeyFeedback: "None"} {
+		ui.SettingMagnification: "2×", ui.SettingA11yShortcut: "Magnification", ui.SettingReaderOnDemand: "When the focus moves", ui.SettingKeyFeedback: "None",
+		ui.SettingSpeechVolume: "70%"} {
 		if got := rows[id].Trailing; got != want {
 			t.Errorf("%s: %q, want %q", id, got, want)
 		}

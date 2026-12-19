@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/kario-os/kario/web/smooth"
-	"github.com/kario-os/kario/web/videopages"
 )
 
 // The web test's pages are there, the image has the colour the device test
@@ -27,8 +26,7 @@ import (
 // is the other site's in the framed one, which listens for no keys, the
 // sign-in form tells a page above it the password's length alone and is
 // the other site's in a frame between two links in the framed one, and
-// the sound page's button, the first thing to focus, plays its Ogg (with
-// ?aac, the AAC one of the MP4 pages).
+// the sound page's button, the first thing to focus, plays its Ogg.
 func TestWebTestPages(t *testing.T) {
 	mux := http.NewServeMux()
 	webTest(mux)
@@ -156,12 +154,6 @@ func TestWebTestPages(t *testing.T) {
 	}
 	if ogg, kind := get("/web-test/sound/tone.ogg"); kind != "audio/ogg" || !strings.HasPrefix(ogg, "OggS") || !strings.Contains(ogg, "\x01vorbis") {
 		t.Errorf("tone.ogg is %s, %d bytes, not an Ogg Vorbis", kind, len(ogg))
-	}
-	if !strings.Contains(sound, `if (location.search == "?aac") tone.src = "/web-test/mp4/clip/tone660.m4a";`) {
-		t.Errorf("/web-test/sound/?aac does not play the AAC tone:\n%s", sound)
-	}
-	if m4a, kind := get("/web-test/mp4/clip/tone660.m4a"); kind != "audio/mp4" || !strings.Contains(m4a, "mp4a") {
-		t.Errorf("tone660.m4a is %s, %d bytes, not an MP4 with AAC", kind, len(m4a))
 	}
 	raw, kind := get("/web-test/image.png")
 	if kind != "image/png" {
@@ -294,13 +286,10 @@ func TestWebTestVideo(t *testing.T) {
 	page := get("/web-test/video/", "")
 	for _, want := range []string{`<video src="/web-test/clip.webm" preload="auto" autoplay muted`,
 		`<video src="/web-test/clip-vp9.webm" preload="auto" autoplay muted`, `'video/webm; codecs="vp9, opus"'`,
-		`const never = [["AV1", 'video/webm; codecs="av01.0.05M.08"']];`, "e.currentTime > 0.5 && e.readyState >= 2", `"WebM played: VP8, VP9+Opus"`} {
+		`'video/mp4; codecs="avc1.42E01E, mp4a.40.2"'`, "e.currentTime > 0.5 && e.readyState >= 2", `"WebM played: VP8, VP9+Opus"`} {
 		if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), want) {
 			t.Errorf("/web-test/video/: %d, lacks %s", page.Code, want)
 		}
-	}
-	if strings.Contains(page.Body.String(), "avc1") || strings.Contains(page.Body.String(), "hvc1") {
-		t.Error("/web-test/video/ still wants H.264 or HEVC refused, which a phone with MP4 pages plays")
 	}
 	for path, codecs := range map[string][]string{"/web-test/clip.webm": {"V_VP8"}, "/web-test/clip-vp9.webm": {"V_VP9", "A_OPUS"}} {
 		whole := get(path, "")
@@ -316,33 +305,6 @@ func TestWebTestVideo(t *testing.T) {
 		if part.Code != http.StatusPartialContent || !bytes.Equal(part.Body.Bytes(), whole.Body.Bytes()[4:8]) {
 			t.Errorf("%s bytes 4-7: %d %q", path, part.Code, part.Body.Bytes())
 		}
-	}
-}
-
-// The MP4 pages are under /web-test/mp4/ (web/videopages): the index
-// links each page relative to itself, and each page's clip is there.
-func TestWebTestMP4(t *testing.T) {
-	mux := http.NewServeMux()
-	webTest(mux)
-	get := func(path string) (int, string, string) {
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
-		return rec.Code, rec.Body.String(), rec.Header().Get("Content-Type")
-	}
-	code, index, _ := get("/web-test/mp4/")
-	if code != http.StatusOK {
-		t.Fatalf("/web-test/mp4/: %d", code)
-	}
-	for _, p := range videopages.Pages {
-		if !strings.Contains(index, `<a href="`+p+`/">`) {
-			t.Errorf("the index lacks a link to %s", p)
-		}
-		if code, _, kind := get("/web-test/mp4/" + p + "/"); code != http.StatusOK || kind != "text/html; charset=utf-8" {
-			t.Errorf("/web-test/mp4/%s/: %d %s", p, code, kind)
-		}
-	}
-	if code, mp4, kind := get("/web-test/mp4/clip/bilibili-1-16.mp4"); code != http.StatusOK || kind != "video/mp4" || !strings.Contains(mp4, "avcC") {
-		t.Errorf("bilibili's clip: %d %s, %d bytes", code, kind, len(mp4))
 	}
 }
 

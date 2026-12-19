@@ -229,16 +229,7 @@ call_controls = ["VoiceMMode1 Capture Mixer SLIMBUS_0_TX", "MultiMedia2 Mixer SL
 # libcamera's software ISP stands in); the sensors and the rear lenses'
 # focus actuators, on its CCI buses, have sdm845-mainline's drivers, not
 # mainline's (driver = "none"). mediad drives them through phone-camerad,
-# not yet on a phone, so the SKU leaves their checks optional. The video
-# codec decodes a page's H.264 and HEVC for the web view (14 §5), with the
-# phone's own firmware (kario-bsp's firmware-oneplus-sdm845).
-[[part]]
-kind = "video-codec"
-name = "SDM845 video codec (Venus)"
-bus = "soc"
-compatible = "qcom,sdm845-venus-v2"
-driver = "drivers/media/platform/qcom/venus/core.c"
-
+# not yet on a phone, so the SKU leaves their checks optional.
 [[part]]
 kind = "wifi"
 name = "WCN3990 (Wi-Fi)"

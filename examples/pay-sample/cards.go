@@ -54,7 +54,7 @@ func (w *wallet) cardsScreen() ui.Screen {
 func (w *wallet) addCardScreen() ui.Screen {
 	body := []ui.Node{
 		{Kind: ui.KindInput, ID: "card", Placeholder: tr.T("Card number"), Keyboard: "number", Value: w.adding},
-		sdk.Button("otp", tr.T("Get the SMS code"), "otp"),
+		sdk.Button("otp", tr.T("Get code"), "otp"),
 		sdk.Styled(ui.StyleDim, tr.T("The bank texts a code to the phone number the card was opened with. The system asks you before giving this app that code, and this app sees nothing else of your messages.")),
 	}
 	if w.otpWait {

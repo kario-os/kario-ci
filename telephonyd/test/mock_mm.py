@@ -31,7 +31,9 @@ and SIGUSR2 that Kario's ModemManager takes (patch 0009); with --no-terse
 it does not catch them, as a ModemManager without the patch. SetPowerState
 takes the states ModemManager 1.24 does (on in the locked state too, as
 with Kario's patch 0028, or not), Enable too (a failed or locked modem is
-never enabled), and a radio in low power places no call. What the network
+never enabled), and a radio in low power places no call. SetCurrentModes
+takes the modes a QMI modem of 2G, 3G and 4G supports, which the modem
+keeps across its removal (Modes()). What the network
 does to a call (ringing, answering, ending it) reaches ModemManager once
 it has set up its Voice events: as it enables the modem, or as it makes a
 failed or locked one with Kario's patch 0029 (without it, never: the call
@@ -93,6 +95,16 @@ POWER_OFF, POWER_LOW, POWER_ON = 1, 2, 3
 PORT_NET, PORT_QMI = 2, 6
 LOCK_NONE, LOCK_PIN, LOCK_PUK = 1, 2, 4
 LTE = 1 << 14
+MODE_NONE, MODE_2G, MODE_3G, MODE_4G, MODE_5G = 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4
+# The allowed and preferred modes a QMI modem of 2G, 3G and 4G takes from
+# ModemManager 1.24 with its system selection preference (mm-shared-qmi.c,
+# load_supported_modes): one alone, two with either preferred, all three
+# with none.
+SUPPORTED_MODES = [(MODE_2G, MODE_NONE), (MODE_3G, MODE_NONE), (MODE_4G, MODE_NONE),
+                   (MODE_2G | MODE_3G, MODE_2G), (MODE_2G | MODE_3G, MODE_3G),
+                   (MODE_2G | MODE_4G, MODE_2G), (MODE_2G | MODE_4G, MODE_4G),
+                   (MODE_3G | MODE_4G, MODE_3G), (MODE_3G | MODE_4G, MODE_4G),
+                   (MODE_2G | MODE_3G | MODE_4G, MODE_NONE)]
 USSD_IDLE, USSD_ACTIVE, USSD_USER_RESPONSE = 1, 2, 3
 REG_HOME, REG_SEARCHING, REG_ROAMING = 1, 2, 5
 IPV4, IPV6, IPV4V6 = 1, 2, 4
@@ -156,6 +168,15 @@ def zone(minutes):
                            signature="sv")
 
 
+def mode_names(mask):
+    """A mode mask as the log has it: 3g|4g, none."""
+    return "|".join(n for b, n in ((MODE_2G, "2g"), (MODE_3G, "3g"), (MODE_4G, "4g"), (MODE_5G, "5g")) if mask & b) or "none"
+
+
+def modes(pair):
+    return dbus.Struct((dbus.UInt32(pair[0]), dbus.UInt32(pair[1])), signature="uu")
+
+
 class Failed(dbus.DBusException):
     _dbus_error_name = MM + ".Error.Core.Failed"
 
@@ -166,6 +187,10 @@ class WrongState(dbus.DBusException):
 
 class Aborted(dbus.DBusException):
     _dbus_error_name = MM + ".Error.Core.Aborted"
+
+
+class Unsupported(dbus.DBusException):
+    _dbus_error_name = MM + ".Error.Core.Unsupported"
 
 
 class IncorrectPassword(dbus.DBusException):
@@ -550,7 +575,9 @@ class ModemObj(Obj, CellBroadcastIface):
                     "Sim": dbus.ObjectPath(path.replace("/Modem/", "/SIM/")),
                     "EquipmentIdentifier": dbus.String("351234567890124"), "PowerState": dbus.UInt32(POWER_ON),
                     "Ports": dbus.Array([("cdc-wdm0", dbus.UInt32(PORT_QMI)), ("wwan0", dbus.UInt32(PORT_NET))], signature="(su)"),
-                    "Bearers": dbus.Array([], signature="o")},
+                    "Bearers": dbus.Array([], signature="o"),
+                    "SupportedModes": dbus.Array([modes(p) for p in SUPPORTED_MODES], signature="(uu)"),
+                    "CurrentModes": modes(root.modes)},
             GPP: {"RegistrationState": dbus.UInt32(0), "OperatorName": dbus.String(""), "EnabledFacilityLocks": dbus.UInt32(0),
                   "InitialEpsBearer": dbus.ObjectPath("/"), "InitialEpsBearerSettings": dbus.Dictionary(root.eps, signature="sv")},
             USSD: {"State": dbus.UInt32(USSD_IDLE), "NetworkNotification": dbus.String(""),
@@ -732,6 +759,30 @@ class ModemObj(Obj, CellBroadcastIface):
         self.set(MODEM, PowerState=dbus.UInt32(state))
         if state == POWER_LOW and st > DISABLED:
             self.disable()
+
+    @dbus.service.method(MODEM, in_signature="(uu)")
+    def SetCurrentModes(self, pair):
+        """As ModemManager 1.24 (mm-iface-modem.c,
+        handle_set_current_modes_auth_ready, mm_iface_modem_set_current_modes):
+        refused below disabled (a failed or locked modem) and for modes the
+        modem does not support (SupportedModes), the modes it has already
+        answered at once, and the modem keeps the new ones in its own memory
+        (Root.modes: a QMI modem's permanent system selection preference),
+        across its removal too. Refuse("SetCurrentModes"): it fails, the
+        modes left as they were."""
+        want = (int(pair[0]), int(pair[1]))
+        log.append("SetCurrentModes %s preferred=%s" % (mode_names(want[0]), mode_names(want[1])))
+        if self.going:
+            raise Aborted("Operation aborted")
+        refuse("SetCurrentModes")
+        if self.state() < DISABLED:
+            raise WrongState("modem in %s state" % ("failed" if self.state() == FAILED else "locked"))
+        if want not in SUPPORTED_MODES:
+            raise Unsupported("The given combination of allowed and preferred modes is not supported")
+        if want == self.root.modes:
+            return
+        self.root.modes = want
+        self.set(MODEM, CurrentModes=modes(want))
 
     @dbus.service.method(SIMPLE, in_signature="a{sv}", out_signature="o")
     def Connect(self, props):
@@ -1045,6 +1096,7 @@ class Root(dbus.service.Object):
         self.sim_book = NET["sim_contacts"]
         self.eps = {}  # the LTE attach settings, kept in the modem across its removal
         self.stored = []  # the messages in the modem's storage, kept across its removal too
+        self.modes = (MODE_2G | MODE_3G | MODE_4G, MODE_NONE)  # Modem.CurrentModes, kept across its removal too
         self.holding = False  # HoldRegistered
         self.held = None  # the Modem.State it holds back
         self.probing = None  # a probe under way: its timer
@@ -1212,6 +1264,11 @@ class Root(dbus.service.Object):
     @dbus.service.method(CTL, out_signature="u")
     def PowerState(self):
         return self.modem.props[MODEM]["PowerState"]
+
+    @dbus.service.method(CTL, out_signature="(uu)")
+    def Modes(self):
+        """The allowed and preferred modes the modem keeps."""
+        return modes(self.modes)
 
     @dbus.service.method(CTL, out_signature="ao")
     def Messages(self):

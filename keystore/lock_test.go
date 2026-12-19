@@ -702,13 +702,14 @@ func TestSoftwareBackendChecksTheToken(t *testing.T) {
 }
 
 // A biometric-bound key signs no prompt with a "|" either (CheckPrompt),
-// Ed25519 or SM2, and the refusal comes before the match's token is spent.
+// Ed25519, SM2 or P-256, and the refusal comes before the match's token is
+// spent.
 func TestBiometricKeyRefusesPromptWithBar(t *testing.T) {
 	ls := openLock(t, "")
 	root, _ := LoadRootPub(RootPubPath(ls.dir))
 	ls.SetLockPIN("", "2468")
 	ls.enrol(t, "2468", "thumb", "Thumb")
-	for alg, key := range map[string]string{"": "pay-bio", AlgSM2: "pay-bio-gm"} {
+	for alg, key := range map[string]string{"": "pay-bio", AlgSM2: "pay-bio-gm", AlgP256: "pay-bio-p256"} {
 		if err := ls.EnsureBioKey("com.example.pay", key, alg); err != nil {
 			t.Fatal(err)
 		}
@@ -724,6 +725,9 @@ func TestBiometricKeyRefusesPromptWithBar(t *testing.T) {
 		p, err := ls.ConfirmBio("com.example.pay", key, alg, "Pay ¥1", "x|y", r.Token)
 		if err != nil {
 			t.Fatalf("%q: the token after the refusal: %v", alg, err)
+		}
+		if err := VerifyConfirm(root, p, "com.example.pay", key, "Pay ¥1", "x|y"); err != nil || !p.Bio || p.Alg != alg {
+			t.Fatalf("%q: the fingerprint's proof (bio %v, alg %q): %v", alg, p.Bio, p.Alg, err)
 		}
 		if err := VerifyConfirm(root, p, "com.example.pay", key, "Pay ¥1|x", "y"); !errors.Is(err, ErrPromptBar) {
 			t.Fatalf("%q: verified as the prompt \"Pay ¥1|x\": %v", alg, err)

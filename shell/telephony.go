@@ -245,6 +245,7 @@ func (c *Core) cellCall(call ui.TelCall) {
 		c.cutCell(call.ID)
 	}
 	cut := c.cutCells[call.ID]
+	c.sosCell(call)
 	if call.State == "ended" {
 		delete(c.cells, call.ID)
 		delete(c.cutCells, call.ID)
@@ -586,24 +587,45 @@ func (c *Core) telBars() string {
 // screen is the dialer's, as for any call an app without the phone
 // permission places.
 func (c *Core) emergencyCall(number string) {
+	if c.HasTelephony() {
+		c.log.Printf("emergency call %s from the locked keypad", number)
+	}
+	c.systemDial(number, nil)
+}
+
+// systemDial is a call the system places (the locked keypad's emergency
+// call, the SOS's): telephonyd dials it as any (an emergency number with
+// the SIM locked, without one, in airplane mode), and the dialer's call
+// screen shows it. done, when set, hears the call's id or why it did not
+// go out, which the user was told.
+func (c *Core) systemDial(number string, done func(id string, err error)) {
+	if done == nil {
+		done = func(string, error) {}
+	}
 	if !c.HasTelephony() {
 		c.showToast(tr.T("Cannot call %s: no phone service", number))
+		done("", errors.New("no phone service"))
 		return
 	}
-	c.log.Printf("emergency call %s from the locked keypad", number)
 	var res map[string]string
 	c.broker.call(svc.Telephonyd, svc.TelDial, ui.DialArgs{Number: number}, &res, func(err error) {
 		if err != nil {
-			c.log.Printf("emergency call %s failed: %v", number, err)
-			if noModem(err) {
+			sos := c.emergencyNumber(number)
+			c.log.Printf("%s %s failed: %v", map[bool]string{true: "emergency call", false: "call"}[sos], number, err)
+			switch {
+			case noModem(err):
 				c.showToast(tr.T("Cannot call %s: no phone service", number))
-			} else {
+			case sos:
 				c.showToast(tr.T("Emergency call failed: %v", c.telRefusal(err, false)))
+			default:
+				c.showToast(c.callRefusal(err, number).Error())
 			}
+			done("", err)
 			return
 		}
 		if d := c.appByID(appDialer); d != nil {
 			c.Launch(d, "call:"+res["call_id"])
 		}
+		done(res["call_id"], nil)
 	})
 }

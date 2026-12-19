@@ -40,7 +40,9 @@ import (
 // shown at each of its refreshes as the Shell says them (simPanel); unset,
 // the page is opened as by a Shell before both. PHONE_WEB_SMOOTH_LOG a
 // regular expression for webview.log's lines to print after each page
-// (GStreamer's and WebKit's own, with GST_DEBUG).
+// (GStreamer's and WebKit's own, with GST_DEBUG). PHONE_WEB_SMOOTH_GPU=1
+// asks for the GPU path with the render node in the sandbox, as a SKU with
+// web_gpu does (make web-gpu-test's guest has one).
 
 type smoothPhone struct {
 	w, h          int
@@ -121,10 +123,21 @@ func smoothName(u string) string {
 func smoothPage(t *testing.T, phoneName string, phone smoothPhone, u string, env []string, hz int, logRe *regexp.Regexp) {
 	c := &Core{}
 	c.cfg.SKU.MemoryMB = phone.tierMB
-	w := startSandboxedWebFor(t, c, &App{M: &Manifest{ID: appBrowser}}, webCloneflags(true), env...)
+	var gpu sandboxGPU
+	if os.Getenv("PHONE_WEB_SMOOTH_GPU") == "1" {
+		gpu = sandboxGPU{policy: true, ask: true}
+	}
+	w := startSandboxedWebGPU(t, c, &App{M: &Manifest{ID: appBrowser}}, webCloneflags(true), gpu, env...)
 	r := w.record()
 	i := 0
-	r.wait(t, &i, 30*time.Second, "ready", func(m webMsg) bool { return m.T == "ready" })
+	r.wait(t, &i, time.Minute, "ready", func(m webMsg) bool { return m.T == "ready" })
+	path := "shm"
+	switch {
+	case strings.Contains(w.logLine("phone-webview: WPE WebKit "), "frames by DMA-BUF"):
+		path = "dmabuf"
+	case gpu.ask:
+		path = "shm (no GPU path)"
+	}
 	mem := sampleTreeMem(t, w.pid)
 	opened := time.Now()
 	open := map[string]any{"t": "open", "view": 1, "url": u, "w": phone.w, "h": phone.h, "scale": phone.scale}
@@ -178,11 +191,19 @@ func smoothPage(t *testing.T, phoneName string, phone smoothPhone, u string, env
 		dys = append(dys, v*webFlingStep.Seconds()*phone.scale)
 	}
 	cpu0, t0 = treeCPU(w.pid), time.Now()
+	own0 := pidCPU(w.pid)
 	w.drive(x, y, dys)
 	time.Sleep(300 * time.Millisecond)
 	t1 = time.Now()
 	moving := statsOf(r.frames(t0, t1), t0, t1, period)
 	movingCPU := (treeCPU(w.pid) - cpu0).Seconds() / t1.Sub(t0).Seconds()
+	perFrame := "no frames"
+	if moving.n > 0 {
+		own := pidCPU(w.pid) - own0
+		all := treeCPU(w.pid) - cpu0
+		perFrame = fmt.Sprintf("%.1f ms a frame (phone-webview %.1f, its web and network processes %.1f)",
+			ms(all)/float64(moving.n), ms(own)/float64(moving.n), ms(all-own)/float64(moving.n))
+	}
 
 	// A single move after a quiet moment, to the next frame: the page's
 	// answer to a finger, without the Shell and the renderer.
@@ -211,9 +232,9 @@ func smoothPage(t *testing.T, phoneName string, phone smoothPhone, u string, env
 	_, peakMB := mem.get()
 	nowMB, procs := treeMem(w.pid)
 	last := r.lastState()
-	line := fmt.Sprintf("PHONE-WEBSMOOTH %s phone=%s env=%q panel=%q: load %.1f s; moving: %s, %.1f cores; at rest: %.1f frames/s, %.2f cores%s; "+
+	line := fmt.Sprintf("PHONE-WEBSMOOTH %s phone=%s frames=%q env=%q panel=%q: load %.1f s; moving: %s, %.1f cores, CPU %s; at rest: %.1f frames/s, %.2f cores%s; "+
 		"move to frame: %s; copy %s ms a frame; PSS %.0f MB loaded, %.0f MB now, %.0f MB peak, of %d MB (%s)%s; %s %q",
-		smoothName(u), phoneName, strings.Join(env, " "), panel, load.Seconds(), moving, movingCPU, idle.fps, idleCPU, rest,
+		smoothName(u), phoneName, path, strings.Join(env, " "), panel, load.Seconds(), moving, movingCPU, perFrame, idle.fps, idleCPU, rest,
 		latency, copyMS, loadedMB, nowMB, peakMB, w.memory>>20, procs, ended, last.URL, last.Title)
 	fmt.Println(line)
 	t.Log(line)
@@ -453,21 +474,27 @@ func treeMem(pid int) (float64, string) {
 
 // treeCPU is the processor time pid and the processes under it have used.
 func treeCPU(pid int) time.Duration {
-	var ticks int64
+	var d time.Duration
 	for _, p := range append([]int{pid}, descendants(pid)...) {
-		raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", p))
-		if err != nil {
-			continue
-		}
-		s := string(raw)
-		f := strings.Fields(s[strings.LastIndexByte(s, ')')+1:])
-		if len(f) > 12 {
-			u, _ := strconv.ParseInt(f[11], 10, 64)
-			k, _ := strconv.ParseInt(f[12], 10, 64)
-			ticks += u + k
-		}
+		d += pidCPU(p)
 	}
-	return time.Duration(ticks) * 10 * time.Millisecond // USER_HZ
+	return d
+}
+
+// pidCPU is the processor time pid has used.
+func pidCPU(pid int) time.Duration {
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return 0
+	}
+	s := string(raw)
+	f := strings.Fields(s[strings.LastIndexByte(s, ')')+1:])
+	if len(f) <= 12 {
+		return 0
+	}
+	u, _ := strconv.ParseInt(f[11], 10, 64)
+	k, _ := strconv.ParseInt(f[12], 10, 64)
+	return time.Duration(u+k) * 10 * time.Millisecond // USER_HZ
 }
 
 type treeMemSampler struct {

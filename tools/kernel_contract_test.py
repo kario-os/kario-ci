@@ -736,6 +736,29 @@ class Fragments(unittest.TestCase):
         errors, warnings = check(overlay(without(sample("mainline"), "FS_ENCRYPTION"), crypt), crypt="iv_ino_lblk_64")
         self.assertEqual((errors, warnings), ([], []))
 
+    # zram for every kernel (17-app-sandbox.md §5.1): the SKU's memory tier
+    # turns it on (phone-zram.service), so the QCM6490's and the 6T's
+    # kernels have it too. QEMU's linux-yocto 6.18.54 had SWAP and none of
+    # the rest (wt-evalmemory, 2026-12-16): that .config stops the build.
+    def test_zram_in_every_kernel(self):
+        zram = fragment("phone-zram.cfg")
+        self.assertEqual(zram, {"SWAP": "y", "ZSMALLOC": "y", "ZRAM": "y", "ZRAM_BACKEND_ZSTD": "y",
+                                "ZRAM_DEF_COMP_ZSTD": "y", "CRYPTO_ZSTD": "y"})
+        for machine in (None, "qemuarm64", "kario-qcom"):
+            self.assertIn("phone-zram.cfg", fragments(machine, recipe="linux-yocto"))
+        self.assertIn("phone-zram.cfg", fragments(version=(7, 1)))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "phone-zram.cfg")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(read(LINUX, "files", "phone-zram.cfg"))
+            frags = kc.read_fragments([path])
+            before = overlay(sample("mainline"), {"SWAP": "y", **{o: "n" for o in zram if o != "SWAP"}})
+            errors, _ = kc.check(kc.Config(before), 1, fragments=frags)
+            self.assertEqual(sorted(errors), [f"fragment: CONFIG_{o}=y (phone-zram.cfg) did not land, it is not set"
+                                              for o in sorted(zram) if o != "SWAP"])
+            errors, _ = kc.check(kc.Config(overlay(sample("mainline"), zram)), 1, fragments=frags)
+            self.assertEqual(errors, [])
+
     def test_fbcons_options_are_phone_console_cfgs_alone(self):
         # Without fbcon (FRAMEBUFFER_CONSOLE, which gki_defconfig leaves
         # off) Kconfig drops these, and the contract task stops the build

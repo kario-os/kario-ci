@@ -1,11 +1,11 @@
 {
-  "agent": "wt-webvideodecode",
-  "n": 3,
+  "agent": "wt-lteonly",
+  "n": 1,
   "commands": [
     {
       "id": 1,
-      "name": "1: f=$(gofmt -l shell/webdecode_test.go web/videopages/videopages_test.go shell/web...",
-      "run": "f=$(gofmt -l shell/webdecode_test.go web/videopages/videopages_test.go shell/webdebug_test.go); [ -z \"$f\" ] || { echo \"gofmt: $f\"; gofmt -d $f; exit 1; }; go vet -composites=false ./shell ./web/videopages && go test -count=1 -v ./web/videopages && go test -count=1 ./cmd/phone-chatsrv ./sandbox ./programs/sandboxcmd ./factory ./boardprobe && go test -count=1 -race ./web/videopages ./cmd/phone-chatsrv",
+      "name": "1: make telephonyd",
+      "run": "make telephonyd",
       "timeout": 45,
       "step_timeout": 50,
       "job_timeout": 95,
@@ -22,8 +22,8 @@
     },
     {
       "id": 2,
-      "name": "2: make jsrt native-example telephonyd capi && go test -count=1 -v -run \"^TestWeb(M...",
-      "run": "make jsrt native-example telephonyd capi && go test -count=1 -v -run \"^TestWeb(MP4Steps|MP4State|EndedStep|Decoder|Debug)\" ./shell 2>&1 | grep -E \"^(=== RUN|--- |PASS|FAIL|ok )|_test\\.go:[0-9]+:\"",
+      "name": "2: make mm-selftest",
+      "run": "make mm-selftest",
       "timeout": 45,
       "step_timeout": 50,
       "job_timeout": 95,
@@ -40,8 +40,98 @@
     },
     {
       "id": 3,
-      "name": "3: python3 scripts/docs-links.py docs && python3 scripts/docs-en-check.py && python...",
-      "run": "python3 scripts/docs-links.py docs && python3 scripts/docs-en-check.py && python3 scripts/no-chinese.py && python3 scripts/binary-check.py && python3 -m unittest scripts/ci_plan_test.py",
+      "name": "3: go mod vendor && make sku-check",
+      "run": "go mod vendor && make sku-check",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ],
+      "apt_key": "cirun-apt-ubuntu-24.04-abba89229f84b42b"
+    },
+    {
+      "id": 4,
+      "name": "4: go mod vendor && make jsrt native-example telephonyd capi && go test -count=1 -t...",
+      "run": "go mod vendor && make jsrt native-example telephonyd capi && go test -count=1 -timeout 30m ./shell",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ],
+      "apt_key": "cirun-apt-ubuntu-24.04-abba89229f84b42b"
+    },
+    {
+      "id": 5,
+      "name": "5: go mod vendor && go test -count=1 ./camerad ./factory ./tools/prebuilt",
+      "run": "go mod vendor && go test -count=1 ./camerad ./factory ./tools/prebuilt",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ],
+      "apt_key": "cirun-apt-ubuntu-24.04-abba89229f84b42b"
+    },
+    {
+      "id": 6,
+      "name": "6: git apply -R --include=\"telephonyd/*\" lteonly-new.patch && git diff --stat -- te...",
+      "run": "git apply -R --include=\"telephonyd/*\" lteonly-new.patch && git diff --stat -- telephonyd/src; make mm-selftest > /tmp/mm.log 2>&1; echo \"OLD-TELEPHONYD make exit $?\"; grep -E \"^(ok|FAIL|MM-SELFTEST|telephonyd tests)\" /tmp/mm.log; tail -5 /tmp/mm.log; true",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ],
+      "apt_key": "cirun-apt-ubuntu-24.04-abba89229f84b42b"
+    },
+    {
+      "id": 7,
+      "name": "7: sed -i \"s/ || d.calls_reading > 0//\" telephonyd/src/mm.cpp && grep -n \"d.modes_a...",
+      "run": "sed -i \"s/ || d.calls_reading > 0//\" telephonyd/src/mm.cpp && grep -n \"d.modes_asked ||\" telephonyd/src/mm.cpp; make mm-selftest > /tmp/mm.log 2>&1; echo \"NO-CALLS-READING make exit $?\"; grep -E \"^(FAIL|MM-SELFTEST)\" /tmp/mm.log; true",
+      "timeout": 45,
+      "step_timeout": 50,
+      "job_timeout": 95,
+      "apt": [
+        "cmake",
+        "ffmpeg",
+        "g++-14",
+        "libcurl4-openssl-dev",
+        "libsystemd-dev",
+        "ninja-build",
+        "pkg-config"
+      ],
+      "apt_key": "cirun-apt-ubuntu-24.04-abba89229f84b42b"
+    },
+    {
+      "id": 8,
+      "name": "8: git apply -R --include=tools/sku.py lteonly-new.patch && go mod vendor && make -...",
+      "run": "git apply -R --include=tools/sku.py lteonly-new.patch && go mod vendor && make -i sku-check > /tmp/sku.log 2>&1; echo \"OLD-SKU make exit $?\"; grep -E \"modem_modes|^(FAIL|ERROR)|^Ran |^OK|^FAILED|Error|rror:\" /tmp/sku.log | head -40; true",
       "timeout": 45,
       "step_timeout": 50,
       "job_timeout": 95,

@@ -22,11 +22,11 @@ func main() {
 		s := ui.Screen{ID: "main", Title: tr.T("Camera"), Focus: "shoot"}
 		s.Body = append(s.Body, sdk.Button("shoot", tr.T("Take photo"), "shoot"))
 		if last == nil {
-			s.Body = append(s.Body, sdk.Styled(ui.StyleDim, tr.T("Press OK to open the system viewfinder; photos are saved to Gallery")))
+			s.Body = append(s.Body, sdk.Styled(ui.StyleDim, tr.T("Press OK to open the system viewfinder; photos are saved to Pictures")))
 			return s
 		}
 		s.Body = append(s.Body,
-			sdk.Styled(ui.StyleOK, tr.T("Saved to Gallery (photo %d this time)", shots)),
+			sdk.Styled(ui.StyleOK, tr.T("Saved to Pictures (photo %d this time)", shots)),
 			ui.Node{Kind: ui.KindImage, Src: last.ID, Rows: 8, Label: fmt.Sprintf("%s · %d×%d", last.Title, last.W, last.H)},
 		)
 		return s

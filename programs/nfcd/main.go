@@ -257,7 +257,7 @@ func (e *engine) handle(method string, params json.RawMessage) (any, error) {
 			r := e.readDoor(time.Duration(min(max(a.Seconds, 1), 60)) * time.Second)
 			e.mu.Lock()
 			defer e.mu.Unlock()
-			st := e.state()
+			st := e.stateRes()
 			st.Read = &r
 			return st, nil
 		}
@@ -266,13 +266,13 @@ func (e *engine) handle(method string, params json.RawMessage) (any, error) {
 		if err := e.set(a); err != nil {
 			return nil, err
 		}
-		return e.state(), nil
+		return e.stateRes(), nil
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	switch method {
 	case svc.NFCState:
-		return e.state(), nil
+		return e.stateRes(), nil
 	case svc.NFCPolicy:
 		var a svc.NFCPolicyArgs
 		if err := json.Unmarshal(params, &a); err != nil {

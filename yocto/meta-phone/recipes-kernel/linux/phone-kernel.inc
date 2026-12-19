@@ -68,6 +68,10 @@ SRC_URI:append:qemuarm64 = " file://phone-radio-sim.cfg"
 SRC_URI += "file://phone-power.cfg"
 SRC_URI:append:qemuarm64 = " file://phone-power-sim.cfg"
 
+# Compressed swap in memory (zram, phone-zram.cfg) for the SKUs of 2 GB and
+# less, which phone-fw's phone-zram.service turns on.
+SRC_URI += "file://phone-zram.cfg"
+
 # USB: the phone as a device (file sharing over a USB network link), USB-C,
 # keyboards and mice; the emulator gets both ends of the cable.
 SRC_URI += "file://phone-usb.cfg"

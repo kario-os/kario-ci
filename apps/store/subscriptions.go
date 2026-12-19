@@ -95,9 +95,9 @@ func (pg *page) subsScreen(focus string) ui.Screen {
 		switch {
 		case sub.Ended != 0:
 		case sub.Renews:
-			n.Actions = []ui.Action{{ID: "cancel", Label: tr.T("Cancel renewal"), Primary: true}}
+			n.Actions = []ui.Action{{ID: "cancel", Label: tr.T("Stop renewing"), Primary: true}}
 		case sub.Cancelled != 0:
-			n.Actions = []ui.Action{{ID: "resume", Label: tr.T("Resume renewal"), Primary: true}}
+			n.Actions = []ui.Action{{ID: "resume", Label: tr.T("Renew again"), Primary: true}}
 		}
 		s.Body = append(s.Body, n)
 		if r := sub.Rise; r != nil && sub.Ended == 0 {
@@ -111,14 +111,16 @@ func (pg *page) subsScreen(focus string) ui.Screen {
 }
 
 // riseNode is the line of sub's price going up: from when at what, what it
-// costs until then, and Cancel while it renews.
+// costs until then, and Cancel while it renews. It wraps: with a price, a
+// period and a day its title is wider than a bar phone's row in every
+// language.
 func riseNode(sub ui.StoreSubscription, r *ui.StoreRise) ui.Node {
-	n := ui.Node{Kind: ui.KindItem, ID: "price:" + sub.Original,
+	n := ui.Node{Kind: ui.KindItem, ID: "price:" + sub.Original, Wrap: true,
 		Title:    tr.T("Price going up: %s every %d days from %s", licence.Yuan(r.New), r.NewPeriodDays, day(r.From)),
 		Subtitle: tr.T("Now %s every %d days", licence.Yuan(r.Old), r.OldPeriodDays)}
 	if sub.Renews {
 		n.Subtitle = tr.T("Now %s every %d days; cancel before %s to pay no more", licence.Yuan(r.Old), r.OldPeriodDays, day(r.From))
-		n.Actions = []ui.Action{{ID: "cancel", Label: tr.T("Cancel renewal"), Primary: true}}
+		n.Actions = []ui.Action{{ID: "cancel", Label: tr.T("Stop renewing"), Primary: true}}
 	}
 	return n
 }
@@ -131,8 +133,8 @@ func (pg *page) cancelScreen(s ui.StoreSubscription) ui.Screen {
 	}
 	return ui.Screen{ID: "cancel:" + s.Original, Title: tr.T("Cancel \"%s\"", s.Title), Body: []ui.Node{
 		sdk.Styled(ui.StyleDim, what),
-		{Kind: ui.KindItem, ID: "send", Title: tr.T("Cancel renewal"),
-			Actions: []ui.Action{{ID: "send_cancel", Label: tr.T("Cancel renewal"), Primary: true}}},
+		{Kind: ui.KindItem, ID: "send", Title: tr.T("Stop renewing"),
+			Actions: []ui.Action{{ID: "send_cancel", Label: tr.T("Stop renewing"), Primary: true}}},
 	}}
 }
 

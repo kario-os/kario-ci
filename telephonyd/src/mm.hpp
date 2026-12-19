@@ -58,6 +58,19 @@
 // The SIM's logical channels (uicc.hpp) go through the board's program
 // (uicc_link.hpp): ModemManager has none. They go with the card (its Sim
 // "/"), the modem, and ModemManager; a modem made anew takes them too.
+//
+// Given the radio access technologies the board lets the modem use
+// (sku.json's modem_modes: the QCM6490 boards' LTE and WCDMA, never 5G NR,
+// whose idle costs their week of standby), it asks ModemManager for them
+// (Modem.SetCurrentModes) once the modem is enabled, and again after each
+// enable (airplane mode) and for each modem made anew (ModemManager or the
+// modem restarted), never while a call is up, being read or waiting to go
+// out: a new mode can take the modem off its cell. ModemManager (1.24)
+// answers at once when the modem has them already, and a QMI modem keeps
+// them in its own memory (a permanent change); a refusal goes into the
+// journal, the modem keeping the modes it has. An emergency call is the
+// modem's to place within them or not: ModemManager dials it as any other.
+// Without them nothing is asked.
 #pragma once
 
 #include <systemd/sd-bus.h>
@@ -86,10 +99,11 @@ public:
     // reads the SIM's phone book (sim_book_reading), "" for AT commands.
     // emergency_file: where the emergency numbers are kept for
     // ModemManager, "" nowhere. uicc_socket: the board's SIM channel
-    // program's (uicc_link.hpp), "" for none.
+    // program's (uicc_link.hpp), "" for none. modes: the radio access
+    // technologies the board lets the modem use, none to ask for none.
     MmModem(Loop& loop, Events events, std::string ims_status = {},
             std::chrono::milliseconds modem_grace = std::chrono::seconds(30), std::string sim_phonebook = {},
-            std::string emergency_file = {}, std::string uicc_socket = {});
+            std::string emergency_file = {}, std::string uicc_socket = {}, std::optional<mm::Modes> modes = {});
     ~MmModem() override;
     MmModem(const MmModem&) = delete;
     MmModem& operator=(const MmModem&) = delete;
@@ -163,9 +177,9 @@ public:
 
     // D-Bus property values telephonyd reads: integers (and booleans),
     // strings and object paths (byte arrays as hex), string and path
-    // lists, integer maps (a{uu}), dictionaries of integers and strings
-    // (a{sv}, its other members left out), and the modem's ports (a(su):
-    // name -> type, as an integer map).
+    // lists, integer maps (a{uu}) and pairs ((uu), as a map of one),
+    // dictionaries of integers and strings (a{sv}, its other members left
+    // out), and the modem's ports (a(su): name -> type, as an integer map).
     using Pairs = std::vector<std::pair<long long, long long>>;
     using Ints = std::map<std::string, long long>;
     using Prop = std::variant<std::monostate, long long, std::string, std::vector<std::string>, Pairs, Ints, mm::Dict>;
@@ -265,6 +279,12 @@ private:
         std::string eps_bearer;
         bool eps_reading = false, attaching = false;
         std::optional<Apn> eps_asked;
+        // Modem.CurrentModes as ModemManager last said them; whether the
+        // board's were asked for since the modem was last enabled; the
+        // calls it announced (or had as it came) still being read.
+        std::optional<mm::Modes> modes;
+        bool modes_asked = false;
+        int calls_reading = 0;
     };
     struct Tracked {
         Call call;
@@ -401,6 +421,8 @@ private:
 
     Tracked* find(std::string_view id);
     void fetch_call(const std::string& path);
+    // fetch_call's answer: the call at path, tracked unless it ended.
+    void take_call(const std::string& path, sd_bus_message* m, const sd_bus_error* e);
     // id by value: callers pass the call's own id (calls_, sos_), which ending it erases.
     // A failed call's cause is `cause` when given, else as out_of_reach() has it.
     void end(std::string id, const std::string& reason, bool delete_on_modem, const std::string& error = {}, const char* cause = nullptr);
@@ -438,6 +460,10 @@ private:
     void follow_ims();
     void ask_ims();
     void follow_quiet();
+    // Asks for the board's modes (modes_) once the modem is enabled, once
+    // until it is enabled again; held back while a call is up, being read
+    // or waiting to go out.
+    void follow_modes();
     // Asks the modem off the network for the networks within reach: as it
     // leaves the network or settles off it, then at most every kCellEvery
     // while it stays off, never while quiet (each request wakes the phone).
@@ -524,6 +550,7 @@ private:
     std::set<std::string> stages_;  // the stages the journal has had
     std::string emergency_file_;
     UiccLink uicc_;
+    std::optional<mm::Modes> modes_;
 };
 
 }  // namespace tel

@@ -431,7 +431,7 @@ func (c *chat) chatScreen(cv *convo) ui.Screen {
 		// earlier ones come in is the first message read, not this line,
 		// still the first node (22-developer-api.md §2, update).
 		s.Body = append(s.Body, ui.Node{Kind: ui.KindItem, ID: fmt.Sprintf("earlier:%d", from), Title: tr.T("Earlier messages: %d", from), Style: ui.StyleDim,
-			Actions: []ui.Action{{ID: "earlier", Label: tr.T("Show earlier messages"), Primary: true}}})
+			Actions: []ui.Action{{ID: "earlier", Label: tr.T("Show earlier"), Primary: true}}})
 	}
 	for _, m := range cv.msgs[from:] {
 		n := ui.Node{Kind: ui.KindItem, ID: fmt.Sprintf("m:%d", m.id), Title: m.text, Src: m.img, Rows: 4,

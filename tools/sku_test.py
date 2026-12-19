@@ -276,8 +276,8 @@ class SKUTest(unittest.TestCase):
         self.assertEqual(read(sku.SIMS), sku.sims_json(), "cmd/kario/skus.json is stale: python3 tools/sku.py sims")
         for s in sku.json.loads(sku.sims_json()):
             self.assertNotIn("id", s["shell"])
-            self.assertFalse({"leds", "backlight", "keyboard_backlight", "light_sensor", "sensors", "proximity_near", "modem", "nfc", "nfc_ese", "fingerprint",
-                              "suspend", "gnss", "audio", "rtc"} & set(s["shell"]))
+            self.assertFalse({"leds", "backlight", "keyboard_backlight", "light_sensor", "sensors", "proximity_near", "modem", "modem_modes", "nfc",
+                              "nfc_ese", "fingerprint", "suspend", "gnss", "audio", "rtc"} & set(s["shell"]))
 
     # The emulator reads NMEA from a pipe in the Shell's run directory; the
     # boards read the modem's GPS (the 6T's through the parts kario-bsp's
@@ -823,18 +823,26 @@ class SKUTest(unittest.TestCase):
     # The web view per SKU (45-6t-checklist.md §14.29): the 6T's image had
     # none, so its browser opened nothing. Its kas overlay includes
     # yocto/kas/webview.yml by the repository's name (the internal
-    # workspace's copy of the overlay resolves that too) and its pages
-    # render on the CPU; QEMU's default image stays without. webview.yml is
-    # the engine alone, at a pinned commit, and the QEMU web image takes it;
+    # workspace's copy of the overlay resolves that too) and its pages are
+    # composed on the GPU (14-tui-route-and-app-framework.md §5), as the
+    # QCM6490 phones' by their board's gpu; QEMU's default image stays
+    # without. The factory's test SKUs say the same. webview.yml is the
+    # engine alone, at a pinned commit, and the QEMU web image takes it;
     # https does not hang on recommendations.
     def test_web(self):
         fajita, qemu = sku.resolve("oneplus-fajita-t9"), sku.resolve("qemu-t9")
         self.assertIn("header:\n  version: 14\n  includes:\n    - repo: kario\n      file: yocto/kas/webview.yml\n\n",
                       sku.kas(fajita))
-        self.assertIs(sku.sku_json(fajita)["web_gpu"], False)
+        self.assertIs(sku.sku_json(fajita)["web_gpu"], True)
         self.assertNotIn("includes", sku.kas(qemu))
         self.assertIs(sku.sku_json(qemu)["web_gpu"], False)
-        self.assertIs(sku.sku_json(sku.resolve("oneplus-enchilada-t9"))["web_gpu"], True, "the board's gpu by default")
+        for ident in ("oneplus-enchilada-t9", "ref-t9-qcm6490-4g", "ref-qwerty-qcm6490-4g", "ref-flip-qcm6490-4g"):
+            self.assertIs(sku.sku_json(sku.resolve(ident))["web_gpu"], True, f"{ident}: the board's gpu by default")
+        for f in sorted(os.listdir(os.path.join(sku.FW, "factory", "testdata"))):
+            ident = f.removesuffix(".json")
+            with self.subTest(testdata=ident):
+                have = json.loads(read(sku.FW, "factory", "testdata", f))["web_gpu"]
+                self.assertIs(have, sku.sku_json(sku.resolve(ident))["web_gpu"])
         for sk, b, why in (
             ({"web": "yes"}, fajita["board"], "web is true or false, not 'yes'"),
             ({"web_gpu": 1}, fajita["board"], "web_gpu is true or false, not 1"),
@@ -1917,6 +1925,44 @@ class ReferenceTest(unittest.TestCase):
                  for top in ("sku", "docs") for d, _, files in os.walk(os.path.join(sku.FW, top))
                  for f in files if f.endswith((".toml", ".md")) and "SG560D-EM" in read(d, f)]
         self.assertEqual(named, [])
+
+    # The QCM6490 boards let their SG560D-CE use LTE, looked for first, and
+    # WCDMA, never 5G NR, whose idle costs the week of standby (§9.10.10,
+    # item 6): sku.json carries modem_modes for telephonyd, which sets them
+    # through ModemManager. Every other board has none and its modem keeps
+    # the modes it has (the 6T keeps 2G, which China Mobile's calls may fall
+    # back to). Malformed modes, and modes beside another backend, are refused.
+    def test_modem_modes(self):
+        for ident in ("ref-t9-qcm6490-4g", "ref-qwerty-qcm6490-4g", "ref-flip-qcm6490-4g"):
+            r = sku.resolve(ident)
+            self.assertEqual(sku.sku_json(r)["modem_modes"], {"allowed": ["3g", "4g"], "preferred": "4g"}, ident)
+            self.assertIn("modem_modes.allowed", r["board"]["unverified"], ident)
+        for ident in sku.names("skus", own=True):
+            r = sku.resolve(ident)
+            if r["board"]["id"] not in ("qcm6490-ref", "qcm6490-flip"):
+                self.assertNotIn("modem_modes", sku.sku_json(r), ident)
+        board = sku.load("boards", "qcm6490-ref")
+        for modes, why in (
+            (["4g", "3g"], "modem_modes is a table"),
+            ({"allowed": ["4g", "3g"], "standby": ["4g"]}, "unknown 'standby'"),
+            ({"preferred": "4g"}, "allowed is a list of 2g, 3g, 4g, 5g"),
+            ({"allowed": []}, "allowed is a list of"),
+            ({"allowed": "4g"}, "allowed is a list of"),
+            ({"allowed": ["4g", "lte"]}, "allowed 'lte' is not one of 2g, 3g, 4g, 5g"),
+            ({"allowed": ["4g", "4g"]}, "allowed names a mode twice"),
+            ({"allowed": ["4g", "3g"], "preferred": "5g"}, "preferred '5g' is not one of allowed"),
+            ({"allowed": ["4g"], "preferred": "4g"}, "a preferred mode needs another one allowed"),
+        ):
+            with self.subTest(why=why), self.assertRaisesRegex(sku.Bad, why):
+                sku.check_modem_modes("x", dict(board, modem_modes=modes))
+        for modem in ("sim", "android-radio"):
+            with self.subTest(modem=modem), self.assertRaisesRegex(sku.Bad, "modem_modes go to the modem through ModemManager: modem is modemmanager"):
+                sku.check_modem_modes("x", dict(board, modem=modem))
+        sku.check_modem_modes("x", dict(board, modem_modes={"allowed": ["5g", "4g", "3g", "2g"]}))
+        sku.check_modem_modes("x", {k: v for k, v in board.items() if k != "modem_modes"})
+        self.assertEqual(sku.modem_modes({"modem_modes": {"allowed": ["5g", "4g"]}}), {"allowed": ["4g", "5g"]})
+        with self.assertRaisesRegex(sku.Bad, "allowed 'nr' is not one of"):
+            self.resolve("ref-t9-qcm6490-4g", boards={"modem_modes": {"allowed": ["nr"]}})
 
     # Section 9 of 24-sku-framework.md is the reference board's hardware:
     # it names every part's compatible, in both languages.
@@ -3285,53 +3331,6 @@ class BSPLayersTest(unittest.TestCase):
         for p in (os.path.join(os.path.dirname(recipes[0]), "files", "phone-fajita.cfg"), sku.KCONFIG):
             self.assertEqual({o: "n" if v is None else v for o, (v, _) in sku.contract().read_fragments([p]).items()},
                              sku.fragment(p), p)
-
-    # A board's video codec (14-tui-route-and-app-framework.md §5) in its
-    # machine's kernel: its driver's options (VIDEO_CODEC_KCONFIG), built in
-    # or modules, as the kernel's fragments leave them. The 6T's and the
-    # QCM6490 boards' pass on phone-qcom.cfg, which sets both; before it
-    # did, they were refused. A codec whose driver has no options there is
-    # refused, not passed; a board without a codec is not looked at.
-    def test_the_video_codec_in_the_machines_kernel(self):
-        venus = {"kind": "video-codec", "name": "V (Venus)", "bus": "soc", "compatible": "qcom,sc7280-venus",
-                 "driver": "drivers/media/platform/qcom/venus/core.c"}
-        board = {"id": "v", "part": [venus]}
-        have = {"CONFIG_V4L_MEM2MEM_DRIVERS": "y", "CONFIG_VIDEO_QCOM_VENUS": "m"}
-        sku.check_video_codec_kconfig("v", board, have)
-        for opt in have:
-            with self.subTest(missing=opt), self.assertRaisesRegex(sku.Bad, "^" + re.escape(
-                    f"v: board v: its machine's kernel builds neither in nor as a module {opt} (V (Venus)): a "
-                    "page's H.264 and HEVC would not play (the kernel recipe's fragments, the machine's "
-                    "PHONE_KERNEL_KCONFIG)") + "$"):
-                sku.check_video_codec_kconfig("v", board, dict(have, **{opt: "n"}))
-        with self.assertRaisesRegex(sku.Bad, re.escape(
-                "v: board v: no kernel options known for its video codec W (drivers/media/platform/w/w.c; "
-                "tools/sku.py VIDEO_CODEC_KCONFIG)")):
-            sku.check_video_codec_kconfig("v", {"id": "v", "part": [
-                dict(venus, name="W", driver="drivers/media/platform/w/w.c")]}, have)
-        sku.check_video_codec_kconfig("v", {"id": "v", "part": [dict(venus, driver="none")]}, {})
-        sku.check_video_codec_kconfig("v", {"id": "v", "part": [dict(venus, kind="wifi")]}, {})
-        for b in ("oneplus-fajita", "qcm6490-ref", "qcm6490-flip"):
-            board = sku.load("boards", b)
-            self.assertIn("video-codec", [k for p in board["part"] for k in sku.part_kinds(p)], b)
-            self.assertIsNotNone(sku.machine_settings(board), b)
-            sku.check_video_codec_kconfig("x", board)
-        # A later fragment of the machine's kernel that turns the codec off
-        # is named.
-        ref = sku.load("boards", "qcm6490-ref")
-        d = self.layer("meta-kario-v", {
-            "conf/machine/kario-qcm6490.conf": 'PREFERRED_PROVIDER_virtual/kernel = "linux-yocto"\n',
-            "recipes-kernel/linux/linux-yocto_%.bbappend":
-                'SRC_URI:append:kario-qcm6490 = " file://phone-qcom.cfg file://phone-a.cfg"\n',
-            "recipes-kernel/linux/files/phone-a.cfg": "# CONFIG_VIDEO_QCOM_VENUS is not set\n"})
-        os.environ[sku.BSP_LAYERS] = d
-        path = os.path.join(d, "recipes-kernel", "linux", "linux-yocto_%.bbappend")
-        with self.assertRaisesRegex(sku.Bad, "^" + re.escape(
-                "x: board qcm6490-ref: its machine's kernel builds neither in nor as a module CONFIG_VIDEO_QCOM_VENUS "
-                "(QCM6490 video codec (Venus); not set in phone-a.cfg): a page's H.264 and HEVC would not play (its "
-                f"kernel's fragments, the last setting an option winning: {sku.shown(path)}: phone-qcom.cfg, "
-                "phone-a.cfg; then kario-qcm6490.conf's PHONE_KERNEL_KCONFIG)") + "$"):
-            sku.check_video_codec_kconfig("x", ref)
 
     # A machine's kernel gets the kernel contract only through
     # phone-kernel.inc (24-sku-framework.md §8.7.3): its contract task,

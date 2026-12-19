@@ -7,6 +7,7 @@ package audio
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strings"
@@ -23,19 +24,24 @@ const (
 
 // Categories, highest priority first. A higher category takes focus from
 // lower ones: media pauses during a call, the ringtone or an alarm and
-// resumes afterwards; a notification only ducks media. An emergency alert
-// (a cell broadcast) sounds over everything, at full volume, silent mode
-// or not.
+// resumes afterwards; the speech service's voice (the screen reader, a
+// reading aloud; Android's accessibility stream) and a notification only
+// duck media. An emergency alert (a cell broadcast) sounds over
+// everything, at full volume, silent mode or not.
 const (
 	Alert  = "alert"
 	Call   = "call"
 	Ring   = "ring"
 	Alarm  = "alarm"
 	Media  = "media"
+	Speech = "speech"
 	Notify = "notify"
 )
 
-var priority = map[string]int{Alert: 6, Call: 5, Ring: 4, Alarm: 3, Media: 2, Notify: 1}
+var priority = map[string]int{Alert: 7, Call: 6, Ring: 5, Alarm: 4, Media: 3, Speech: 2, Notify: 1}
+
+// ducks: a category that turns media down while it plays, not pausing it.
+func ducks(category string) bool { return category == Speech || category == Notify }
 
 // Source produces mono samples in [-1, 1]. Fill returns false once it is
 // done.
@@ -116,7 +122,7 @@ type Mixer struct {
 // MixedOutput is the output of a media stream mixed with the others.
 const MixedOutput = "mixer 48 kHz"
 
-var defaultVolume = map[string]float64{Alert: 1, Call: 0.8, Ring: 0.9, Alarm: 1, Media: 0.7, Notify: 0.6}
+var defaultVolume = map[string]float64{Alert: 1, Call: 0.8, Ring: 0.9, Alarm: 1, Media: 0.7, Speech: 0.7, Notify: 0.6}
 
 // DefaultVolume is a category's volume until it is set.
 func DefaultVolume(category string) float64 { return defaultVolume[category] }
@@ -237,9 +243,15 @@ func (m *Mixer) Touch(id string) (Stream, error) {
 	return out, nil
 }
 
+// SetVolume sets a category's volume, 0 to 1; speech's is never below
+// ui.MinSpeechVolume, whoever asks for less.
 func (m *Mixer) SetVolume(category string, v float64) {
+	lo := 0.0
+	if category == Speech {
+		lo = ui.MinSpeechVolume
+	}
 	m.mu.Lock()
-	m.volume[category] = math.Max(0, math.Min(1, v))
+	m.volume[category] = math.Max(lo, math.Min(1, v))
 	m.mu.Unlock()
 }
 
@@ -248,6 +260,13 @@ func (m *Mixer) Volume(category string) float64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.volume[category]
+}
+
+// Volumes is every category's volume.
+func (m *Mixer) Volumes() map[string]float64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return maps.Clone(m.volume)
 }
 
 func (m *Mixer) SetRoute(route string) {
@@ -384,15 +403,16 @@ func (m *Mixer) describe(s *Stream) bool {
 	return true
 }
 
-// applyFocus pauses or ducks media under higher categories; called with
-// the lock held, returns the streams that changed.
+// applyFocus pauses media under higher categories and ducks it under those
+// that only duck; called with the lock held, returns the streams that
+// changed.
 func (m *Mixer) applyFocus() []Stream {
 	top, notifying := 0, false
 	for _, s := range m.streams {
-		if s.State == ui.PlayPlaying && s.Category != Media && s.Category != Notify {
+		if s.State == ui.PlayPlaying && s.Category != Media && !ducks(s.Category) {
 			top = max(top, priority[s.Category])
 		}
-		notifying = notifying || (s.State == ui.PlayPlaying && s.Category == Notify)
+		notifying = notifying || (s.State == ui.PlayPlaying && ducks(s.Category))
 	}
 	var changed []Stream
 	for _, s := range m.streams {

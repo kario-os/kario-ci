@@ -71,10 +71,9 @@ const (
 func retErrno(e unix.Errno) uint32 { return unix.SECCOMP_RET_ERRNO | uint32(e) }
 
 // filter is the app filter: denied, the MAC ioctls, the socket families,
-// and clone's namespace flags. Device helpers (p.Helper with p.Devices)
-// may also listen to the kernel's device events, as libcamera's device
-// enumerator does; a process given devices otherwise (the web process its
-// video decoder's) may not. With p.NoSockets no socket is made at all.
+// and clone's namespace flags. Device helpers (p.Devices) may also listen
+// to the kernel's device events, as libcamera's device enumerator does;
+// with p.NoSockets no socket is made at all.
 func filter(p Policy) []unix.SockFilter {
 	f := prologue()
 	nrs := denied
@@ -86,7 +85,7 @@ func filter(p Policy) []unix.SockFilter {
 	}
 	f = append(f, ioctlCheck(macIoctls)...)
 	protos := []uint32{unix.NETLINK_ROUTE}
-	if p.Helper && len(p.Devices) > 0 {
+	if len(p.Devices) > 0 {
 		protos = append(protos, unix.NETLINK_KOBJECT_UEVENT)
 	}
 	f = append(f, socketCheck(unix.SYS_SOCKET, protos)...)

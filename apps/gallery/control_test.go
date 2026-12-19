@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strconv"
 	"syscall"
@@ -177,5 +178,60 @@ func TestReplayAfterRefusedOpen(t *testing.T) {
 	_ = shell.Send(ui.Msg{T: ui.MsgRes, Req: req.Req, OK: true, Data: data})
 	if m := next(t, msgs); m.T != ui.MsgUpdate || status(m) != tr.T("Playing") {
 		t.Fatalf("the second open: %s %q", m.T, status(m))
+	}
+}
+
+// A wallpaper the system did not keep for want of space (its settings not
+// written) has the system say so: its sentence, nothing more once its
+// dialog said it, why where the system cannot say; the page stays, to try
+// again. Another refusal says why, as before. Before, the raw error.
+func TestWallpaperNotKeptStorageFull(t *testing.T) {
+	const said = "Storage full: only 30.0 MB free of 16.00 GB. Free some space in Settings › My device › Storage and try again."
+	const full = "write /var/lib/phone/shell/.settings.json.1.tmp: no space left on device"
+	g, shell, msgs := started(t)
+	asked := func(capName string) ui.Msg {
+		t.Helper()
+		m := next(t, msgs)
+		if m.T != ui.MsgReq || m.Cap != capName {
+			t.Fatalf("%s %s, want %s asked for", m.T, m.Cap, capName)
+		}
+		return m
+	}
+	answer := func(m ui.Msg, v any, why string) {
+		res := ui.Msg{T: ui.MsgRes, Req: m.Req, OK: why == "", Err: why}
+		if v != nil {
+			res.Data, _ = json.Marshal(v)
+		}
+		_ = shell.Send(res)
+	}
+	for _, tc := range []struct {
+		what, why string
+		// told answers storage.full, or toldWhy refuses it.
+		told          *ui.StorageFullRes
+		toldWhy, want string
+	}{
+		{"the system's sentence", full, &ui.StorageFullRes{Text: said}, "", said},
+		{"the dialog shown", full, &ui.StorageFullRes{Shown: true, Text: said}, "", ""},
+		{"an older system", full, nil, `unknown capability "storage.full": not served`, tr.T("Cannot set as wallpaper: %s", full)},
+		{"refused otherwise", "no such photo", nil, "", tr.T("Cannot set as wallpaper: %s", "no such photo")},
+	} {
+		g.app.Post(func() { g.setWallpaper("p1", ui.WallpaperBoth) })
+		answer(asked(ui.CapWallpaperSet), nil, tc.why)
+		if tc.told != nil || tc.toldWhy != "" {
+			answer(asked(ui.CapStorageFull), tc.told, tc.toldWhy)
+		}
+		// Pings are answered in turn with the answers before them.
+		_ = shell.Send(ui.Msg{T: ui.MsgPing, Value: tc.what})
+		var seen []string
+		for m := next(t, msgs); m.T != ui.MsgPong || m.Value != tc.what; m = next(t, msgs) {
+			seen = append(seen, fmt.Sprintf("%s %s%s", m.T, m.Cap, m.Text))
+		}
+		want := []string{}
+		if tc.want != "" {
+			want = []string{fmt.Sprintf("%s %s", ui.MsgToast, tc.want)}
+		}
+		if fmt.Sprint(seen) != fmt.Sprint(want) {
+			t.Errorf("%s: the app sent %q, want %q", tc.what, seen, want)
+		}
 	}
 }

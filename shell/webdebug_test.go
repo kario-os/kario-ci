@@ -54,7 +54,7 @@ func TestWebDebugPolicy(t *testing.T) {
 	c.cfg.AppBinDir = bin
 	a := &App{M: &Manifest{ID: "com.test.web"}}
 	policy := func(dbg webDebug) sandbox.Policy {
-		cmd, err := c.webCommand(a, "/usr/lib/phone/bin/phone-webview", t.TempDir(), nil, false, webDecoder{}, dbg)
+		cmd, err := c.webCommand(a, "/usr/lib/phone/bin/phone-webview", t.TempDir(), nil, false, dbg)
 		if err != nil {
 			t.Fatal(err)
 		}

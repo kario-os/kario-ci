@@ -34,7 +34,13 @@ func Apply(p Policy) ([]string, error) {
 			return nil, fmt.Errorf("mounts: %w", err)
 		}
 		if abi == 0 && !slices.Contains(p.Skip, SkipLandlock) {
-			if err := emptySys(under(sysDir, slices.Concat(p.Code, p.ReadOnly, p.ReadFiles))); err != nil {
+			keep, links := under(sysDir, slices.Concat(p.Code, p.ReadOnly, p.ReadFiles)), []string(nil)
+			if p.GPU {
+				var dirs []string
+				dirs, links = gpuSys()
+				keep = append(keep, dirs...)
+			}
+			if err := emptySys(keep, links); err != nil {
 				return nil, fmt.Errorf("mounts: %w", err)
 			}
 		}
@@ -63,11 +69,7 @@ func Apply(p Policy) ([]string, error) {
 	}
 	done = append(done, "rlimit")
 	if p.UID != 0 {
-		groups := make([]int, len(p.Groups))
-		for i, g := range p.Groups {
-			groups[i] = int(g)
-		}
-		if err := syscall.Setgroups(groups); err != nil {
+		if err := syscall.Setgroups(nil); err != nil {
 			return nil, err
 		}
 		if err := syscall.Setresgid(int(p.gid()), int(p.gid()), int(p.gid())); err != nil {
@@ -166,7 +168,7 @@ func under(dir string, paths []string) []string {
 // bus leads to ModemManager. keep, what the policy reads in /run, is
 // bound back read-only where it is (a read-only mount still lets a
 // process connect to a socket in it).
-func emptyRun(keep []string) error { return emptyDir(runDir, keep) }
+func emptyRun(keep []string) error { return emptyDir(runDir, keep, nil) }
 
 // emptySys stands in for Landlock where the kernel has none (Nura's,
 // 41-design-gaps.md §11): Landlock lets a process read nothing in /sys but
@@ -174,18 +176,22 @@ func emptyRun(keep []string) error { return emptyDir(runDir, keep) }
 // (class/net/*/address), Qualcomm's serial number
 // (devices/soc0/serial_number) and, through /proc/device-tree, the boot
 // loader's arguments (chosen/bootargs). keep, what the policy reads in
-// /sys, is bound back; a policy that reads all of it (phone-camerad's:
-// libcamera finds the cameras there) keeps the system's, submounts and all.
-func emptySys(keep []string) error {
+// /sys, is bound back; links, symbolic links the process reads through
+// (gpuSys's), are made again; a policy that reads all of it
+// (phone-camerad's: libcamera finds the cameras there) keeps the system's,
+// submounts and all.
+func emptySys(keep, links []string) error {
 	if slices.Contains(keep, sysDir) {
 		return nil
 	}
-	return emptyDir(sysDir, keep)
+	return emptyDir(sysDir, keep, links)
 }
 
 // emptyDir mounts an empty tmpfs, read-only, over dir; keep, paths in it,
-// are bound back read-only where they are.
-func emptyDir(dir string, keep []string) error {
+// are bound back read-only where they are, and links, symbolic links in
+// it, made again with their targets (bound where they lead, a relative
+// link would lead elsewhere).
+func emptyDir(dir string, keep, links []string) error {
 	var fds []int
 	defer func() {
 		for _, fd := range fds {
@@ -205,6 +211,14 @@ func emptyDir(dir string, keep []string) error {
 		fds = append(fds, fd)
 		kept = append(kept, path)
 	}
+	targets := make([]string, len(links))
+	for i, l := range links {
+		t, err := os.Readlink(l)
+		if err != nil {
+			return err
+		}
+		targets[i] = t
+	}
 	const flags = unix.MS_NOSUID | unix.MS_NODEV | unix.MS_NOEXEC
 	if err := unix.Mount("tmpfs", dir, "tmpfs", flags, "mode=0755"); err != nil {
 		return err
@@ -220,6 +234,14 @@ func emptyDir(dir string, keep []string) error {
 		}
 		if err := unix.Mount("", path, "", unix.MS_REMOUNT|unix.MS_BIND|unix.MS_RDONLY|flags, ""); err != nil {
 			return &os.PathError{Op: "remount", Path: path, Err: err}
+		}
+	}
+	for i, l := range links {
+		if err := os.MkdirAll(filepath.Dir(l), 0o755); err != nil {
+			return err
+		}
+		if err := os.Symlink(targets[i], l); err != nil {
+			return err
 		}
 	}
 	return unix.Mount("", dir, "", unix.MS_REMOUNT|unix.MS_BIND|unix.MS_RDONLY|flags, "")

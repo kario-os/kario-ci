@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/kario-os/kario/web/smooth"
-	"github.com/kario-os/kario/web/videopages"
 )
 
 // The web view's pages that need no network: the device test's
@@ -59,17 +58,14 @@ import (
 //	                             there) and, while that loads, asks to share every 0.1 s; its title
 //	                             says whether the phone refused (docs/14 §5)
 //	/web-test/origin/next/       that next page, webTestOriginDelay late; it asks to share itself
-//	/web-test/sound/             a button that plays a second of a tone, an Ogg Vorbis (the phone's GStreamer
-//	                             decodes Vorbis and Opus, in Ogg or WebM, and AAC in an image with MP4
-//	                             pages); ?aac: the tone in AAC-LC (MP4) instead; the page's title says how
-//	                             it ended, or that the browser has no media (docs/14 §5)
+//	/web-test/sound/             a button that plays a second of a tone, an Ogg Vorbis (of the sound pages play,
+//	                             the phone's GStreamer decodes Vorbis and Opus, in Ogg or WebM, and nothing
+//	                             else); the page's title says how it ended, or that the browser has no media
+//	                             (docs/14 §5)
 //	/web-test/video/             a VP8 WebM and a VP9 WebM with Opus sound playing muted; its title says
 //	                             when both played past half a second and the phone takes WebM's codecs
-//	                             and not AV1 (docs/14 §5); the clips at /web-test/clip.webm and
-//	                             /web-test/clip-vp9.webm
-//	/web-test/mp4/               the MP4 pages (web/videopages): bilibili's mobile page, DASH over MSE and
-//	                             HLS, whose titles say whether they played half a second, or that the
-//	                             phone cannot play them (docs/14 §5)
+//	                             and none of H.264, HEVC and AV1 (docs/14 §5); the clips at
+//	                             /web-test/clip.webm and /web-test/clip-vp9.webm
 //	/web-test/commit/            a link to /web-test/commit/hold/ of another site
 //	                             (phone-test-other.localhost), with its own query
 //	/web-test/commit/hold/       a link to /web-test/commit/next/ of its site; leaving, the page holds
@@ -347,7 +343,6 @@ const webTestSound = `<!doctype html><html><head><meta charset="utf-8"><meta nam
 <audio id="tone" src="/web-test/sound/tone.ogg"></audio>
 <script>
 const tone = document.getElementById("tone");
-if (location.search == "?aac") tone.src = "/web-test/mp4/clip/tone660.m4a";
 let said = "ready";
 function play() {
   if (typeof tone.play != "function") { said = "no media"; return }
@@ -364,8 +359,7 @@ setInterval(() => { document.title = "Sound: " + said }, 200);
 // webTestVideo's title is at most 31 characters, as the viewport page's:
 // "WebM played: VP8, VP9+Opus" once both clips played and the codecs are
 // what the phone has (canPlayType, which asks GStreamer's elements),
-// otherwise what went wrong. H.264 and HEVC are the MP4 pages' to say
-// (/web-test/mp4/): a phone with them and a video decoder plays them.
+// otherwise what went wrong.
 const webTestVideo = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>WebM test</title></head>
 <body style="font-family:sans-serif;margin:8px;background:#fff">
@@ -375,7 +369,8 @@ const webTestVideo = `<!doctype html><html><head><meta charset="utf-8"><meta nam
 <script>
 const v = [...document.querySelectorAll("video")];
 const want = [["VP8+Vorbis", 'video/webm; codecs="vp8, vorbis"'], ["VP9+Opus", 'video/webm; codecs="vp9, opus"']];
-const never = [["AV1", 'video/webm; codecs="av01.0.05M.08"']];
+const never = [["H.264", 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"'], ["HEVC", 'video/mp4; codecs="hvc1.1.6.L93.B0"'],
+  ["AV1", 'video/webm; codecs="av01.0.05M.08"']];
 const say = () => {
   const bad = v.find(e => e.error);
   if (bad) { document.title = "WebM error " + bad.error.code + ": " + bad.getAttribute("src").split("/").pop(); return }
@@ -482,7 +477,6 @@ func webTest(mux *http.ServeMux) {
 	mux.HandleFunc("GET /web-test/slides/framed/{$}", webTestSlidesFramedPage)
 	mux.HandleFunc("GET /web-test/image.png", page(string(webTestImage()), "image/png"))
 	mux.Handle("GET /web-test/smooth/", http.StripPrefix("/web-test/smooth", smooth.Handler()))
-	mux.Handle("GET /web-test/mp4/", http.StripPrefix("/web-test/mp4", videopages.Handler()))
 	mux.HandleFunc("GET /web-test/origin/{$}", page(webTestOrigin, html))
 	mux.HandleFunc("GET /web-test/origin/go/{$}", webTestOriginGo)
 	mux.HandleFunc("GET /web-test/origin/next/{$}", webTestOriginNextPage)

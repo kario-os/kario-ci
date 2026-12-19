@@ -774,6 +774,8 @@ jobs:
         run: python3 yocto/gpu-check-test.py
       - name: The image check that an image has the firmware its device tree names (yocto/fw-check-test.py)
         run: python3 yocto/fw-check-test.py
+      - name: The licence texts and NOTICE files an image carries for Settings, and their index (yocto/licenses-test.py)
+        run: python3 yocto/licenses-test.py
       - name: binutils' AArch64 objdump, for the image check of the board's processor
         run: sudo apt-get update && sudo apt-get install -y binutils-aarch64-linux-gnu
       - name: The image check that no program uses instructions the board's processor lacks (yocto/cpu-check-test.py)
@@ -804,6 +806,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y busybox && python3 yocto/qemu-console-test.py
       - name: The low-memory stress run's service restarts counted from systemd's journal and the Shell's log, against a made-up journalctl, systemctl and Shell (yocto/stress-boot-test.py)
         run: python3 yocto/stress-boot-test.py
+      - name: zram on the SKUs of 2 GB and less, sized from the memory tier, against a made-up sysfs, mkswap and swapon (yocto/zram-test.py)
+        run: python3 yocto/zram-test.py
       - name: btvirt with the layer's BlueZ patches under AddressSanitizer (yocto/btvirt-test.py)
         run: python3 yocto/btvirt-test.py
       - name: ModemManager's location engine unlock with the layer's patches under AddressSanitizer (yocto/mm-loc-unlock-test.py)

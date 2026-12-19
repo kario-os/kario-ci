@@ -148,6 +148,7 @@ func (f *Fake) keystored(method string, params json.RawMessage) (any, error) {
 	var p struct {
 		App, Nonce, Alg, Cert, Root string
 		CertSM2                     string `json:"cert_sm2"`
+		CertP256                    string `json:"cert_p256"`
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, err
@@ -155,13 +156,14 @@ func (f *Fake) keystored(method string, params json.RawMessage) (any, error) {
 	switch method {
 	case svc.KeyCSR:
 		id, pub, pubSM2 := f.Store.CSR()
-		return map[string]any{"device_id": id, "device_pub": pub, "device_pub_sm2": pubSM2, "provisioned": f.Store.Provisioned()}, nil
+		return map[string]any{"device_id": id, "device_pub": pub, "device_pub_sm2": pubSM2, "device_pub_p256": f.Store.DevicePubP256(),
+			"provisioned": f.Store.Provisioned()}, nil
 	case svc.KeyAttest:
 		return f.Store.Attest(p.App, p.Nonce, p.Alg)
 	case svc.KeyTEEStatement:
 		return f.Store.TEEEvidence(p.Nonce)
 	case svc.KeyInstallCert:
-		return map[string]bool{"ok": true}, f.Store.InstallCert(p.Cert, p.CertSM2, p.Root)
+		return map[string]bool{"ok": true}, f.Store.InstallDeviceCerts(keystore.DeviceCerts{Cert: p.Cert, CertSM2: p.CertSM2, CertP256: p.CertP256, Root: p.Root})
 	}
 	return nil, fmt.Errorf("fake keystored: %s", method)
 }

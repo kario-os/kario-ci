@@ -45,6 +45,39 @@ func freezeRig(t *testing.T, id string, frozen, stuck bool) (*Core, *App, *strin
 	return c, a, logged, exited
 }
 
+// Only a frozen group may swap: freezing opens its memory.swap.max once it
+// is frozen, thawing closes it before the group runs again, and a freeze
+// that does not happen leaves it closed.
+func TestOnlyFrozenGroupsSwap(t *testing.T) {
+	base := memTempDir(t)
+	d := filepath.Join(base, "app.test.swap")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for f, v := range map[string]string{"cgroup.freeze": "0", "memory.swap.max": "0"} {
+		if err := os.WriteFile(filepath.Join(d, f), []byte(v), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := &cgroups{base: base, feat: cgFeatures{Freezer: true}}
+	swap := func() string { return cgRead(filepath.Join(d, "memory.swap.max")) }
+	if err := g.freeze("test.swap", true); err != nil || swap() != "max" {
+		t.Fatalf("frozen: %v, memory.swap.max %q, want max", err, swap())
+	}
+	if err := g.freeze("test.swap", false); err != nil || swap() != "0" || cgRead(filepath.Join(d, "cgroup.freeze")) != "0" {
+		t.Fatalf("thawed: %v, memory.swap.max %q, want 0", err, swap())
+	}
+	if err := os.Remove(filepath.Join(d, "cgroup.freeze")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(d, "cgroup.freeze"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.freeze("test.swap", true); err == nil || swap() != "0" {
+		t.Fatalf("a freeze that failed: %v, memory.swap.max %q, want 0", err, swap())
+	}
+}
+
 // A thaw that fails twice leaves no app counted as running while it stays
 // stopped: it is killed with its tombstone and stays frozen until it has
 // exited, and the log says why. One being ended already is left to its end.

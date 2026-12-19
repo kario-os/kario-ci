@@ -1,12 +1,15 @@
 package keystore
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"strings"
 
@@ -27,6 +30,13 @@ func DeviceCertMsgSM2(deviceID, devicePub string) []byte {
 	return []byte("phone-cert-v0|device-sm2|" + deviceID + "|" + devicePub)
 }
 
+// DeviceCertMsgP256 is the device's ECDSA P-256 key under the same ID. The
+// certifier's Ed25519 root signs it: P-256 is for where the device and app
+// keys live (every TEE has it), and whoever checks the root has Ed25519.
+func DeviceCertMsgP256(deviceID, devicePub string) []byte {
+	return []byte("phone-cert-v0|device-p256|" + deviceID + "|" + devicePub)
+}
+
 // DeviceCertMsgSecurity is DeviceCertMsg stating where the device key
 // lives (ui.SecurityTEE): the certifier's word, as the factory station
 // had the key made there. A certificate over DeviceCertMsg states
@@ -40,15 +50,26 @@ func DeviceCertMsgSM2Security(deviceID, devicePub, security string) []byte {
 	return []byte("phone-cert-v1|device-sm2|" + deviceID + "|" + devicePub + "|" + security)
 }
 
+// DeviceCertMsgP256Security is DeviceCertMsgSecurity on the P-256 chain,
+// signed by the Ed25519 root as DeviceCertMsgP256 is.
+func DeviceCertMsgP256Security(deviceID, devicePub, security string) []byte {
+	return []byte("phone-cert-v1|device-p256|" + deviceID + "|" + devicePub + "|" + security)
+}
+
 // deviceCertMsg is what the device certificate on alg's chain that states
 // security signs.
 func deviceCertMsg(alg, deviceID, devicePub, security string) []byte {
+	soft := security == ui.SecuritySoftware
 	switch {
-	case alg == AlgSM2 && security == ui.SecuritySoftware:
+	case alg == AlgSM2 && soft:
 		return DeviceCertMsgSM2(deviceID, devicePub)
 	case alg == AlgSM2:
 		return DeviceCertMsgSM2Security(deviceID, devicePub, security)
-	case security == ui.SecuritySoftware:
+	case alg == AlgP256 && soft:
+		return DeviceCertMsgP256(deviceID, devicePub)
+	case alg == AlgP256:
+		return DeviceCertMsgP256Security(deviceID, devicePub, security)
+	case soft:
 		return DeviceCertMsg(deviceID, devicePub)
 	}
 	return DeviceCertMsgSecurity(deviceID, devicePub, security)
@@ -83,6 +104,13 @@ func deviceCertPrefix(security string) (string, error) {
 // AlgSM2 marks SM2 app keys (GM/T): SM3 digests, SM2 signatures with the
 // default signer identity. Ed25519 keys have no algorithm name.
 const AlgSM2 = "sm2"
+
+// AlgP256 marks ECDSA P-256 keys (FIPS 186-5, secp256r1) with SHA-256
+// digests. A public key is the uncompressed point (65 bytes, 0x04||X||Y), a
+// signature r||s, 32 bytes each, big-endian (IEEE P1363: what the
+// GlobalPlatform TEE's TEE_ALG_ECDSA_P256, PKCS #11's CKM_ECDSA and
+// WebCrypto give), never ASN.1 DER; both in base64.
+const AlgP256 = "p256"
 
 // AppKeyCertMsgAlg is AppKeyCertMsg with the key's algorithm bound in, so a
 // key cannot be presented as the other kind.
@@ -366,7 +394,7 @@ func verify(pubB64 string, msg []byte, sigB64 string) bool {
 // verifyApp checks a signature made by a key of the given algorithm (an app
 // key, or the device key of that algorithm's chain).
 func verifyApp(alg, pubB64 string, msg []byte, sigB64 string) bool {
-	if alg != AlgSM2 {
+	if alg != AlgSM2 && alg != AlgP256 {
 		return alg == "" && verify(pubB64, msg, sigB64)
 	}
 	raw, err1 := b64.DecodeString(pubB64)
@@ -374,13 +402,37 @@ func verifyApp(alg, pubB64 string, msg []byte, sigB64 string) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
+	if alg == AlgP256 {
+		pub, err := parseP256(raw)
+		return err == nil && verifyP256(pub, msg, sig)
+	}
 	pub, err := gm.ParsePublicKey(raw)
 	return err == nil && gm.Verify(pub, gm.DefaultUID, msg, sig)
 }
 
+func parseP256(raw []byte) (*ecdsa.PublicKey, error) {
+	return ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
+}
+
+// p256Pub is a P-256 public key's form in certificates and proofs: the
+// uncompressed point in base64.
+func p256Pub(k *ecdsa.PublicKey) string {
+	raw, _ := k.Bytes()
+	return b64.EncodeToString(raw)
+}
+
+// verifyP256 checks an r||s signature over SHA-256(msg) (AlgP256).
+func verifyP256(pub *ecdsa.PublicKey, msg, sig []byte) bool {
+	if len(sig) != 64 {
+		return false
+	}
+	h := sha256.Sum256(msg)
+	return ecdsa.Verify(pub, h[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:]))
+}
+
 // verifyDevice checks the device key's certificate on the chain of the
-// given algorithm, Ed25519 ("") or SM2, and returns where it says the key
-// lives (ui.Security*).
+// given algorithm, Ed25519 (""), SM2 or P-256 (signed by the Ed25519
+// root), and returns where it says the key lives (ui.Security*).
 func verifyDevice(roots *Roots, alg, deviceID, devicePub, deviceCert string) (string, error) {
 	if roots == nil {
 		return "", errors.New("no trusted root")
@@ -391,6 +443,12 @@ func verifyDevice(roots *Roots, alg, deviceID, devicePub, deviceCert string) (st
 	}
 	sig, err := b64.DecodeString(sigB64)
 	msg := deviceCertMsg(alg, deviceID, devicePub, security)
+	if alg == AlgP256 {
+		if err != nil || !ed25519.Verify(roots.Ed25519, msg, sig) {
+			return "", errors.New("device P-256 certificate not issued by the trusted root")
+		}
+		return security, nil
+	}
 	if alg == AlgSM2 {
 		if roots.SM2 == nil {
 			return "", errors.New("the trusted root has no SM2 key")
@@ -482,10 +540,12 @@ func VerifyStatement(roots *Roots, statement, app string) (*ui.Attestation, erro
 
 // VerifyConfirm checks the full chain for a user-confirmed signature.
 // For an SM2 key the whole chain is SM2: the device's SM2 key certifies
-// the app key, the certifier's SM2 root the device key. A proof with Bio
-// is checked against the biometric-bound key's certificate. A prompt with
-// a "|" is refused (CheckPrompt), and so are an app and alias the keystore
-// makes no key for (CheckKeyName).
+// the app key, the certifier's SM2 root the device key. For a P-256 key
+// the device's P-256 key certifies it, the Ed25519 root the device key
+// (DeviceCertMsgP256). A proof with Bio is checked against the
+// biometric-bound key's certificate. A prompt with a "|" is refused
+// (CheckPrompt), and so are an app and alias the keystore makes no key for
+// (CheckKeyName).
 func VerifyConfirm(roots *Roots, p *ui.KeyProof, wantApp, alias, prompt, payload string) error {
 	if err := CheckKeyName(wantApp, alias); err != nil {
 		return err

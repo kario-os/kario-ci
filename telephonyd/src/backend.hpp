@@ -10,11 +10,13 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 
 #include "loop.hpp"
+#include "mm_state.hpp"
 #include "modem.hpp"
 
 namespace tel {
@@ -33,8 +35,10 @@ struct Backend {
 // "" for the AT commands, the file that lists the emergency numbers for
 // ModemManager (mm.hpp), "" for none, the socket of the board's program
 // for the SIM's logical channels (uicc_link.hpp), the HAL host's radio
-// relay's (radio.hpp), and the file of the simulated SIM's purses, which
-// phone-nfcd reaches too (uicc.hpp), "" to keep them in memory.
+// relay's (radio.hpp), the file of the simulated SIM's purses, which
+// phone-nfcd reaches too (uicc.hpp), "" to keep them in memory, and the
+// radio access technologies the board lets a ModemManager modem use
+// (sku.json's modem_modes, mm.hpp), none to leave it the ones it has.
 struct BackendDeps {
     Loop& loop;
     Modem::Events events;
@@ -46,6 +50,7 @@ struct BackendDeps {
     std::string uicc_socket;
     std::string radio_socket;
     std::string sim_card;
+    std::optional<mm::Modes> modes;
 };
 
 struct BackendKind {

@@ -32,8 +32,10 @@ import (
 // Two levels (lmkd's medium and critical): memory is tight a while before
 // it is low, and then only what loses nothing goes: pages, and frozen apps,
 // which saved their state as they left the screen. Running background apps
-// go only when memory is low. Memory pressure counts while tasks still
-// stall: once they stop, the cleanup stops at its next check. A memory
+// go only when memory is low. With swap (zram, 17-app-sandbox.md §5.1),
+// what compressing the frozen apps would free counts as available, so they
+// are compressed before they are ended. Memory pressure counts while tasks
+// still stall: once they stop, the cleanup stops at its next check. A memory
 // pressure trigger (Linux 5.2) wakes the Shell as tasks start to stall,
 // between the housekeeping's checks (every 5 s with the screen off).
 
@@ -58,7 +60,10 @@ func (l memLevel) String() string { return [...]string{"fine", "tight", "low"}[l
 
 type memState struct {
 	totalKB, availKB int
-	psi              float64 // some avg10, -1 without PSI
+	// swapKB: what compressing the frozen apps' memory into the swap would
+	// still free (swapRoom), which counts as available up to swapShare.
+	swapKB int
+	psi    float64 // some avg10, -1 without PSI
 	// some: the some total (µs), -1 without PSI; stalled: the percent of
 	// the time since the last check some task stalled on memory, -1 not
 	// known (no PSI, or no check before).
@@ -78,9 +83,16 @@ func (m memState) pressure() float64 {
 	return min(m.psi, m.stalled)
 }
 
+// swapShare: compressing makes up at most this share of a level's
+// available memory. What it frees comes only as fast as kswapd compresses;
+// short of it the kernel compresses in the allocating task's time, the
+// foreground app's too, and the OOM killer is closer than the numbers say.
+const swapShare = 2
+
 func (m memState) level() memLevel {
 	short := func(free int, psi float64) bool {
-		return (m.totalKB > 0 && m.availKB*100 < m.totalKB*free) || m.pressure() >= psi
+		avail := m.availKB + min(m.swapKB, m.totalKB*free/100/swapShare)
+		return (m.totalKB > 0 && avail*100 < m.totalKB*free) || m.pressure() >= psi
 	}
 	switch {
 	case short(lowMemFree, lowMemPSI):
@@ -102,6 +114,9 @@ func (c *Core) readMem() memState {
 	m := memState{psi: -1, some: -1, stalled: -1}
 	raw, _ := os.ReadFile("/proc/meminfo")
 	m.totalKB, m.availKB, _ = parseMeminfo(string(raw))
+	if m.availKB*100 < m.totalKB*tightMemFree {
+		m.swapKB = c.swapRoom(meminfoKB(string(raw), "SwapFree:"))
+	}
 	if raw, err := os.ReadFile(c.pressurePath()); err == nil {
 		m.psi = parsePSI(string(raw))
 		if t, ok := psiTotal(string(raw), "some"); ok {
@@ -195,6 +210,76 @@ func parseMeminfo(s string) (totalKB, availKB int, estimated bool) {
 		return v["MemTotal:"], n, false
 	}
 	return v["MemTotal:"], max(0, v["MemFree:"]+v["Buffers:"]+v["Cached:"]-v["Shmem:"]), true
+}
+
+// meminfoKB is the kB of one /proc/meminfo line, 0 without it.
+func meminfoKB(s, key string) int {
+	for _, l := range strings.Split(s, "\n") {
+		if f := strings.Fields(l); len(f) >= 2 && f[0] == key {
+			n, _ := strconv.Atoi(f[1])
+			return n
+		}
+	}
+	return 0
+}
+
+// zramStat is zram's own count (admin-guide/blockdev/zram.rst, mm_stat):
+// the size of the pages it holds (pages of one repeated value apart,
+// which take nothing), compressed, then the memory it takes, in bytes.
+var zramStat = "/sys/block/zram0/mm_stat"
+
+const (
+	// zramKnown: from this much held, zram's own count says what
+	// compressing saves; before, zramSavedEst (zstd keeps app memory to a
+	// third or so, a half leaves room for worse).
+	zramKnown    = 16 << 20
+	zramSavedEst = 0.5
+)
+
+// zramSaved is the share of a page that compressing it into the swap frees.
+func zramSaved() float64 {
+	f := strings.Fields(cgRead(zramStat))
+	if len(f) < 3 {
+		return zramSavedEst
+	}
+	orig, _ := strconv.ParseFloat(f[0], 64)
+	used, _ := strconv.ParseFloat(f[2], 64)
+	if orig < zramKnown {
+		return zramSavedEst
+	}
+	return max(1-used/orig, 0)
+}
+
+// swapRoom is what compressing the frozen groups' memory into the swap
+// would still free, in kB: their anonymous and shared memory as far as the
+// swap holds it, times what compressing saves. Only frozen groups may swap
+// (cgroups.freeze); without the cgroup freezer nothing does.
+func (c *Core) swapRoom(swapFreeKB int) int {
+	if swapFreeKB <= 0 || !c.cgFreezer() {
+		return 0
+	}
+	var kb int64
+	for _, g := range c.frozenGroups() {
+		st := c.cg.value(g, "memory.stat")
+		kb += (cgKey(st, "anon") + cgKey(st, "shmem")) >> 10
+	}
+	return int(float64(min(kb, int64(swapFreeKB))) * zramSaved())
+}
+
+// frozenGroups are the groups the cgroup freezer holds: frozen apps' and
+// their web processes', and web processes resting without a page.
+func (c *Core) frozenGroups() (ids []string) {
+	for _, a := range c.apps {
+		if a.running && a.frozen {
+			ids = append(ids, a.M.ID)
+		}
+	}
+	for _, p := range c.webprocs {
+		if !p.ended && (p.resting || p.app.frozen) {
+			ids = append(ids, webGroup(p.app))
+		}
+	}
+	return ids
 }
 
 // parsePSI returns avg10 of the "some" line of a pressure file.
@@ -366,7 +451,11 @@ func (c *Core) checkMemory() {
 	if level == memFine {
 		return
 	}
-	why := fmt.Sprintf("memory %s (available %d of %d kB, psi %.1f, stalled %.1f%% since the last check)", level, m.availKB, m.totalKB, m.psi, m.stalled)
+	swap := ""
+	if m.swapKB > 0 {
+		swap = fmt.Sprintf(", %d more compressing frozen apps", m.swapKB)
+	}
+	why := fmt.Sprintf("memory %s (available %d of %d kB%s, psi %.1f, stalled %.1f%% since the last check)", level, m.availKB, m.totalKB, swap, m.psi, m.stalled)
 	if n := c.thumbs.drop(); n > 0 {
 		c.log.Printf("%s: dropped %d kB of photo thumbnails", why, n>>10)
 	}

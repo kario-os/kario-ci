@@ -91,7 +91,7 @@ sha256sum -c SHA256SUMS
 
 每个文件都要是 `OK`；有 `FAILED` 或者缺文件就不要用，重新下载。
 
-现在的发布**没有签名**：发布密钥还没有公布，仓库根目录还没有 `allowed_signers`。公布以后，发布里的 `SHA256SUMS.sig` 是 `SHA256SUMS` 的 OpenSSH 签名，`allowed_signers` 取自这个发布的标签上的仓库，先验签名再 `sha256sum -c`：
+发布有签名：发布里的 `SHA256SUMS.sig` 是 `SHA256SUMS` 的 OpenSSH 签名，发布密钥的公钥是仓库根目录的 `allowed_signers`（2026-12-19 起；用这个发布的标签上的仓库里的那份，不要用别处下载的），先验签名再 `sha256sum -c`：
 
 ```bash
 ssh-keygen -Y verify -f allowed_signers -I release@kario-os -n file -s SHA256SUMS.sig < SHA256SUMS

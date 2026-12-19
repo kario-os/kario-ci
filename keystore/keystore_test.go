@@ -1,13 +1,18 @@
 package keystore
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/sha256"
+	"encoding/asn1"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/kario-os/kario/push"
 	"github.com/kario-os/kario/statefile/statefiletest"
 	"github.com/kario-os/kario/ui"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
@@ -96,7 +101,7 @@ func TestSignKeyIsNotUserAuth(t *testing.T) {
 }
 
 // barKeys are the confirmation keys of each algorithm the "|" tests use.
-var barKeys = map[string]string{"": "pay", AlgSM2: "pay-gm"}
+var barKeys = map[string]string{"": "pay", AlgSM2: "pay-gm", AlgP256: "pay-p256"}
 
 // The confirmed message joins its fields with "|", so a prompt with one
 // splits from its payload in two ways: "Pay ¥1|x" with "y" has the digest
@@ -175,7 +180,7 @@ func TestVerifySignKeyOfAnotherAlias(t *testing.T) {
 	s, dir := open(t)
 	root, _ := LoadRootPub(RootPubPath(dir))
 	const app = "com.example.pay"
-	for alg, keys := range map[string][2]string{"": {"a", "b"}, AlgSM2: {"a-gm", "b-gm"}} {
+	for alg, keys := range map[string][2]string{"": {"a", "b"}, AlgSM2: {"a-gm", "b-gm"}, AlgP256: {"a-p256", "b-p256"}} {
 		a, b := keys[0], keys[1]
 		p, err := s.Sign(app, a, alg, "x")
 		if err != nil {
@@ -257,7 +262,7 @@ func TestAttestationRefusesBar(t *testing.T) {
 	s, dir := open(t)
 	root, _ := LoadRootPub(RootPubPath(dir))
 	const host = "com.example.host"
-	for _, alg := range []string{"", AlgSM2} {
+	for _, alg := range []string{"", AlgSM2, AlgP256} {
 		a, err := s.AttestEnv(host+"/o|x", "n", alg, false, false)
 		if err != nil {
 			t.Fatalf("%q: %v", alg, err)
@@ -750,6 +755,121 @@ func TestSM2AppKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := s.Sign("com.example.pay", "x", "rsa", "p"); err == nil {
+		t.Fatal("unknown algorithm accepted")
+	}
+}
+
+// P-256 keys work as SM2 keys do, with SHA-256 digests and r||s signatures,
+// on the device's P-256 key, which the Ed25519 root certifies: root.pub
+// stays as it was.
+func TestP256AppKey(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := LoadRootPub(RootPubPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt, payload := "Pay Morning Light Cafe ¥18.00", `{"amount":1800}`
+	p, _, err := s.Confirm("com.example.pay", "pay-p256", AlgP256, prompt, payload, DefaultPIN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Alg != AlgP256 || p.Digest != ConfirmDigest("com.example.pay", "pay-p256", prompt, payload) {
+		t.Fatalf("not a P-256/SHA-256 proof: %+v", p)
+	}
+	if err := VerifyConfirm(root, p, "com.example.pay", "pay-p256", prompt, payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyConfirm(root, p, "com.example.pay", "pay-p256", prompt, `{"amount":18000}`); err == nil {
+		t.Fatal("other amount verified")
+	}
+	for _, alg := range []string{"", AlgSM2} {
+		forged := *p
+		forged.Alg = alg
+		if err := VerifyConfirm(root, &forged, "com.example.pay", "pay-p256", prompt, payload); err == nil {
+			t.Fatalf("P-256 proof accepted as %q", alg)
+		}
+	}
+	if _, _, err := s.Confirm("com.example.pay", "pay-p256", "", prompt, payload, DefaultPIN); err == nil {
+		t.Fatal("P-256 key used as Ed25519")
+	}
+	pubRaw, _ := b64.DecodeString(p.AppPub)
+	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), pubRaw)
+	if err != nil || len(pubRaw) != 65 {
+		t.Fatalf("app key %q: %v", p.AppPub, err)
+	}
+	sig, _ := b64.DecodeString(p.Sig)
+	if len(sig) != 64 {
+		t.Fatalf("a signature of %d bytes", len(sig))
+	}
+	r, ss := new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])
+	h := sha256.Sum256([]byte(p.Digest))
+	if !ecdsa.Verify(pub, h[:], r, ss) {
+		t.Fatal("not r||s over SHA-256 of the digest")
+	}
+	der, _ := asn1.Marshal(struct{ R, S *big.Int }{r, ss})
+	asDER := *p
+	asDER.Sig = b64.EncodeToString(der)
+	if err := VerifyConfirm(root, &asDER, "com.example.pay", "pay-p256", prompt, payload); err == nil {
+		t.Fatal("an ASN.1 DER signature verified")
+	}
+	q, err := s.Sign("com.example.pay", "code-p256", AlgP256, "PAYCODE|1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifySign(root, q, "com.example.pay", "code-p256", "PAYCODE|1"); err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.AttestEnv("com.example.pay", "n", AlgP256, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyAttestation(root, a, "com.example.pay", "n"); err != nil {
+		t.Fatal(err)
+	}
+	if a.Alg != AlgP256 || a.DevicePub != q.DevicePub || a.DevicePub != s.DevicePubP256() || a.DeviceCert != p.DeviceCert {
+		t.Fatalf("not the device's P-256 chain: %+v", a)
+	}
+	for _, alg := range []string{"", AlgSM2} {
+		forged := *a
+		forged.Alg = alg
+		if VerifyAttestation(root, &forged, "com.example.pay", "n") == nil {
+			t.Fatalf("P-256 attestation accepted as %q", alg)
+		}
+	}
+	ed, _ := s.Attest("com.example.pay", "n", "")
+	swapped := *a
+	swapped.DeviceCert = ed.DeviceCert
+	if VerifyAttestation(root, &swapped, "com.example.pay", "n") == nil {
+		t.Fatal("the Ed25519 device certificate passed for the P-256 key")
+	}
+	other, odir := open(t)
+	otherRoot, _ := LoadRootPub(RootPubPath(odir))
+	if VerifyAttestation(otherRoot, a, "com.example.pay", "n") == nil {
+		t.Fatal("attestation from a device not issued by this root accepted")
+	}
+	if o, _ := other.Attest("com.example.pay", "n", AlgP256); o == nil || o.DevicePub == a.DevicePub {
+		t.Fatal("two devices with one P-256 key")
+	}
+	want := (&Roots{Ed25519: root.Ed25519, SM2: root.SM2}).String()
+	if raw, _ := os.ReadFile(RootPubPath(dir)); string(raw) != want {
+		t.Fatalf("root.pub changed:\n%s\nwant\n%s", raw, want)
+	}
+	again, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := again.Attest("com.example.pay", "n", AlgP256)
+	if err != nil || b.DevicePub != a.DevicePub || VerifyAttestation(root, b, "com.example.pay", "n") != nil {
+		t.Fatalf("the P-256 chain after reopening: %v", err)
+	}
+	if d, _ := s.Sign("com.example.pay", "code", "", "x"); d.Alg != "" {
+		t.Fatalf("the default algorithm is %q", d.Alg)
+	}
+	if _, err := s.Sign("com.example.pay", "x", "P-256", "p"); err == nil {
 		t.Fatal("unknown algorithm accepted")
 	}
 }

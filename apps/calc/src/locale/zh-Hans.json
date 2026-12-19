@@ -9,7 +9,7 @@
   "Equals %s": "等于 %s",
   "Error: %s": "错误：%s",
   "Incomplete expression": "表达式不完整",
-  "Left parenthesis": "左括号",
+  "Left paren": "左括号",
   "Minus": "减",
   "Missing closing parenthesis": "缺少右括号",
   "Multiply": "乘",
@@ -17,5 +17,5 @@
   "Number out of range: %s": "数字超出范围：%s",
   "Plus": "加",
   "Point": "点",
-  "Right parenthesis": "右括号"
+  "Right paren": "右括号"
 }

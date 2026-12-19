@@ -11,7 +11,10 @@
 // directory: DIR (/run/phone) is root's, and telephonyd is not (docs/17
 // §5.8). Without --modem the backend is the "modem"
 // of the device description (--sku, the phone-sku package's sku.json), else
-// the simulated baseband. The simulated network's texts come from --network,
+// the simulated baseband; its "modem_modes" are the radio access
+// technologies the ModemManager backend asks the modem for (mm.hpp), and
+// without them, or with ones it cannot read, the modem keeps those it has.
+// The simulated network's texts come from --network,
 // by default share/phone/sim-network.json under the prefix the program is
 // installed in; without that file it speaks English. The carriers' APNs
 // come from --apns, by default share/phone/apns.json there; without it
@@ -51,6 +54,7 @@
 #include "backend.hpp"
 #include "json.hpp"
 #include "loop.hpp"
+#include "mm_state.hpp"
 #include "modem.hpp"
 #include "server.hpp"
 #include "service.hpp"
@@ -58,13 +62,14 @@
 #include "systemd.hpp"
 #endif
 
-static std::string sku_modem(const std::string& path) {
+// The device description, null when there is none to read.
+static json::Value sku_file(const std::string& path) {
     std::ifstream in(path);
-    if (!in) return "";
+    if (!in) return {};
     std::stringstream ss;
     ss << in.rdbuf();
     auto v = json::parse(ss.str());
-    return v && v->is_object() ? v->str("modem") : "";
+    return v && v->is_object() ? *v : json::Value{};
 }
 
 // A data file of the prefix this program runs from (PREFIX/bin/phone-telephonyd),
@@ -128,8 +133,11 @@ int main(int argc, char** argv) {
     if (radio.empty()) radio = (std::filesystem::path(run_dir) / "hal-radio.sock").string();
     if (sock.empty()) sock = (std::filesystem::path(run_dir) / "telephonyd.sock").string();
     if (emergency.empty()) emergency = (std::filesystem::path(run_dir) / "emergency-numbers").string();
-    if (modem.empty() && !sku.empty()) modem = sku_modem(sku);
+    json::Value desc = sku.empty() ? json::Value{} : sku_file(sku);
+    if (modem.empty()) modem = desc.str("modem");
     if (modem.empty()) modem = "sim";
+    auto modes = tel::mm::board_modes(desc);
+    if (!modes) std::println(stderr, "phone-telephonyd: {}: {}; the modem keeps the modes it has", sku, modes.error());
     std::signal(SIGPIPE, SIG_IGN);
     auto db = apn_db(apns);
     if (!db) {
@@ -154,7 +162,8 @@ int main(int argc, char** argv) {
                           .emergency_file = emergency,
                           .uicc_socket = uicc,
                           .radio_socket = radio,
-                          .sim_card = state_dir.empty() ? "" : (std::filesystem::path(state_dir) / "sim-card" / "sim-card.json").string()};
+                          .sim_card = state_dir.empty() ? "" : (std::filesystem::path(state_dir) / "sim-card" / "sim-card.json").string(),
+                          .modes = modes.value_or(std::nullopt)};
     auto backend = kind->make(deps);
     if (!backend) {
         std::println(stderr, "phone-telephonyd: {}", backend.error());
@@ -175,6 +184,7 @@ int main(int argc, char** argv) {
         std::println("phone-telephonyd: the SIM's phone book from {}", deps.sim_phonebook);
     if (modem == "modemmanager" && backend->modem->uicc())
         std::println("phone-telephonyd: the SIM's logical channels through {}", deps.uicc_socket);
+    if (modem == "modemmanager" && deps.modes) std::println("phone-telephonyd: the modem's modes from the board: {}", tel::mm::modes_text(*deps.modes));
     if (modem == "android-radio") std::println("phone-telephonyd: the radio HAL through {}", deps.radio_socket);
     std::fflush(stdout);
 #ifdef TEL_SYSTEMD

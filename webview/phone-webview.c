@@ -69,7 +69,11 @@
  *                    also one the shell had not answered within 1.5 s, after which it
  *                    is asked no more until it answers)
  *
- *   phone-webview [--gpu [--soft-gl]] [--memory-limit MB [--memory-poll SECONDS]] [--cache-model viewer|browser|web] [--block RULES.json]
+ *   phone-webview [--gpu [--soft-gl]] [--memory-limit MB [--memory-poll SECONDS]] [--cache-model viewer|browser|web]
+ *                 [--big-cores N] [--block RULES.json]
+ *
+ * --big-cores: the phone's big cores, which the Shell counts (the sandbox
+ * hides /sys): llvmpipe rasterizes on as many threads, 4 at most.
  *
  * --memory-limit: where WebKit ends a web process (its resident memory,
  * the libraries' pages too), below the cgroup limit of the whole tree;
@@ -77,8 +81,12 @@
  * shell) WebKit keeps its own thresholds, which never end a process.
  *
  * --block: WebKit content blocker rules (share/phone/web/blocklist.json),
- * compiled once at start and applied to every view. --soft-gl: the GPU
- * path on Mesa's software rasterizer (a test machine's, PHONE_WEBVIEW_GPU=soft).
+ * compiled once at start and applied to every view. --gpu: pages drawn
+ * and composed on the GPU into buffers of its render node (gpu.h) where
+ * that works, through shared memory without the GPU where not (one line
+ * in the log says why). --soft-gl: pages drawn with GL on Mesa's software
+ * rasterizer, frames through shared memory (a test machine's,
+ * PHONE_WEBVIEW_GPU=soft).
  *
  * PHONE_WEBVIEW_DEBUG (a debug run's, from the shell; shell/webdebug.go)
  * may name: crash (a page whose address has kario-debug-crash ends its web
@@ -88,21 +96,32 @@
  * instead of the shell's rings; sound.c).
  */
 #define _GNU_SOURCE
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <glib-unix.h>
 #include <wpe/unstable/fdo-shm.h>
+#include <wpe/unstable/fdo-dmabuf.h>
 
 #include "bounds.h"
+#include "gpu.h"
 #include "view.h"
 
 #define CTL 3
+
+#ifndef GL_RENDERER
+#define GL_RENDERER 0x1F01
+#define GL_VERSION 0x1F02
+#endif
 
 static JSCContext *json;
 static GHashTable *views; /* id -> struct view */
@@ -366,9 +385,64 @@ static gboolean on_control(gint fd, GIOCondition cond, gpointer d) {
     return G_SOURCE_CONTINUE;
 }
 
+static void reaped(GPid pid, gint status, gpointer data) {
+    (void)status, (void)data;
+    g_spawn_close_pid(pid);
+}
+
+/* Says once in the log, in one write, what Mesa's software rasterizer is:
+ * llvmpipe, or softpipe from a Mesa without LLVM. A child forked before
+ * any thread starts asks EGL on Mesa's surfaceless platform, which takes
+ * the same driver as the web processes' Wayland platform, and exits:
+ * phone-webview itself draws nothing with Mesa (only gpu_start's test
+ * does, and it has ended its display before this). */
+static void say_rasterizer(void) {
+    pid_t pid = fork();
+    if (pid > 0)
+        g_child_watch_add(pid, reaped, NULL);
+    if (pid != 0)
+        return;
+    close(CTL);
+    const char *why = "no libEGL.so.1";
+    void *egl = dlopen("libEGL.so.1", RTLD_NOW | RTLD_LOCAL);
+    PFNEGLGETPROCADDRESSPROC get = egl ? (PFNEGLGETPROCADDRESSPROC)dlsym(egl, "eglGetProcAddress") : NULL;
+    if (get) {
+        PFNEGLGETPLATFORMDISPLAYPROC display = (PFNEGLGETPLATFORMDISPLAYPROC)get("eglGetPlatformDisplay");
+        PFNEGLINITIALIZEPROC init = (PFNEGLINITIALIZEPROC)get("eglInitialize");
+        PFNEGLBINDAPIPROC bind = (PFNEGLBINDAPIPROC)get("eglBindAPI");
+        PFNEGLCREATECONTEXTPROC create = (PFNEGLCREATECONTEXTPROC)get("eglCreateContext");
+        PFNEGLMAKECURRENTPROC current = (PFNEGLMAKECURRENTPROC)get("eglMakeCurrent");
+        const unsigned char *(*gl_string)(unsigned) = (const unsigned char *(*)(unsigned))get("glGetString");
+        const EGLint gles2[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+        EGLDisplay d = display && init && bind && create && current && gl_string
+                           ? display(EGL_PLATFORM_SURFACELESS_MESA, NULL, NULL)
+                           : EGL_NO_DISPLAY;
+        EGLContext c;
+        why = "no EGL display on Mesa's surfaceless platform";
+        if (d != EGL_NO_DISPLAY && init(d, NULL, NULL)) {
+            why = "no GLES 2 context on Mesa's surfaceless platform";
+            if (bind(EGL_OPENGL_ES_API) && (c = create(d, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, gles2)) != EGL_NO_CONTEXT &&
+                current(d, EGL_NO_SURFACE, EGL_NO_SURFACE, c)) {
+                const char *renderer = (const char *)gl_string(GL_RENDERER), *version = (const char *)gl_string(GL_VERSION);
+                const char *threads = getenv("LP_NUM_THREADS");
+                char line[512];
+                int n = snprintf(line, sizeof line, "phone-webview: Mesa's software rasterizer: %s, %s",
+                                 renderer ? renderer : "?", version ? version : "?");
+                if (renderer && !strncmp(renderer, "llvmpipe", 8) && n > 0 && n < (int)sizeof line)
+                    snprintf(line + n, sizeof line - n, ", %s threads (LP_NUM_THREADS)",
+                             threads ? threads : "Mesa's own number of");
+                fprintf(stderr, "%s\n", line);
+                _exit(0);
+            }
+        }
+    }
+    fprintf(stderr, "phone-webview: Mesa's software rasterizer: not known (%s)\n", why);
+    _exit(0);
+}
+
 int main(int argc, char **argv) {
     gboolean gpu = FALSE, soft_gl = FALSE;
-    int memory_limit = 0;
+    int memory_limit = 0, big_cores = 0;
     double memory_poll = 0;
     const char *block = NULL;
     const char *cache = "web";
@@ -385,10 +459,22 @@ int main(int argc, char **argv) {
             block = argv[++i];
         else if (!strcmp(argv[i], "--cache-model") && i + 1 < argc)
             cache = argv[++i];
+        else if (!strcmp(argv[i], "--big-cores") && i + 1 < argc)
+            big_cores = atoi(argv[++i]);
     }
     if (fcntl(CTL, F_GETFD) < 0) {
-        fprintf(stderr, "usage: phone-webview [--gpu [--soft-gl]] [--memory-limit MB [--memory-poll SECONDS]] [--cache-model viewer|browser|web] [--block RULES.json], with the shell's socket as fd 3\n");
+        fprintf(stderr, "usage: phone-webview [--gpu [--soft-gl]] [--memory-limit MB [--memory-poll SECONDS]] [--cache-model viewer|browser|web] [--big-cores N] [--block RULES.json], with the shell's socket as fd 3\n");
         return 2;
+    }
+    /* The GPU path (gpu.h) is decided before WPEBackend-fdo starts, which
+     * it does once, in one mode. Where it does not work the GPU is left
+     * out altogether, as without --gpu: GL on the shared-memory path finds
+     * no device and falls to Mesa's software rasterizer anyway. */
+    char why[512] = "";
+    gboolean dmabuf = gpu && !soft_gl && gpu_start(why, sizeof why);
+    if (gpu && !soft_gl && !dmabuf) {
+        fprintf(stderr, "phone-webview: no GPU path, frames through shared memory as without the GPU: %s\n", why);
+        gpu = FALSE;
     }
     /* Without a GPU device in its sandbox WebKit paints on the CPU and
      * composes with Mesa's software rasterizer (its web processes inherit
@@ -407,17 +493,32 @@ int main(int argc, char **argv) {
      * every video page crashed its web process. WebKit's own sink instead. */
     if (soft)
         g_setenv("WEBKIT_GST_DISABLE_GL_SINK", "1", FALSE);
+    /* llvmpipe rasterizes a frame's tiles on a thread a core, the little
+     * cores too, where a tile takes two to three times as long and the
+     * frame waits for its last one: a thread a big core instead, else one a
+     * core this process may run on. At most 4: llvmpipe starts as many for
+     * each GL context and for its compute pool, in every web process, and
+     * all count against the web uid's 256 tasks (sandbox.Apply's
+     * RLIMIT_NPROC); with 8 a second web process found none left for its
+     * own threads. A debug run's own value stays. */
+    const int most_threads = 4;
+    cpu_set_t cpus;
+    int threads = big_cores > 0 ? big_cores : sched_getaffinity(0, sizeof cpus, &cpus) == 0 ? CPU_COUNT(&cpus) : 0;
+    if (threads > most_threads)
+        threads = most_threads;
+    if (threads > 0) {
+        char n[16];
+        snprintf(n, sizeof n, "%d", threads);
+        g_setenv("LP_NUM_THREADS", n, FALSE);
+    }
+    if (soft)
+        say_rasterizer();
     /* WebKit buffers a video it downloads whole in a file under /var/tmp,
      * which the sandbox does not let the web process write. */
     g_setenv("WPE_SHELL_MEDIA_DISK_CACHE_PATH", g_get_tmp_dir(), FALSE);
-    /* WebKit plays an HLS stream in the element itself (a video site's
-     * mobile page, AcFun's) only when told to: it otherwise leaves
-     * GStreamer's hlsdemux unranked. An image without it (no MP4 pages,
-     * yocto/kas/webview.yml) plays no HLS either way. */
-    g_setenv("WEBKIT_GST_ENABLE_HLS_SUPPORT", "1", FALSE);
     sound_plugins();
-    if (!wpe_loader_init("libWPEBackend-fdo-1.0.so.1") || !wpe_fdo_initialize_shm()) {
-        fprintf(stderr, "phone-webview: WPEBackend-fdo (shared memory) unavailable\n");
+    if (!wpe_loader_init("libWPEBackend-fdo-1.0.so.1") || !(dmabuf ? wpe_fdo_initialize_dmabuf() : wpe_fdo_initialize_shm())) {
+        fprintf(stderr, "phone-webview: WPEBackend-fdo (%s) unavailable\n", dmabuf ? "DMA-BUF pool" : "shared memory");
         return 1;
     }
     char *pressure = g_strdup("no memory limit");
@@ -482,9 +583,11 @@ int main(int argc, char **argv) {
     g_unix_fd_add(CTL, G_IO_IN | G_IO_HUP | G_IO_ERR, on_control, NULL);
     sound_start();
     const char *debug = g_getenv("PHONE_WEBVIEW_DEBUG");
+    char *composed = dmabuf ? g_strdup_printf("the GPU: %s", gpu_text()) : g_strdup(soft ? "Mesa's software rasterizer" : "the GPU");
     fprintf(stderr, "phone-webview: WPE WebKit %u.%u.%u, pages drawn on the %s (composed by %s), %s, cache %s%s%s\n",
             webkit_get_major_version(), webkit_get_minor_version(), webkit_get_micro_version(), cpu_paint ? "CPU" : "GPU",
-            soft ? "Mesa's software rasterizer" : "the GPU", pressure, cache, debug ? "; debug: " : "", debug ? debug : "");
+            composed, pressure, cache, debug ? "; debug: " : "", debug ? debug : "");
+    g_free(composed);
     g_free(pressure);
     send_json("{\"t\":\"ready\",\"touch\":true}");
     GMainLoop *loop = g_main_loop_new(NULL, FALSE);

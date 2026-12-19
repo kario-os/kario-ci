@@ -51,7 +51,8 @@ func Main() {
 	if r, now := ks.Remade(); now {
 		log.Print(r.Said())
 	}
-	log.Printf("keys kept in: the Ed25519 device key %s, the SM2 one %s, the rest %s", ks.DeviceLevel(""), ks.DeviceLevel(keystore.AlgSM2), ks.LockStatus().Security)
+	log.Printf("keys kept in: the Ed25519 device key %s, the SM2 one %s, the P-256 one %s, the rest %s",
+		ks.DeviceLevel(""), ks.DeviceLevel(keystore.AlgSM2), ks.DeviceLevel(keystore.AlgP256), ks.LockStatus().Security)
 	for _, m := range ks.Moved() {
 		log.Print(m)
 	}
@@ -117,6 +118,7 @@ type request struct {
 	App, Key, Alg, Prompt, Payload, PIN, Nonce string
 	Cert, Root                                 string
 	CertSM2                                    string `json:"cert_sm2"`
+	CertP256                                   string `json:"cert_p256"`
 	Rotate, On, Asked                          bool
 	BioKey                                     string `json:"bio_key"`
 	Old, Token, Name, Finger, To               string
@@ -150,9 +152,10 @@ func handler(ks *keystore.Store, sim *fingerprint.Sim) wire.Handler {
 			return map[string][]string{"moved": moved}, err
 		case svc.KeyCSR:
 			id, pub, pubSM2 := ks.CSR()
-			return map[string]any{"device_id": id, "device_pub": pub, "device_pub_sm2": pubSM2, "provisioned": ks.Provisioned()}, nil
+			return map[string]any{"device_id": id, "device_pub": pub, "device_pub_sm2": pubSM2, "device_pub_p256": ks.DevicePubP256(),
+				"provisioned": ks.Provisioned()}, nil
 		case svc.KeyInstallCert:
-			return ok, ks.InstallCert(p.Cert, p.CertSM2, p.Root)
+			return ok, ks.InstallDeviceCerts(keystore.DeviceCerts{Cert: p.Cert, CertSM2: p.CertSM2, CertP256: p.CertP256, Root: p.Root})
 		case svc.KeyTEEStatement:
 			return ks.TEEEvidence(p.Nonce)
 		case svc.KeySetUnlocked:

@@ -42,7 +42,7 @@ var Destroy = []string{"keystore/data-keys", "keystore/data.salt"}
 // the record that the device was ever unlocked (keystore.EverUnlockedPath),
 // which attestations report.
 // yocto's data-wipe keeps the same (WIPE_KEEP, under /var/lib/phone).
-var Keep = []string{"factory", "keystore/device.key", "keystore/device-sm2.key", "keystore/device-tee.json", "keystore/seed.key", "keystore/ever-unlocked"}
+var Keep = []string{"factory", "keystore/device.key", "keystore/device-sm2.key", "keystore/device-p256.key", "keystore/device-tee.json", "keystore/seed.key", "keystore/ever-unlocked"}
 
 // What a wipe leaves in the persistent area until it is done: the request,
 // the kept paths and the mark that they are all there.

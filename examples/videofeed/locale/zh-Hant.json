@@ -2,7 +2,7 @@
   "Arrived: %d%%": "已到 %d%%",
   "Buffering": "緩衝中",
   "Cannot play: %s": "無法播放：%s",
-  "Download and play": "下載並播放",
+  "Download": "下載並播放",
   "Finished": "已播完",
   "Forward 5 s": "快轉 5 秒",
   "Network on (N pauses)": "網路正常（按 N 暫停）",

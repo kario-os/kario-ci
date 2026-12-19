@@ -29,7 +29,12 @@ light_sensor = "vcnl4000"
 unverified = ["ims", "gnss", "backlight", "keyboard_backlight", "light_sensor", "input.lid", "rtc.offset",
               "usb.host", "usb.vbus_ma", "usb.device", "usb.phy", "wiring.keypad_irq", "wiring.panel_vcc", "wiring.panel_iovcc", "wiring.outer_enable",
               "wiring.outer_vcom", "wiring.lid_gpio", "partitions.part", "firmware.files", "audio", "watchdog.runtime",
-              "watchdog.pretimeout", "watchdog.reboot", "leds.torch"]
+              "watchdog.pretimeout", "watchdog.reboot", "leds.torch", "modem_modes.allowed", "modem_modes.preferred"]
+
+# As qcm6490-ref's: the same module, so LTE first and WCDMA, never 5G NR.
+[modem_modes]
+allowed = ["4g", "3g"]
+preferred = "4g"
 
 # As qcm6490-ref's torch: the PM8350C flash LED in torch mode, which
 # kario-bsp's carrier tree enables (one LED on the first channel at

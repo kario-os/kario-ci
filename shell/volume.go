@@ -18,11 +18,12 @@ import (
 // the phone rings either key silences the ringer (as on every phone); in a
 // call whose touches do not count either key wakes touch (calltouch.go);
 // in a call, cellular or VoIP, they set the call volume where audiod
-// reaches one (callVolumeKey); while media plays they set the media
-// volume; otherwise the ringer's. In vibrate mode (the silent mode
-// setting) the ringtone and notification sounds give way to vibration,
-// in silent mode (a sound switch's) to nothing; alarms still ring
-// (soundmode.go).
+// reaches one (callVolumeKey); while the screen reader or a reading aloud
+// speaks they set the speech volume (speechVolumeKey); while media plays
+// they set the media volume; otherwise the ringer's. In vibrate mode (the
+// silent mode setting) the ringtone and notification sounds give way to
+// vibration, in silent mode (a sound switch's) to nothing; alarms and the
+// speech service's voice still sound (soundmode.go).
 
 const volumeStep = 0.1
 
@@ -32,7 +33,7 @@ func (c *Core) volumeKey(up bool) {
 		c.showToast(tr.T("Silenced"))
 		return
 	}
-	if c.powerMenuVolume(up) || c.volumeWakesTouch() || c.callVolumeKey(up) {
+	if c.powerMenuVolume(up) || c.volumeWakesTouch() || c.callVolumeKey(up) || c.speechVolumeKey(up) {
 		return
 	}
 	next := func(cur float64) float64 { return stepVolume(cur, up) }
@@ -113,6 +114,36 @@ func (c *Core) callVolumeKey(up bool) bool {
 	c.setCallVolume(o, v)
 	c.showToast(c.callVolumeShown(o, v))
 	return true
+}
+
+// speechKeyGrace: how long after the voice last played the volume keys
+// still set its volume, across the pause between two of the reader's
+// lines.
+const speechKeyGrace = time.Second
+
+// speechVolumeKey: while the speech service's voice plays (the screen
+// reader, a reading aloud) and for speechKeyGrace after, a volume key sets
+// its volume (Android's accessibility volume while TalkBack speaks), never
+// below ui.MinSpeechVolume: the reader is never turned down to nothing.
+func (c *Core) speechVolumeKey(up bool) bool {
+	if !c.speaking() {
+		return false
+	}
+	v := max(ui.MinSpeechVolume, stepVolume(c.settings.SpeechVolume, up))
+	c.settings.SpeechVolume = v
+	c.sendVolume(audio.Speech, v, "")
+	c.saveSettings()
+	c.showToast(fmt.Sprintf(tr.T("Speech volume %d%%"), int(v*100+0.5)))
+	return true
+}
+
+func (c *Core) speaking() bool {
+	for _, s := range c.streams {
+		if s.Category == audio.Speech && s.State == ui.PlayPlaying {
+			return true
+		}
+	}
+	return time.Since(c.a11y.spoke) < speechKeyGrace
 }
 
 func isRing(key string) bool {

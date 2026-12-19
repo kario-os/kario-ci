@@ -162,9 +162,9 @@ func (t TEE) open() (TA, error) {
 // certificates; the messages, ProvisionMsg among them, composed here as
 // in software, so none may begin with ta.StatementTag, which the TA's SIGN
 // refuses), its public half recorded in DeviceTEEPath. The rest (the
-// SM2 device key, app keys, push keys, sealing, the PINs) is the software
-// backend's, its derived secrets from SeedPath's seed: its level is
-// software, and only the Ed25519 chain's device key is tee.
+// SM2 and P-256 device keys, app keys, push keys, sealing, the PINs) is
+// the software backend's, its derived secrets from SeedPath's seed: its
+// level is software, and only the Ed25519 chain's device key is tee.
 type teeBackend struct {
 	*software
 	ta  TA

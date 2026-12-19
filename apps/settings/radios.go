@@ -543,7 +543,7 @@ func (p *app) radioAction(e sdk.ActionEvent) bool {
 	a := p.a
 	after := func(err error) {
 		if err != nil && !ui.Cancelled(err) {
-			a.Toast(sdk.Reason(err))
+			p.notKept(err, sdk.Reason(err))
 		}
 		p.loadRadios(p.refresh)
 	}

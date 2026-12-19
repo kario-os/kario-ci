@@ -276,6 +276,12 @@ func (c *Core) outerFrame() OuterFrame {
 			// No head: the level says it is an alert, and the text gets its row.
 			f.Mode, f.Title, f.Detail, f.Wrap = outerAlarm, alertTitle(o.alert.Level), o.alert.Text, true
 			return f
+		case *sosOverlay:
+			// The keypad under the lid counts for nothing: a volume key
+			// cancels there (sosSideKey).
+			f.Mode, f.Head, f.Title, f.Detail, f.Wrap = outerAlarm, tr.T("SOS"), tr.T("Calling in %d s", o.left()), c.sosCalls(), true
+			f.Lines = []string{tr.T("A volume key cancels")}
+			return f
 		}
 	}
 	if call := c.liveCell(); call != nil {

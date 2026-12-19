@@ -186,7 +186,7 @@ func TestCallScreenToBackgroundAndBack(t *testing.T) {
 		}
 		var back bool
 		for _, e := range c.globalEntries() {
-			back = back || e.label == tr.T("Back to the call")
+			back = back || e.label == tr.T("Back to call")
 		}
 		if !back {
 			t.Error("the command palette has no way back to the call")
@@ -871,10 +871,10 @@ func TestStandbyHintsAsTheCallEnds(t *testing.T) {
 				for _, n := range c.cellNotifNodes() {
 					rows = append(rows, n.ID)
 				}
-				inMenu := slices.ContainsFunc(c.globalEntries(), func(e menuEntry) bool { return e.label == tr.T("Back to the call") })
+				inMenu := slices.ContainsFunc(c.globalEntries(), func(e menuEntry) bool { return e.label == tr.T("Back to call") })
 				offered := tc.left != ""
 				if strings.Contains(idle, back) != offered || strings.Contains(locked, back) != offered || inMenu != offered {
-					t.Errorf("standby hint %q, lock screen hint %q, the menu's \"Back to the call\" %v; want the way back to the call: %v", idle, locked, inMenu, offered)
+					t.Errorf("standby hint %q, lock screen hint %q, the menu's \"Back to call\" %v; want the way back to the call: %v", idle, locked, inMenu, offered)
 				}
 				if want := []string{"call:" + tc.left}; offered && !slices.Equal(rows, want) || !offered && len(rows) != 0 {
 					t.Errorf("the notification centre's call rows %q; want %q", rows, tc.left)

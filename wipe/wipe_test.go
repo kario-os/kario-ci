@@ -84,7 +84,7 @@ func files(t *testing.T, dir string) []string {
 func kept(t *testing.T, state, id, cert string, saltBefore []byte) {
 	t.Helper()
 	want := []string{"factory/root-sm2.key", "factory/root.key", "factory/root.pub", "factory/stores/store.pub",
-		"keystore/data.salt", "keystore/device-sm2.key", "keystore/device.key"}
+		"keystore/data.salt", "keystore/device-p256.key", "keystore/device-sm2.key", "keystore/device.key"}
 	if got := files(t, state); !slices.Equal(got, want) {
 		t.Fatalf("left after the wipe:\n%q\nwant\n%q", got, want)
 	}
@@ -1042,6 +1042,54 @@ func TestDeviceScriptTrims(t *testing.T) {
 		said, done := strings.Index(string(out), strings.ReplaceAll(c.said, "VARLIB", varlib)), strings.Index(string(out), "phone-wipe: factory reset: done")
 		if said < 0 || done < said {
 			t.Fatalf("%s: data-wipe said:\n%s", c.name, out)
+		}
+	}
+}
+
+// A factory reset keeps the device's P-256 key on both paths, so the
+// certificate the station issued for it still chains.
+func TestP256KeyKept(t *testing.T) {
+	sh := script(t)
+	ca, err := keystore.LoadCA(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots, _ := keystore.ParseRoots(ca.Root)
+	for _, path := range []string{"go", "data-wipe"} {
+		varlib, persist := t.TempDir(), t.TempDir()
+		state := filepath.Join(varlib, "phone")
+		phoneState(t, state)
+		ks, err := keystore.Open(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, pub, pubSM2 := ks.CSR()
+		certs, err := ca.Certify(keystore.CSR{DeviceID: id, DevicePub: pub, DevicePubSM2: pubSM2, DevicePubP256: ks.DevicePubP256()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ks.InstallDeviceCerts(certs); err != nil {
+			t.Fatal(err)
+		}
+		if err := Request(persist, FromSettings); err != nil {
+			t.Fatal(err)
+		}
+		if path == "go" {
+			if did, err := Boot(state, persist); !did || err != nil {
+				t.Fatalf("%s: %v %v", path, did, err)
+			}
+		} else if out, err := exec.Command("sh", sh, "empty", varlib, persist).CombinedOutput(); err != nil {
+			t.Fatalf("data-wipe: %v\n%s", err, out)
+		}
+		if ks, err = keystore.Open(state); err != nil {
+			t.Fatal(err)
+		}
+		a, err := ks.Attest("system.test", "n", keystore.AlgP256)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := keystore.VerifyAttestation(roots, a, "system.test", "n"); err != nil || a.DeviceCert != certs.CertP256 {
+			t.Fatalf("%s: the P-256 chain after the wipe: %v", path, err)
 		}
 	}
 }

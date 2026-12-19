@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/kario-os/kario/media"
 	"github.com/kario-os/kario/statefile"
@@ -29,9 +30,33 @@ func (c *Core) wallpaperPath(which, ext string) string {
 	return filepath.Join(c.cfg.StateDir, "shell", "wallpaper-"+which+"."+ext)
 }
 
+// wallpaperPaths are the files a picture of which may be in: two names, a
+// new picture written under the one not in force (wallpaperNext).
+func (c *Core) wallpaperPaths(which string) []string {
+	var out []string
+	for _, name := range []string{which, which + "-2"} {
+		for _, ext := range []string{"png", "jpg"} {
+			out = append(out, c.wallpaperPath(name, ext))
+		}
+	}
+	return out
+}
+
+// wallpaperNext is where a new picture of which goes: never the file of
+// the one in force (now), which stays until the settings naming the new
+// one are kept.
+func (c *Core) wallpaperNext(which, ext, now string) string {
+	if p := c.wallpaperPath(which, ext); p != now {
+		return p
+	}
+	return c.wallpaperPath(which+"-2", ext)
+}
+
 // setWallpaper puts a photo the app may see on the standby screen
 // (target idle), the lock screen (lock) or both; apps outside the system
-// image ask the user first.
+// image ask the user first. The new picture is written beside the one in
+// force, which stays if the settings naming the new one are not kept (the
+// disk full): the new one goes, and the error is the write's.
 func (c *Core) setWallpaper(a *App, args ui.WallpaperArgs, reply func(any, error)) {
 	it := c.media.get(args.Media)
 	if it == nil || !c.mediaAllowed(a, it) {
@@ -49,28 +74,40 @@ func (c *Core) setWallpaper(a *App, args ui.WallpaperArgs, reply func(any, error
 		if err == nil {
 			err = os.MkdirAll(filepath.Join(c.cfg.StateDir, "shell"), 0o700)
 		}
+		was := c.settings.clone()
+		var written []string
 		for _, t := range targets {
 			if err != nil {
 				break
 			}
-			for _, ext := range []string{"png", "jpg"} {
-				_ = os.Remove(c.wallpaperPath(t, ext))
+			in := &c.settings.WallpaperIdle
+			if t == ui.WallpaperLock {
+				in = &c.settings.WallpaperLock
 			}
-			dst := c.wallpaperPath(t, it.ext())
-			c.staleWallpaper(t)
+			dst := c.wallpaperNext(t, it.ext(), *in)
 			if err = statefile.Write(dst, raw, 0o600); err == nil {
-				if t == ui.WallpaperIdle {
-					c.settings.WallpaperIdle = dst
-				} else {
-					c.settings.WallpaperLock = dst
-				}
+				written, *in = append(written, dst), dst
 			}
 		}
+		if err == nil {
+			err = c.keepSettings(was)
+		}
 		if err != nil {
+			c.settings = was
+			for _, p := range written {
+				_ = os.Remove(p)
+			}
 			reply(nil, err)
 			return
 		}
-		c.saveSettings()
+		for _, t := range targets {
+			for _, p := range c.wallpaperPaths(t) {
+				if !slices.Contains(written, p) {
+					_ = os.Remove(p)
+				}
+			}
+			c.staleWallpaper(t)
+		}
 		c.log.Printf("%s: wallpaper (%s) from %s", a.M.ID, args.Target, it.ID)
 		c.showToast(tr.T("Set as the %s wallpaper", name))
 		reply(map[string]bool{"ok": true}, nil)
@@ -97,8 +134,8 @@ func (c *Core) clearWallpaper(which int) {
 			c.settings.WallpaperLock = ""
 		}
 		c.whenKept(func() {
-			for _, ext := range []string{"png", "jpg"} {
-				_ = os.Remove(c.wallpaperPath(t, ext))
+			for _, p := range c.wallpaperPaths(t) {
+				_ = os.Remove(p)
 			}
 			c.staleWallpaper(t)
 		})

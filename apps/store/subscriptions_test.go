@@ -122,7 +122,7 @@ func TestPriceRiseLine(t *testing.T) {
 	n, _ := nodeOf(s, "price:t1")
 	if n.Title != tr.T("Price going up: %s every %d days from %s", "\u00a518.00", 30, day(day3)) ||
 		n.Subtitle != tr.T("Now %s every %d days; cancel before %s to pay no more", "\u00a515.00", 30, day(day3)) ||
-		len(n.Actions) != 1 || n.Actions[0].ID != "cancel" {
+		len(n.Actions) != 1 || n.Actions[0].ID != "cancel" || !n.Wrap {
 		t.Errorf("the line: %+v", n)
 	}
 	if sub, ok := p.subscription(subOf(n.ID)); !ok || sub.Original != "t1" || p.cancelScreen(sub).ID != "cancel:t1" {

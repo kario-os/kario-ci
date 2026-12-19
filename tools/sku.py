@@ -793,6 +793,7 @@ def resolve(ident):
     check_leds(ident, board)
     check_gnss(ident, board)
     check_modem(ident, board)
+    check_modem_modes(ident, board)
     check_ims(ident, board)
     check_cpu(ident, board)
     check_audio(ident, board)
@@ -816,7 +817,6 @@ def resolve(ident):
     check_fingerprint_size(ident, board, keypad)
     check_unverified(ident, board)
     check_parts(ident, board)
-    check_video_codec_kconfig(ident, board)
     check_keypad_address(ident, board, keypad)
     check_module(ident, board)
     check_factory(ident, sku)
@@ -1752,6 +1752,49 @@ def check_modem(ident, board):
         raise Bad(f"{ident}: board {board['id']}: modem {m!r} is not one of {', '.join(MODEMS)}")
 
 
+# The radio access technologies a board lets its modem use ([modem_modes]):
+# allowed, those of ModemManager's MMModemMode it may camp and connect on,
+# and preferred, the one of them it looks for first (none: the modem's
+# choice). telephonyd hands them to ModemManager's SetCurrentModes after
+# each enable (sku.json's modem_modes, telephonyd/src/mm.hpp), so they need
+# the modemmanager backend; ModemManager takes a preference only beside
+# another mode. Without [modem_modes] the modem keeps the modes it has.
+MODEM_MODES = ("2g", "3g", "4g", "5g")
+MODEM_MODES_KEYS = {"allowed", "preferred"}
+
+
+def check_modem_modes(ident, board):
+    b, m = board["id"], board.get("modem_modes")
+    if m is None:
+        return
+    if not isinstance(m, dict):
+        raise Bad(f"{ident}: board {b}: modem_modes is a table")
+    for k in m:
+        if k not in MODEM_MODES_KEYS:
+            raise Bad(f"{ident}: board {b} [modem_modes]: unknown {k!r}")
+    allowed, preferred = m.get("allowed"), m.get("preferred")
+    if not isinstance(allowed, list) or not allowed:
+        raise Bad(f"{ident}: board {b} [modem_modes]: allowed is a list of {', '.join(MODEM_MODES)}")
+    for a in allowed:
+        if a not in MODEM_MODES:
+            raise Bad(f"{ident}: board {b} [modem_modes]: allowed {a!r} is not one of {', '.join(MODEM_MODES)}")
+    if len(set(allowed)) != len(allowed):
+        raise Bad(f"{ident}: board {b} [modem_modes]: allowed names a mode twice")
+    if preferred is not None and preferred not in allowed:
+        raise Bad(f"{ident}: board {b} [modem_modes]: preferred {preferred!r} is not one of allowed")
+    if preferred is not None and len(allowed) == 1:
+        raise Bad(f"{ident}: board {b} [modem_modes]: a preferred mode needs another one allowed")
+    if board.get("modem") != "modemmanager":
+        raise Bad(f"{ident}: board {b}: modem_modes go to the modem through ModemManager: modem is modemmanager")
+
+
+def modem_modes(board):
+    """sku.json's modem_modes: the board's allowed in MODEM_MODES' order, and
+    its preferred where it names one."""
+    m = board["modem_modes"]
+    return {"allowed": [a for a in MODEM_MODES if a in m["allowed"]], **({"preferred": m["preferred"]} if "preferred" in m else {})}
+
+
 # What serves a board's modem when it asks the system for its IMS (VoLTE)
 # bearers (ims), and the backend it opens them through: 81voltd answers
 # QMI's IMS data service on QRTR and opens them through ModemManager. The
@@ -2414,55 +2457,6 @@ def check_outer_kconfig(ident, board, outer, kconfig=None, src=None):
                  "the kernel recipe's fragments, the machine's PHONE_KERNEL_KCONFIG")
         raise Bad(f"{ident}: board {board['id']}: its machine's kernel builds neither in nor as a module "
                   f"{', '.join(missing)} ({where})")
-
-
-# What a board's video codec ([[part]] of kind video-codec, by its
-# driver's source) takes in its machine's kernel: the stateful V4L2
-# memory-to-memory driver that decodes a page's H.264 and HEVC for the
-# web view (14-tui-route-and-app-framework.md §5), built in or a module
-# (the root loads it, with the board's firmware). Another SoC's codec
-# brings its driver here.
-VIDEO_CODEC_KCONFIG = {
-    "drivers/media/platform/qcom/venus/core.c": ("CONFIG_V4L_MEM2MEM_DRIVERS", "CONFIG_VIDEO_QCOM_VENUS"),
-    "drivers/media/platform/qcom/iris/iris_probe.c": ("CONFIG_V4L_MEM2MEM_DRIVERS", "CONFIG_VIDEO_QCOM_IRIS"),
-}
-
-
-def check_video_codec_kconfig(ident, board, settings=None):
-    """The board's video codecs (its [[part]]s of kind video-codec with a
-    driver) in its machine's kernel (settings: {CONFIG_X: value}, else
-    machine_settings', which the refusal then names with the fragment that
-    left an option out, or for this layer's machine phone-qcom.cfg's;
-    nothing where there is none): their drivers' options
-    (VIDEO_CODEC_KCONFIG); a driver whose options are not known there is
-    refused."""
-    codecs = [p for p in board.get("part", []) if "video-codec" in part_kinds(p) and part_drivers(p)]
-    if not codecs:
-        return
-    if settings is not None:
-        read = ({o: (v, None) for o, v in settings.items()}, None)
-    elif machine_conf(board, own=True) is not None:
-        read = ({o: ("y", shown(KCONFIG)) for o in kconfig()}, shown(KCONFIG))
-    else:
-        read = machine_settings(board)
-    if read is None:
-        return
-    have, chain = read
-    missing = []
-    for p in codecs:
-        known = [d for d in part_drivers(p) if d in VIDEO_CODEC_KCONFIG]
-        if not known:
-            raise Bad(f"{ident}: board {board['id']}: no kernel options known for its video codec {p['name']} "
-                      f"({', '.join(part_drivers(p))}; tools/sku.py VIDEO_CODEC_KCONFIG)")
-        for o in VIDEO_CODEC_KCONFIG[known[0]]:
-            v, by = have.get(o, (None, None))
-            if v not in ("y", "m"):
-                missing.append(f"{o} ({p['name']}" + (f"; {'not set' if v is None else '=' + v} in {by})" if by else ")"))
-    if missing:
-        where = (f"its kernel's fragments, the last setting an option winning: {chain}" if chain else
-                 "the kernel recipe's fragments, the machine's PHONE_KERNEL_KCONFIG")
-        raise Bad(f"{ident}: board {board['id']}: its machine's kernel builds neither in nor as a module "
-                  f"{', '.join(missing)}: a page's H.264 and HEVC would not play ({where})")
 
 
 def check_touch(ident, board, display, kconfig=None):
@@ -3357,6 +3351,8 @@ def sku_json(r):
         out["nfc_ese"] = board["nfc_ese"]
     if board.get("gnss"):
         out["gnss"] = board["gnss"]
+    if "modem_modes" in board:
+        out["modem_modes"] = modem_modes(board)
     if board.get("audio"):
         out["audio"] = {k: board["audio"][k] for k in AUDIO if k in board["audio"]}
         if "call_controls" in board["audio"]:

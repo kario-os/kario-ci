@@ -22,7 +22,7 @@ import time
 
 import dbus
 
-from mock_mm import INIT, REPROBE, RETRIES, RETRY, SCALE
+from mock_mm import INIT, MODE_3G, MODE_4G, REPROBE, RETRIES, RETRY, SCALE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # telephonyd's simulated network, which the mock plays too.
@@ -275,8 +275,9 @@ class World:
 
     # No --state-dir: what phone-smsd has not acknowledged survives a
     # restart in the modem's storage alone. The IMS registration program
-    # says what ims() last set, and fails before that.
-    def start_tel(self):
+    # says what ims() last set, and fails before that. --sku: the board's
+    # device description, none but where a case gives one.
+    def start_tel(self, sku=None):
         prog = os.path.join(self.tmp, "ims-status")
         with open(prog, "w") as f:
             f.write("#!/bin/sh\ncat '%s' 2>/dev/null || { echo 'no IMSA service' >&2; exit 1; }\n"
@@ -285,7 +286,8 @@ class World:
         self.tel_proc = subprocess.Popen([self.telephonyd, "--run-dir", self.tmp, "--modem", "modemmanager",
                                           "--apns", os.path.join(HERE, "..", "apns.json"), "--ims-status", prog,
                                           "--modem-grace", str(GRACE), "--socket", self.sock,
-                                          "--emergency-file", os.environ["MM_EMERGENCY_NUMBERS_FILE"]],
+                                          "--emergency-file", os.environ["MM_EMERGENCY_NUMBERS_FILE"]]
+                                         + (["--sku", sku] if sku else []),
                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.runs.append([])
         threading.Thread(target=self.read_output, args=(self.tel_proc.stdout, sys.stdout, self.runs[-1]), daemon=True).start()
@@ -307,11 +309,11 @@ class World:
     def journal(self, mark):
         return self.lines[mark:]
 
-    def restart_tel(self):
+    def restart_tel(self, sku=None):
         self.tel_proc.kill()
         self.tel_proc.wait(5)
         os.remove(self.sock)
-        self.start_tel()
+        self.start_tel(sku)
         return self.tel
 
     def start_mock(self, terse=True, args=()):
@@ -3343,6 +3345,134 @@ def main():
         t.status(lambda s: not s["registered"], "ModemManager gone")
         w.start_mock()
         t.status(lambda s: s["registered"], "ModemManager back")
+
+    # The board's modes (sku.json's modem_modes: the QCM6490 boards' LTE,
+    # looked for first, and WCDMA), which telephonyd asks of ModemManager
+    # (Modem.SetCurrentModes) and the journal says.
+    MODES = "SetCurrentModes 3g|4g preferred=4g"
+    SAID = "phone-telephonyd: the modem's modes: 3G 4G, 4G preferred"
+
+    def board_sku():
+        path = os.path.join(w.tmp, "sku.json")
+        with open(path, "w") as f:
+            json.dump({"modem": "modemmanager", "modem_modes": {"allowed": ["3g", "4g"], "preferred": "4g"}}, f)
+        return path
+
+    def modes_asked(n):
+        return [e for e in since(n) if e.startswith("SetCurrentModes")]
+
+    def modes_said(mark):
+        return [l for l in w.journal(mark) if "the modem's modes" in l]
+
+    def airplane_mode_round(n):
+        t.ok("radio.set", on=False)
+        until(lambda: since(n), lambda log: "SetPowerState 2" in log, "low power")
+        t.ok("radio.set", on=True)
+        until(lambda: since(n), lambda log: "Enable True" in log, "enabled again")
+        polled(lambda s: s["registered"], "registered again")
+
+    # Without them nothing is asked, airplane mode or not. With them they
+    # are asked of the enabled modem telephonyd finds, again after each
+    # enable and of a modem made anew, once each (ModemManager answering at
+    # once for the modes the modem keeps).
+    @case
+    def modes_after_each_enable():
+        nonlocal t
+        polled(lambda s: s["registered"], "registered")
+        m = w.control()
+        airplane_mode_round(len(w.log()))
+        time.sleep(0.3)
+        expect(not modes_asked(0), w.log())
+        mark, n = len(w.lines), len(w.log())
+        t = w.restart_tel(board_sku())
+        until(lambda: modes_asked(n), lambda a: a == [MODES], "the board's modes asked")
+        until(lambda: modes_said(mark), lambda s: len(s) == 2, "the modes said")
+        expect(modes_said(mark) == ["phone-telephonyd: the modem's modes from the board: 3G 4G, 4G preferred",
+                                    SAID + " (were 2G 3G 4G)"], modes_said(mark))
+        expect(tuple(int(x) for x in m.Modes()) == (MODE_3G | MODE_4G, MODE_4G), m.Modes())
+
+        def modem_anew(n):
+            m.RemoveModem()
+            time.sleep(0.2)
+            m.AddModem()
+        for what, again in (("after airplane mode", airplane_mode_round), ("of the modem made anew", modem_anew)):
+            mark, n = len(w.lines), len(w.log())
+            again(n)
+            until(lambda: modes_asked(n), lambda a: a == [MODES], "the modes asked " + what)
+            log = since(n)
+            expect(log.index("Enable True") < log.index(MODES), log)
+            polled(lambda s: s["registered"], "registered")
+            until(lambda: modes_said(mark), lambda s: s, "the modes said " + what)
+            time.sleep(0.3)
+            expect(modes_asked(n) == [MODES] and modes_said(mark) == [SAID + " (as they were)"], (what, since(n), modes_said(mark)))
+
+    # An emergency number dialled in airplane mode turns the radio on: the
+    # modes wait for the call to end (a new mode can take the modem off its
+    # cell). ModemManager places an emergency call as any other, with no
+    # modes of its own for it.
+    @case
+    def modes_wait_for_an_emergency_call():
+        polled(lambda s: s["registered"], "registered")
+        n = len(w.log())
+        t.ok("radio.set", on=False)
+        until(lambda: since(n), lambda log: "SetPowerState 2" in log, "low power")
+        sos = t.ok("dial", number="112")["call_id"]
+        try:
+            t.call(sos, "alerting")
+            time.sleep(0.3)
+            expect("Enable True" in since(n) and not modes_asked(n), since(n))
+        finally:
+            t.ok("hangup", call_id=sos)
+        t.call(sos, "ended")
+        until(lambda: modes_asked(n), lambda a: a == [MODES], "the modes asked after the call")
+        log = since(n)
+        expect(log.index("CreateCall 112") < log.index(MODES), log)
+        t.ok("radio.set", on=True)
+        polled(lambda s: s["registered"] and s["radio"], "registered")
+
+    # telephonyd restarted with a call up: the modes wait for the calls
+    # ModemManager has, read after the modem, to end.
+    @case
+    def modes_wait_for_a_call_up_at_a_restart():
+        nonlocal t
+        polled(lambda s: s["registered"], "registered")
+        m = w.control()
+        path = str(m.Ring("13900005555"))
+        c = t.call(None, "incoming")
+        t.ok("answer", call_id=c["id"])
+        t.call(c["id"], "active")
+        n = len(w.log())
+        t = w.restart_tel(board_sku())
+        until(lambda: t.ok("calls"), lambda cs: [x["state"] for x in cs] == ["active"], "the call read")
+        time.sleep(0.3)
+        expect(not modes_asked(n), since(n))
+        m.Remote(path, "hangup")
+        t.call(None, "ended")
+        until(lambda: modes_asked(n), lambda a: a == [MODES], "the modes asked after the call")
+
+    # ModemManager refusing them (a modem without those modes): the journal
+    # says so, the modem keeps its own and service goes on, nothing asked
+    # again before the next enable. Last of these: telephonyd without
+    # them again.
+    @case
+    def modes_refused():
+        nonlocal t
+        polled(lambda s: s["registered"], "registered")
+        m = w.control()
+        mark, n = len(w.lines), len(w.log())
+        m.RefuseAs("SetCurrentModes", "Core.Unsupported", "The given combination of allowed and preferred modes is not supported")
+        try:
+            airplane_mode_round(n)
+            until(lambda: modes_asked(n), lambda a: a == [MODES], "the modes asked")
+            refused = "phone-telephonyd: cannot set the modem's modes to 3G 4G, 4G preferred: The given combination of allowed " \
+                      "and preferred modes is not supported; it keeps 3G 4G, 4G preferred"
+            until(lambda: modes_said(mark), lambda s: s == [refused], "the refusal said")
+            polled(lambda s: s["registered"] and s["data_state"] == "connected", "service going on")
+            time.sleep(0.3)
+            expect(modes_asked(n) == [MODES], since(n))
+        finally:
+            t = w.restart_tel()
+        polled(lambda s: s["registered"], "registered")
 
     @case
     def errors():

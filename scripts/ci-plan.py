@@ -68,7 +68,7 @@ RACE_PKGS = (
     "./pushgw", "./sandbox",
     "./sdk", "./sdwatch", "./shell", "./smsbackup", "./statefile", "./statefile/statefiletest", "./storedev", "./subproc", "./svc", "./switchrecv",
     "./tools/adlist", "./tools/cfuzz", "./tools/covflush", "./tools/prebuilt", "./tools/tsgen", "./ui", "./usbshare", "./usbshare/mtp",
-    "./vpn", "./web/reader", "./web/smooth", "./web/videopages", "./wipe", "./wire", "./wire/rpcfuzz",
+    "./vpn", "./web/reader", "./web/smooth", "./wipe", "./wire", "./wire/rpcfuzz",
 )
 RACE_LEFT_OUT = {}
 # -race turns on checkptr in every package; opus-go (libopus translated to Go)
@@ -149,6 +149,10 @@ RULES = [
     ("icons/", {SYSTEM}),
     ("profile.d/", {SYSTEM}),
     ("bench/", {SYSTEM}),
+    # make build's licences file, which the selftest opens a text of, from
+    # the licence files of the modules phone-fw's recipe names.
+    ("yocto/meta-phone/files/phone-licenses.py", {SYSTEM}),
+    ("yocto/meta-phone/recipes-phone/phone-fw/phone-fw-licenses.inc", {SYSTEM}),
     # yocto/qemu-console-test.py drives bench.py's semantic route over the
     # Shell's screens as the text baselines have them.
     ("bench/bench.py", {"yocto"}),
@@ -255,6 +259,9 @@ RULES = [
     # phone-paint's tests and the Shell's text UI measure the soft keys'
     # labels in every catalog (scripts/i18n-check.py --soft-keys).
     ("*/locale/*.json", {"paint"}, (), ("shell",)),
+    # phone-paint's title test measures each system app's name in its
+    # manifest (scripts/i18n-check.py --titles).
+    ("apps/*/manifest.json", {"paint"}),
     ("gui/", {"gui"}),
     ("gui/tests/testdata/", {"gui"}),
     ("paint/Cargo.lock", {"yocto"}),
@@ -321,10 +328,12 @@ RULES = [
     ("yocto/meta-phone/files/phone-fw-check.py", {"sku"}),
     # make product's licence material (24-sku-framework.md §8.5) reads the
     # board through productcheck.py, and the index phone-sources.bbclass
-    # writes, whose name and wiring its test checks.
+    # writes, whose name and wiring its test checks; its NOTICE check reads
+    # what phone-licenses.bbclass keeps of each recipe.
     ("tools/sourcepkg.py", {"sku"}),
     ("tools/sourcepkg_test.py", {"sku"}),
     ("yocto/meta-phone/classes-global/phone-sources.bbclass", {"sku"}),
+    ("yocto/meta-phone/classes-global/phone-licenses.bbclass", {"sku"}),
     # Its test checks the developer account's SSH unit as the layer has it.
     ("yocto/meta-phone/recipes-phone/phone-devssh/", {"sku"}),
     # make product VERSION='s overlay; its test checks the versions it takes
@@ -399,9 +408,6 @@ RULES = [
     ("yocto/testdata/", {"yocto"}),
     # A machine's PHONE_AUDIO_* are its board's [audio] (tools/sku.py checks).
     ("yocto/meta-phone/conf/machine/", {"sku"}),
-    # tools/sku.py checks a board's parts against the options its machine's
-    # kernel builds, these fragments' among them (the video codec's).
-    ("yocto/meta-phone/recipes-kernel/linux/files/*.cfg", {"sku"}),
     # The kario-bsp commit make sku-check fetches and checks the 6T's
     # machine in (scripts/kario-bsp.py); the QCM6490 phones' file pins the
     # same commit and gives their layers (tools/sku.py kasfile).
@@ -545,13 +551,12 @@ TUTORIALS = ("docs/22-developer-api.md", "docs/en/22-developer-api.md", "docs/34
 # What make web-sandbox-test runs, the web view in the Shell's 6T sandbox
 # (patterns as in RULES, Go source too): phone-webview and its containers,
 # phone-sandbox and the sandbox it applies, the Shell's sandbox policy and
-# how it starts a web process (webPolicy, webArgs, webEnv, the video
-# decoder it gives one), and the tests with the clips, tones and MP4 pages
-# they play. Not the packages phone-sandbox imports: ui, svc and i18n are
-# in nearly every change.
+# how it starts a web process (webPolicy, webArgs, webEnv), and the test
+# with the clips and tones it plays. Not the packages phone-sandbox
+# imports: ui, svc and i18n are in nearly every change.
 WEB_SANDBOX = ("webview/", "cmd/phone-sandbox/", "programs/sandboxcmd/", "sandbox/", "shell/sandbox*.go",
                "shell/webview.go", "shell/websandbox_test.go", "shell/webmapsandbox_test.go",
-               "shell/webtouchsandbox_test.go", "shell/webdecode*.go", "shell/webmp4_test.go", "web/videopages/",
+               "shell/webtouchsandbox_test.go",
                "cmd/phone-chatsrv/testdata/clip*.webm",
                "cmd/phone-chatsrv/testdata/tone660.ogg", "audio/testdata/tone520.opus")
 # What scripts/i18n-check.py --soft-keys reads for the soft keys' labels
@@ -1011,7 +1016,7 @@ COMMANDS = {
     "node": "with the newest Node.js major first on PATH: go test -run 'Node|Fetch' ./jsrt && go test ./cmd/kario",
     "tutorials": "make tutorials",
     "sku": "make sku-check",
-    "yocto": "python3 scripts/yocto-check.py && python3 yocto/bringup-awake-test.py && python3 yocto/fajita-flash-test.py && python3 yocto/modsig-test.py && make bsp-fetch && KARIO_BSP_LAYERS=$(python3 scripts/kario-bsp.py layers build/kario-bsp) python3 yocto/svcusers-test.py && python3 yocto/gpu-check-test.py && python3 yocto/fw-check-test.py && python3 yocto/cpu-check-test.py && KARIO_BSP_LAYERS=$(python3 scripts/kario-bsp.py layers build/kario-bsp) python3 yocto/initramfs-firmware-test.py && python3 yocto/verity-pad-test.py && python3 yocto/super-test.py && python3 yocto/avb-test.py && python3 yocto/ota-keys-test.py && python3 yocto/qemu-ota-delta-test.py && python3 yocto/gui-compare-test.py && python3 yocto/qemu-gui-drive-test.py && python3 yocto/selftest-plan-test.py && python3 yocto/qemu-selftest-test.py && python3 yocto/qemu-buttons-test.py && python3 yocto/qemu-console-test.py && python3 yocto/stress-boot-test.py && python3 yocto/btvirt-test.py && python3 yocto/mm-loc-unlock-test.py && python3 yocto/mm-sms-pdu-test.py && python3 yocto/mm-sms-test.py && python3 yocto/qemu-rescue-test.py && python3 yocto/qemu-wiperepair-test.py && python3 yocto/qemu-uboot-test.py && KARIO_BSP_LAYERS=$(python3 scripts/kario-bsp.py layers build/kario-bsp) python3 yocto/fajita-uboot-test.py",
+    "yocto": "python3 scripts/yocto-check.py && python3 yocto/bringup-awake-test.py && python3 yocto/fajita-flash-test.py && python3 yocto/modsig-test.py && make bsp-fetch && KARIO_BSP_LAYERS=$(python3 scripts/kario-bsp.py layers build/kario-bsp) python3 yocto/svcusers-test.py && python3 yocto/gpu-check-test.py && python3 yocto/fw-check-test.py && python3 yocto/licenses-test.py && python3 yocto/cpu-check-test.py && KARIO_BSP_LAYERS=$(python3 scripts/kario-bsp.py layers build/kario-bsp) python3 yocto/initramfs-firmware-test.py && python3 yocto/verity-pad-test.py && python3 yocto/super-test.py && python3 yocto/avb-test.py && python3 yocto/ota-keys-test.py && python3 yocto/qemu-ota-delta-test.py && python3 yocto/gui-compare-test.py && python3 yocto/qemu-gui-drive-test.py && python3 yocto/selftest-plan-test.py && python3 yocto/qemu-selftest-test.py && python3 yocto/qemu-buttons-test.py && python3 yocto/qemu-console-test.py && python3 yocto/stress-boot-test.py && python3 yocto/zram-test.py && python3 yocto/btvirt-test.py && python3 yocto/mm-loc-unlock-test.py && python3 yocto/mm-sms-pdu-test.py && python3 yocto/mm-sms-test.py && python3 yocto/qemu-rescue-test.py && python3 yocto/qemu-wiperepair-test.py && python3 yocto/qemu-uboot-test.py && KARIO_BSP_LAYERS=$(python3 scripts/kario-bsp.py layers build/kario-bsp) python3 yocto/fajita-uboot-test.py",
     "docs": "python3 scripts/docs-links.py docs && python3 scripts/docs-en-check.py && python3 scripts/docs-busybox-check.py",
     "workflows": "actionlint",
 }

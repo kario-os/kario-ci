@@ -9,7 +9,8 @@
  *                                freed, "d" the open burst's end: each line
  *                                the view would write, and each end asked
  *   framestats_test gpu PROC PID what composes the pages of PID's children,
- *                                PROC being /proc's place
+ *     [dmabuf]                   PROC being /proc's place; dmabuf: their
+ *                                frames come by DMA-BUF
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,12 +82,12 @@ int main(int argc, char **argv) {
         stats();
     else if (argc == 2 && !strcmp(argv[1], "burst"))
         burst();
-    else if (argc == 4 && !strcmp(argv[1], "gpu")) {
+    else if ((argc == 4 || (argc == 5 && !strcmp(argv[4], "dmabuf"))) && !strcmp(argv[1], "gpu")) {
         char out[2048];
-        frame_gpu_text(out, sizeof out, argv[2], atoi(argv[3]));
+        frame_gpu_text(out, sizeof out, argv[2], atoi(argv[3]), argc == 5);
         printf("%s\n", out);
     } else {
-        fprintf(stderr, "usage: framestats_test stats | burst | gpu PROC PID\n");
+        fprintf(stderr, "usage: framestats_test stats | burst | gpu PROC PID [dmabuf]\n");
         return 2;
     }
     return 0;

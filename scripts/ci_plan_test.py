@@ -421,6 +421,12 @@ class PlanTest(unittest.TestCase):
         spec.loader.exec_module(ic)
         self.assertEqual(set(cp.SOFT_KEY_SOURCES), set(ic.SOFT))
 
+    def test_an_app_name_runs_the_title_fit(self):
+        p = run("apps/weather/manifest.json")
+        self.assertFalse(p.all)
+        self.assertIn("paint", on(p))
+        self.assertEqual(p.why["paint"], ["apps/weather/manifest.json"])
+
     def test_staged_testdata_is_a_change_to_the_system(self):
         p = run("audio/testdata/tone440.mp3")
         self.assertTrue(p.areas["selftest"])
@@ -610,8 +616,7 @@ class PlanTest(unittest.TestCase):
         for path in ("webview/view.c", "webview/touch.js", "webview/sandbox.Containerfile", "webview/dev.Containerfile",
                      "cmd/phone-sandbox/main.go", "programs/sandboxcmd/main.go", "sandbox/landlock_linux.go",
                      "sandbox/seccomp_amd64.go", "sandbox/locale/zh-Hans.json", "shell/sandbox.go",
-                     "shell/sandboxread.go", "shell/webview.go", "shell/websandbox_test.go", "shell/webdecode.go",
-                     "shell/webdecode_test.go", "shell/webmp4_test.go",
+                     "shell/sandboxread.go", "shell/webview.go", "shell/websandbox_test.go",
                      "shell/webmapsandbox_test.go", "shell/webtouchsandbox_test.go"):
             p = run(path, graph=g)
             self.assertFalse(p.all, path)
@@ -633,10 +638,6 @@ class PlanTest(unittest.TestCase):
         p = run("audio/testdata/tone520.opus", graph=g)
         self.assertFalse(p.all)
         self.assertEqual(p.why["websandbox"], ["audio/testdata/tone520.opus"])
-        # The MP4 pages' clips.
-        p = run("web/videopages/clips/dash.mpd", graph=g)
-        self.assertFalse(p.all)
-        self.assertEqual(p.why["websandbox"], ["web/videopages/clips/dash.mpd"])
         # What phone-sandbox imports changes too often to run it each time.
         for path in ("ui/names.go", "shell/core.go", "shell/webview_test.go", "shell/webviewcache.go",
                      "examples/chat-sample/locale/zh-Hans.json", "docs/17-app-sandbox.md", "telephonyd/src/mm.cpp"):

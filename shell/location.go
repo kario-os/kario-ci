@@ -501,9 +501,10 @@ func (c *Core) locNeeded() bool {
 }
 
 // locSync turns the receiver on when someone needs it, off locLinger after
-// the last (at once when location is switched off).
+// the last (at once when location is switched off). The SOS has it with
+// location off too (sos.go), the network location service not.
 func (c *Core) locSync() {
-	need := c.locNeeded()
+	need := c.locNeeded() || c.sosLocating() && c.loc.src != nil
 	switch {
 	case need && c.loc.needSince.IsZero():
 		c.loc.needSince = time.Now()
@@ -589,6 +590,7 @@ func (c *Core) locHandOut(f location.Fix) {
 		}
 	}
 	c.familyFixed()
+	c.sosFixed()
 	c.locSync()
 }
 

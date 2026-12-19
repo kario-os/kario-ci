@@ -77,7 +77,7 @@ func (g *gallery) items() []ui.MediaItem {
 // cell; the title is for screens that cannot draw it.
 func (g *gallery) list() ui.Screen {
 	all := g.items()
-	s := ui.Screen{ID: "list", Title: tr.T("Gallery (%d)", len(all)), Columns: gridColumns, View: true,
+	s := ui.Screen{ID: "list", Title: tr.T("Pictures (%d)", len(all)), Columns: gridColumns, View: true,
 		Actions: []ui.Action{{ID: "refresh", Label: tr.T("Refresh"), Key: "r"}}}
 	from, to := g.window(len(all))
 	if from > 0 {
@@ -636,15 +636,7 @@ func main() {
 				{Kind: ui.KindItem, ID: ui.WallpaperLock, Title: tr.T("Lock screen only"), Subtitle: tr.T("Shown when the keys are locked"), Actions: []ui.Action{sdk.Open(tr.T("Set"))}},
 			}})
 		case e.Action == ui.ActionOpen && strings.HasPrefix(e.Screen, "wallpaper:"):
-			app.Go(ui.CapWallpaperSet, ui.WallpaperArgs{Media: strings.TrimPrefix(e.Screen, "wallpaper:"), Target: e.Node}, nil, func(err error) {
-				if err != nil {
-					if !ui.Cancelled(err) {
-						app.Toast(tr.T("Cannot set as wallpaper: %s", sdk.Reason(err)))
-					}
-					return
-				}
-				app.Pop()
-			})
+			g.setWallpaper(strings.TrimPrefix(e.Screen, "wallpaper:"), e.Node)
 		case e.Action == "share":
 			app.Go(ui.CapShareOpen, ui.ShareArgs{Kind: ui.MediaImage, Media: id}, nil, func(err error) {
 				if err != nil && !ui.Cancelled(err) {
@@ -678,4 +670,30 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Print(err)
 	}
+}
+
+// setWallpaper has the system make photo id the wallpaper of target; its
+// page goes once the system has. One not kept for want of space has the
+// system say so (its dialog, else its sentence; why, where it cannot).
+func (g *gallery) setWallpaper(id, target string) {
+	g.app.Go(ui.CapWallpaperSet, ui.WallpaperArgs{Media: id, Target: target}, nil, func(err error) {
+		if err == nil {
+			g.app.Pop()
+			return
+		}
+		why := tr.T("Cannot set as wallpaper: %s", sdk.Reason(err))
+		switch {
+		case ui.Cancelled(err):
+		case !sdk.StorageFull(err):
+			g.app.Toast(why)
+		default:
+			told, e := g.app.TellStorageFull()
+			switch {
+			case e != nil:
+				g.app.Toast(why)
+			case !told.Shown:
+				g.app.Toast(told.Text)
+			}
+		}
+	})
 }

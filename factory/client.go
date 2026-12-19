@@ -140,6 +140,11 @@ func (u *Unit) AttestSM2(nonce string) (*ui.Attestation, error) {
 	return u.attest(map[string]string{"nonce": nonce, "alg": keystore.AlgSM2})
 }
 
+// AttestP256 is Attest on the P-256 chain.
+func (u *Unit) AttestP256(nonce string) (*ui.Attestation, error) {
+	return u.attest(map[string]string{"nonce": nonce, "alg": keystore.AlgP256})
+}
+
 func (u *Unit) attest(req map[string]string) (*ui.Attestation, error) {
 	ctx, cancel := timeout(time.Minute)
 	defer cancel()
@@ -176,11 +181,13 @@ func (u *Unit) InstallCerts(c keystore.DeviceCerts) error {
 // socket (KeystoreSock). It is all the station needs of a unit to
 // provision it. TEEEvidence is the evidence a unit whose device key is in
 // the TEE offers for the station's nonce (keystore.TEEStatement, checked
-// by keystore.VerifyTEEStatement); nil from a software unit.
+// by keystore.VerifyTEEStatement); nil from a software unit. AttestP256 is
+// asked of a unit whose CSR names a P-256 key only.
 type Keystore interface {
 	CSR() (keystore.CSR, error)
 	Attest(nonce string) (*ui.Attestation, error)
 	AttestSM2(nonce string) (*ui.Attestation, error)
+	AttestP256(nonce string) (*ui.Attestation, error)
 	TEEEvidence(nonce string) (*keystore.TEEEvidence, error)
 	InstallCerts(keystore.DeviceCerts) error
 }
@@ -201,6 +208,10 @@ func (k KeystoreSock) Attest(nonce string) (*ui.Attestation, error) {
 
 func (k KeystoreSock) AttestSM2(nonce string) (*ui.Attestation, error) {
 	return keystore.AttestForSM2(string(k), nonce)
+}
+
+func (k KeystoreSock) AttestP256(nonce string) (*ui.Attestation, error) {
+	return keystore.AttestForP256(string(k), nonce)
 }
 
 func (k KeystoreSock) TEEEvidence(nonce string) (*keystore.TEEEvidence, error) {
@@ -239,8 +250,9 @@ func (u *Unit) Microphone(loopback bool) (CheckResult, error) {
 
 // Provision certifies a unit with a CA at hand, the way the station does
 // it with the store's CA (docs/22-developer-api.md §11): csr, an
-// attestation on each chain checked against it, the certificates
-// installed, both stating software (ProvisionLevels without tee).
+// attestation on each chain checked against it (the P-256 one where the
+// CSR names a P-256 key), the certificates installed, each stating
+// software (ProvisionLevels without tee).
 func Provision(k Keystore, ca *keystore.CA, nonce string) (string, error) {
 	id, _, err := ProvisionLevels(k, ca, nonce, false)
 	return id, err
@@ -268,6 +280,15 @@ func ProvisionLevels(k Keystore, ca *keystore.CA, nonce string, tee bool) (strin
 	if err := keystore.VerifyPossessionSM2(csr, attSM2, nonce); err != nil {
 		return "", none, err
 	}
+	if csr.DevicePubP256 != "" {
+		attP256, err := k.AttestP256(nonce)
+		if err != nil {
+			return "", none, err
+		}
+		if err := keystore.VerifyPossessionP256(csr, attP256, nonce); err != nil {
+			return "", none, err
+		}
+	}
 	lv := UnitLevels(k, csr, nonce, tee)
 	certs, err := ca.CertifyLevels(csr, lv)
 	if err != nil {
@@ -280,12 +301,17 @@ func ProvisionLevels(k Keystore, ca *keystore.CA, nonce string, tee bool) (strin
 // csr for the request made over nonce (31-lock-and-biometrics.md §12.7):
 // software on both chains, unless tee is set and the unit's TA states
 // its keys for nonce (keystore.VerifyTEEStatement): then tee on the
-// Ed25519 chain. No TA keeps the SM2 key, so that chain stays software.
-// Without tee the unit is not asked for its statement, which a runner
-// older than the statement answers with 404. No caller sets tee until the
-// owner decides whether the Ed25519 chain alone may say tee (31 §12.7).
+// Ed25519 chain. No TA keeps the SM2 key, so that chain stays software;
+// nor does Kario's TA keep the P-256 one yet (the statement does not name
+// it), so a CSR's P-256 key is software too. Without tee the unit is not
+// asked for its statement, which a runner older than the statement
+// answers with 404. No caller sets tee until the owner decides whether
+// the Ed25519 chain alone may say tee (31 §12.7).
 func UnitLevels(k Keystore, csr keystore.CSR, nonce string, tee bool) keystore.Levels {
 	lv := keystore.Levels{Ed25519: ui.SecuritySoftware, SM2: ui.SecuritySoftware}
+	if csr.DevicePubP256 != "" {
+		lv.P256 = ui.SecuritySoftware
+	}
 	if !tee {
 		return lv
 	}

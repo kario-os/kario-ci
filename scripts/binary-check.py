@@ -36,6 +36,9 @@ BIG = {
     "docs/en/40-testing.md": (1 << 20, "the tests' account in English, text; split it with the Chinese one"),
     "docs/24-sku-framework.md": (1 << 20, "the SKU framework, text; split it by section before it gets here"),
     "docs/en/24-sku-framework.md": (1 << 20, "the SKU framework in English, text; split it with the Chinese one"),
+    "docs/22-developer-api.md": (1 << 20, "the developer API, text; split it by section before it gets here"),
+    "docs/en/22-developer-api.md": (1 << 20, "the developer API in English (513 KiB on 2026-12-19), text; split it "
+                                             "with the Chinese one"),
     "shell/selftest.script": (1 << 20, "the selftest script, text, every case of every part in one file (512 KiB on "
                                        "2026-12-19); split it by #part before it gets here"),
 }

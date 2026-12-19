@@ -19,6 +19,7 @@ func TestNoKeyMaterialOutsideTheBackend(t *testing.T) {
 	forbidden := map[string][]string{
 		"ed25519":   {"Sign", "NewKeyFromSeed", "GenerateKey"},
 		"gm":        {"Sign", "GenerateKey", "NewPrivateKey"},
+		"ecdsa":     {"Sign", "SignASN1", "GenerateKey", "ParseRawPrivateKey"},
 		"push":      {"KeyFile", "NewKeyFile", "ReadKey", "Open"},
 		"ecdh":      nil,
 		"aes":       {"NewCipher"},
@@ -27,7 +28,7 @@ func TestNoKeyMaterialOutsideTheBackend(t *testing.T) {
 		"hkdf":      nil,
 		"datacrypt": {"KeyIdentifier"},
 	}
-	funcs := []string{"loadOrCreateKey", "loadOrCreateSM2", "loadOrCreateSeed", "hashPIN"}
+	funcs := []string{"loadOrCreateKey", "loadOrCreateSM2", "loadOrCreateP256", "loadOrCreateSeed", "signP256", "hashPIN"}
 	methods := []string{"Seed", "AddKey", "unwrapData", "dataKEK"}
 	standIns := []string{"LoadCA", "SignDeviceCert", "SignDeviceCertSM2", "SignDeviceCertSecurity", "SignDeviceCertSM2Security", "certifyHere", "loadOrCreateKey", "loadOrCreateSM2"}
 	files, err := filepath.Glob("*.go")

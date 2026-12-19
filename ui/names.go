@@ -165,6 +165,11 @@ const (
 	SettingDeveloperMode  = "developer_mode"
 	SettingDeviceUnlocked = "device_unlocked"
 	SettingCrashSend      = "crash_send"
+	// SettingSpeechVolume is the speech service's voice (the screen reader,
+	// a reading aloud), never below MinSpeechVolume: a reader turned down to
+	// nothing could not be heard finding its way back.
+	SettingSpeechVolume = "speech_volume"
+	MinSpeechVolume     = 0.2
 	// The problem reports (NotifReports): the value is the report's ID.
 	SettingReportSave   = "report_save"
 	SettingReportShare  = "report_share"
@@ -226,6 +231,19 @@ const (
 	// the app ID (one with the sms permission), "" the system's Messages;
 	// settings.get's "roles" lists the choices.
 	SettingSMSApp = "sms_app"
+	// The SOS (the power key pressed five times, 31-lock-and-biometrics.md
+	// §14): sos 1 on (the default), 0 off; sos_alarm 1 the countdown's
+	// alarm (the default), 0 a silent countdown; sos_emergency_first 1
+	// calls the emergency number before the contacts; sos_number the
+	// emergency number it calls, 0 the region's (settings.get's "sos"
+	// lists the choices); sos_contact sets emergency contact number value
+	// (1-3) to the text, a phone number, "" removing it. In minor mode
+	// each takes the parental PIN.
+	SettingSOS        = "sos"
+	SettingSOSAlarm   = "sos_alarm"
+	SettingSOSFirst   = "sos_emergency_first"
+	SettingSOSNumber  = "sos_number"
+	SettingSOSContact = "sos_contact"
 )
 
 // Settings › USB (27-usb-typec.md §3.3): what a trusted computer gets,

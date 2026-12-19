@@ -158,9 +158,8 @@ local_conf_header:
     # (SACD's lossless compression) in DSDIFF, decoded to 32-bit PCM; FLAC,
     # WAV, AIFF, MP3, Ogg and plain DSD are decoded in Go. No devices, no
     # network. The recipe carries the "commercial" flag for the
-    # patent-encumbered codecs left out here; webview.yml's zz-web-video-mp4
-    # adds AAC's decoder (the web view's MP4 pages), and H.264 and HEVC are
-    # the SoC's video decoder's there.
+    # patent-encumbered codecs left out here; H.264, HEVC and AAC are the
+    # device's hardware decoders' (not implemented).
     LICENSE_FLAGS_ACCEPTED += "commercial_ffmpeg"
     # zlib: the PNG codec of the poster stills needs it. swresample: DST's
     # PCM brought to 176.4 kHz.
@@ -172,13 +171,20 @@ local_conf_header:
     PREFERRED_RPROVIDER_phone-renderer = "phone-paint"
   # Mesa (MIT) for phone-paint's GPU compositing (42-gpu-rendering.md): EGL,
   # GLES 2 and GBM on DRM, nothing for X11, Wayland or Vulkan, and no LLVM
-  # (llvmpipe's libLLVM alone is several times the rest of Mesa). Its
+  # (llvmpipe's libLLVM alone is several times the rest of Mesa; the images
+  # with the web view have it, webview.yml). Its
   # gallium drivers: softpipe always, behind kms_swrast on a display with no
   # GPU driver (QEMU's 2D virtio-gpu; only PHONE_PAINT_GPU=soft composes on
   # it, a test mode); a phone's machine adds its GPU's driver
   # (phone-fajita.yml: freedreno).
   gpu: |
     PACKAGECONFIG:pn-mesa = "gallium opengl egl gles gbm expat xmlconfig zlib"
+  # The licence texts and NOTICE files of every package the image and its
+  # initramfs install, with their index, in one compressed file of the
+  # image that Settings shows (phone-licenses.bbclass, 24-sku-framework.md
+  # §8.5).
+  licenses: |
+    INHERIT += "phone-licenses"
   # No GPLv3 (or LGPLv3 / AGPL) code in the image: the device must be able to
   # keep its trust chain (payments, end-to-end messaging) without GPLv3's
   # installation-information duty. libgcc / libstdc++ stay: their GCC runtime

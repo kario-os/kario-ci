@@ -93,7 +93,7 @@ sha256sum -c SHA256SUMS
 
 Every file must say `OK`; with a `FAILED` or a missing file, do not use them: download them again.
 
-Releases are **not signed** for now: the release key has not been published, and the repository's root has no `allowed_signers` yet. Once it is published, a release's `SHA256SUMS.sig` is the OpenSSH signature of `SHA256SUMS`, `allowed_signers` comes from the repository at the release's tag, and the signature is checked before `sha256sum -c`:
+Releases are signed: a release's `SHA256SUMS.sig` is the OpenSSH signature of `SHA256SUMS`, and the release key's public key is `allowed_signers` at the repository's root (since 2026-12-19; take it from the repository at the release's tag, not from a download elsewhere). The signature is checked before `sha256sum -c`:
 
 ```bash
 ssh-keygen -Y verify -f allowed_signers -I release@kario-os -n file -s SHA256SUMS.sig < SHA256SUMS

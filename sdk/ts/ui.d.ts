@@ -220,6 +220,7 @@ export type CapName =
   | "settings.get"
   | "settings.set"
   | "system.update"
+  | "system.licenses"
   | "wifi.state"
   | "wifi.set"
   | "wifi.connect"
@@ -396,6 +397,7 @@ export type SettingKey =
   | "developer_mode"
   | "device_unlocked"
   | "crash_send"
+  | "speech_volume"
   | "report_save"
   | "report_share"
   | "report_delete"
@@ -423,6 +425,11 @@ export type SettingKey =
   | "alert_amber"
   | "alert_test"
   | "sms_app"
+  | "sos"
+  | "sos_alarm"
+  | "sos_emergency_first"
+  | "sos_number"
+  | "sos_contact"
   | "usb_mode"
   | "stay_awake"
   | "usb_awake"
@@ -1597,7 +1604,8 @@ export interface AuthConfirmArgs {
   /**
    * Alg picks the key's algorithm when it is first created: "" for
    * Ed25519, "sm2" for SM2 with SM3 digests (the Chinese national
-   * standards). A key keeps it.
+   * standards), "p256" for ECDSA P-256 with SHA-256 digests (what every
+   * TEE has). A key keeps it.
    */
   alg?: string;
   /**
@@ -1617,8 +1625,8 @@ export interface AuthConfirmArgs {
  */
 export interface KeyProof {
   /**
-   * Alg is the app key's algorithm ("" Ed25519, "sm2"); the app key
-   * certificate binds it.
+   * Alg is the app key's algorithm ("" Ed25519, "sm2", "p256"); the app
+   * key certificate binds it.
    */
   alg?: string;
   digest: string;
@@ -1747,7 +1755,7 @@ export interface SignArgs {
 
 /**
  * AttestArgs: Alg "sm2" attests on the device's SM2 chain (the Chinese
- * national standards).
+ * national standards), "p256" with its P-256 key.
  */
 export interface AttestArgs {
   nonce: string;
@@ -2239,6 +2247,49 @@ export interface KeepaliveUse {
 /** UpdateArgs: system.update's action (status | check | install | pause | reboot | tonight | cancel_tonight). */
 export interface UpdateArgs {
   action: string;
+}
+
+/**
+ * LicensesArgs: system.licenses. Package, a package of the list: its
+ * entry alone, with its texts; none, the whole list.
+ */
+export interface LicensesArgs {
+  package?: string;
+}
+
+/**
+ * Licenses: system.licenses' answer. Entries: the packages of one recipe
+ * (Name) with the same version, licence and texts in one entry, in the
+ * order of their names. Texts: the asked entry's, in the order of its
+ * Files.
+ */
+export interface Licenses {
+  entries: LicenseEntry[];
+  texts?: string[];
+}
+
+/**
+ * LicenseEntry: Withheld, the licence (a vendor's firmware's) does not let
+ * its texts go with the system: its name alone, no Files.
+ */
+export interface LicenseEntry {
+  name: string;
+  version?: string;
+  license: string;
+  packages: string[];
+  files?: LicenseFile[];
+  withheld?: boolean;
+}
+
+/**
+ * LicenseFile: a text by its path in the software's source, or the
+ * licence's name for the licence's own text. Notice: a NOTICE file
+ * (Apache 2.0 §4(d)).
+ */
+export interface LicenseFile {
+  name: string;
+  size: number;
+  notice?: boolean;
 }
 
 /**
@@ -4181,6 +4232,7 @@ export interface CapArgs {
   "switch.state": undefined;
   "switch.stop": undefined;
   "switch.undo": undefined;
+  "system.licenses": LicensesArgs | undefined;
   "system.update": UpdateArgs;
   "tel.answer": CallIDArgs;
   "tel.calls": undefined;
@@ -4363,6 +4415,7 @@ export interface CapResult {
   "switch.state": SwitchState;
   "switch.stop": SwitchState;
   "switch.undo": SwitchState;
+  "system.licenses": Licenses;
   "system.update": unknown;
   "tel.answer": unknown;
   "tel.calls": TelCall[];
@@ -4550,6 +4603,7 @@ export interface CapLevel {
   "switch.state": 1;
   "switch.stop": 1;
   "switch.undo": 1;
+  "system.licenses": 2;
   "system.update": 1;
   "tel.answer": 1;
   "tel.calls": 1;

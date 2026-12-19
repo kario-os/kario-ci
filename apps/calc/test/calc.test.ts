@@ -53,7 +53,7 @@ test("the screen reader says each key in words, a symbol by its name", async () 
   expectEqual(keys.length, 20, "keys");
   const said = keys.map((n) => n.a11y_label ?? n.title);
   expectEqual(said.filter((s) => !/[\p{L}\p{N}]/u.test(s ?? "")), [], "keys said without words");
-  expectEqual(said.slice(16), ["Left parenthesis", "Right parenthesis", "Delete", "Equals"], "the last row");
+  expectEqual(said.slice(16), ["Left paren", "Right paren", "Delete", "Equals"], "the last row");
   expectEqual(keys[0].a11y_label, undefined, "a digit is its own title");
 });
 

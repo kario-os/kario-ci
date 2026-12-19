@@ -158,7 +158,7 @@ func (w *world) routePowers(m nfc.Match) nfc.Powers {
 
 func (w *world) leftOutCards() []string {
 	var out []string
-	for _, c := range w.must(svc.NFCState, nil).(ui.NFCState).Cards {
+	for _, c := range w.must(svc.NFCState, nil).(svc.NFCStateRes).Cards {
 		if c.NoRoom {
 			out = append(out, c.ID)
 		}

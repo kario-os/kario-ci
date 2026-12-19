@@ -1,0 +1,606 @@
+diff --git a/telephonyd/src/backend.cpp b/telephonyd/src/backend.cpp
+index cf051dea..44a119f4 100644
+--- a/telephonyd/src/backend.cpp
++++ b/telephonyd/src/backend.cpp
+@@ -23,7 +23,7 @@ std::expected<Backend, std::string> make_sim(BackendDeps& d) {
+ #ifdef TEL_MODEMMANAGER
+ std::expected<Backend, std::string> make_modemmanager(BackendDeps& d) {
+     auto m = std::make_unique<MmModem>(d.loop, d.events, d.ims_status, d.modem_grace, d.sim_phonebook, d.emergency_file,
+-                                       d.uicc_socket);
++                                       d.uicc_socket, d.modes);
+     if (auto r = m->start(); !r) return std::unexpected(r.error());
+     MmModem* mm = m.get();
+     return Backend{.modem = std::move(m), .failed = [mm] { return mm->failed(); }};
+diff --git a/telephonyd/src/backend.hpp b/telephonyd/src/backend.hpp
+index 14ccea85..c3c823e2 100644
+--- a/telephonyd/src/backend.hpp
++++ b/telephonyd/src/backend.hpp
+@@ -10,11 +10,13 @@
+ #include <expected>
+ #include <functional>
+ #include <memory>
++#include <optional>
+ #include <span>
+ #include <string>
+ #include <string_view>
+ 
+ #include "loop.hpp"
++#include "mm_state.hpp"
+ #include "modem.hpp"
+ 
+ namespace tel {
+@@ -33,8 +35,10 @@ struct Backend {
+ // "" for the AT commands, the file that lists the emergency numbers for
+ // ModemManager (mm.hpp), "" for none, the socket of the board's program
+ // for the SIM's logical channels (uicc_link.hpp), the HAL host's radio
+-// relay's (radio.hpp), and the file of the simulated SIM's purses, which
+-// phone-nfcd reaches too (uicc.hpp), "" to keep them in memory.
++// relay's (radio.hpp), the file of the simulated SIM's purses, which
++// phone-nfcd reaches too (uicc.hpp), "" to keep them in memory, and the
++// radio access technologies the board lets a ModemManager modem use
++// (sku.json's modem_modes, mm.hpp), none to leave it the ones it has.
+ struct BackendDeps {
+     Loop& loop;
+     Modem::Events events;
+@@ -46,6 +50,7 @@ struct BackendDeps {
+     std::string uicc_socket;
+     std::string radio_socket;
+     std::string sim_card;
++    std::optional<mm::Modes> modes;
+ };
+ 
+ struct BackendKind {
+diff --git a/telephonyd/src/main.cpp b/telephonyd/src/main.cpp
+index bd7a4423..bfbbfe6b 100644
+--- a/telephonyd/src/main.cpp
++++ b/telephonyd/src/main.cpp
+@@ -11,7 +11,10 @@
+ // directory: DIR (/run/phone) is root's, and telephonyd is not (docs/17
+ // §5.8). Without --modem the backend is the "modem"
+ // of the device description (--sku, the phone-sku package's sku.json), else
+-// the simulated baseband. The simulated network's texts come from --network,
++// the simulated baseband; its "modem_modes" are the radio access
++// technologies the ModemManager backend asks the modem for (mm.hpp), and
++// without them, or with ones it cannot read, the modem keeps those it has.
++// The simulated network's texts come from --network,
+ // by default share/phone/sim-network.json under the prefix the program is
+ // installed in; without that file it speaks English. The carriers' APNs
+ // come from --apns, by default share/phone/apns.json there; without it
+@@ -51,6 +54,7 @@
+ #include "backend.hpp"
+ #include "json.hpp"
+ #include "loop.hpp"
++#include "mm_state.hpp"
+ #include "modem.hpp"
+ #include "server.hpp"
+ #include "service.hpp"
+@@ -58,13 +62,14 @@
+ #include "systemd.hpp"
+ #endif
+ 
+-static std::string sku_modem(const std::string& path) {
++// The device description, null when there is none to read.
++static json::Value sku_file(const std::string& path) {
+     std::ifstream in(path);
+-    if (!in) return "";
++    if (!in) return {};
+     std::stringstream ss;
+     ss << in.rdbuf();
+     auto v = json::parse(ss.str());
+-    return v && v->is_object() ? v->str("modem") : "";
++    return v && v->is_object() ? *v : json::Value{};
+ }
+ 
+ // A data file of the prefix this program runs from (PREFIX/bin/phone-telephonyd),
+@@ -128,8 +133,11 @@ int main(int argc, char** argv) {
+     if (radio.empty()) radio = (std::filesystem::path(run_dir) / "hal-radio.sock").string();
+     if (sock.empty()) sock = (std::filesystem::path(run_dir) / "telephonyd.sock").string();
+     if (emergency.empty()) emergency = (std::filesystem::path(run_dir) / "emergency-numbers").string();
+-    if (modem.empty() && !sku.empty()) modem = sku_modem(sku);
++    json::Value desc = sku.empty() ? json::Value{} : sku_file(sku);
++    if (modem.empty()) modem = desc.str("modem");
+     if (modem.empty()) modem = "sim";
++    auto modes = tel::mm::board_modes(desc);
++    if (!modes) std::println(stderr, "phone-telephonyd: {}: {}; the modem keeps the modes it has", sku, modes.error());
+     std::signal(SIGPIPE, SIG_IGN);
+     auto db = apn_db(apns);
+     if (!db) {
+@@ -154,7 +162,8 @@ int main(int argc, char** argv) {
+                           .emergency_file = emergency,
+                           .uicc_socket = uicc,
+                           .radio_socket = radio,
+-                          .sim_card = state_dir.empty() ? "" : (std::filesystem::path(state_dir) / "sim-card" / "sim-card.json").string()};
++                          .sim_card = state_dir.empty() ? "" : (std::filesystem::path(state_dir) / "sim-card" / "sim-card.json").string(),
++                          .modes = modes.value_or(std::nullopt)};
+     auto backend = kind->make(deps);
+     if (!backend) {
+         std::println(stderr, "phone-telephonyd: {}", backend.error());
+@@ -175,6 +184,7 @@ int main(int argc, char** argv) {
+         std::println("phone-telephonyd: the SIM's phone book from {}", deps.sim_phonebook);
+     if (modem == "modemmanager" && backend->modem->uicc())
+         std::println("phone-telephonyd: the SIM's logical channels through {}", deps.uicc_socket);
++    if (modem == "modemmanager" && deps.modes) std::println("phone-telephonyd: the modem's modes from the board: {}", tel::mm::modes_text(*deps.modes));
+     if (modem == "android-radio") std::println("phone-telephonyd: the radio HAL through {}", deps.radio_socket);
+     std::fflush(stdout);
+ #ifdef TEL_SYSTEMD
+diff --git a/telephonyd/src/mm.cpp b/telephonyd/src/mm.cpp
+index 8ff35c7f..f9f6ea5b 100644
+--- a/telephonyd/src/mm.cpp
++++ b/telephonyd/src/mm.cpp
+@@ -215,6 +215,11 @@ int read_value(sd_bus_message* m, const char* sig, MmModem::Prop& out) {
+         if ((r = sd_bus_message_read(m, "(ub)", &q, &recent)) > 0) out = static_cast<long long>(q);
+         return r;
+     }
++    if (s == "(uu)") {
++        std::uint32_t a = 0, b = 0;
++        if ((r = sd_bus_message_read(m, "(uu)", &a, &b)) > 0) out = MmModem::Pairs{{a, b}};
++        return r;
++    }
+     if (s == "a(su)") {
+         MmModem::Ints ports;
+         if ((r = sd_bus_message_enter_container(m, 'a', "(su)")) < 0) return r;
+@@ -312,12 +317,12 @@ int MmModem::on_signal(sd_bus_message* m, void* self, sd_bus_error*) {
+ }
+ 
+ MmModem::MmModem(Loop& loop, Events events, std::string ims_status, std::chrono::milliseconds modem_grace,
+-                 std::string sim_phonebook, std::string emergency_file, std::string uicc_socket)
++                 std::string sim_phonebook, std::string emergency_file, std::string uicc_socket, std::optional<mm::Modes> modes)
+     : loop_(loop), ev_(std::move(events)), modem_grace_(modem_grace), ims_program_(std::move(ims_status)),
+       book_program_(std::move(sim_phonebook)), emergency_file_(std::move(emergency_file)),
+       uicc_(loop, std::move(uicc_socket), [this] {
+           if (ev_.uicc) ev_.uicc();
+-      }) {}
++      }), modes_(modes) {}
+ 
+ MmModem::~MmModem() {
+     if (!bus_) return;
+@@ -465,7 +470,13 @@ void MmModem::apply(const std::string& iface, const Props& p, bool initial) {
+     Device& d = *modem_;
+     if (iface == kModem) {
+         d.state = num(p, "State", d.state);
+-        if (d.state < mm::ModemEnabled) terse_ = false;
++        if (d.state < mm::ModemEnabled) {
++            terse_ = false;
++            d.modes_asked = false;
++        }
++        if (auto it = p.find("CurrentModes"); it != p.end())
++            if (auto* m = std::get_if<Pairs>(&it->second); m && m->size() == 1)
++                d.modes = mm::Modes{static_cast<std::uint32_t>(m->front().first), static_cast<std::uint32_t>(m->front().second)};
+         d.quality = num(p, "SignalQuality", d.quality);
+         d.access = num(p, "AccessTechnologies", d.access);
+         if (auto* own = list(p, "OwnNumbers")) d.own = *own;
+@@ -1320,6 +1331,7 @@ void MmModem::network_time(std::string_view iso) {
+ void MmModem::publish() {
+     follow_ims();
+     follow_quiet();
++    follow_modes();
+     follow_stages();
+     follow_cells();
+     if (lost_ && settled()) end_hold();
+@@ -1492,6 +1504,24 @@ void MmModem::follow_quiet() {
+     terse_ = quiet_;
+ }
+ 
++void MmModem::follow_modes() {
++    if (!modes_ || !modem_) return;
++    Device& d = *modem_;
++    if (d.modes_asked || d.state < mm::ModemEnabled || d.disabling || d.sim_left || d.calls_reading > 0 || !calls_.empty() || !sos_.empty())
++        return;
++    d.modes_asked = true;
++    mm::Modes want = *modes_;
++    std::string path = d.path, was = d.modes ? mm::modes_text(*d.modes) : "unknown";
++    bool same = d.modes == want;
++    invoke(path, kModem, "SetCurrentModes", [want](sd_bus_message* m) { return sd_bus_message_append(m, "(uu)", want.allowed, want.preferred); },
++           [this, path, want, was, same](sd_bus_message*, const sd_bus_error* e) {
++               if (!modem_ || modem_->path != path) return;
++               if (e) warn(std::format("cannot set the modem's modes to {}: {}; it keeps {}", mm::modes_text(want), err_text(e), was));
++               else std::println("phone-telephonyd: the modem's modes: {} ({})", mm::modes_text(want), same ? "as they were" : "were " + was);
++               std::fflush(stdout);
++           }, kNetworkTimeout);
++}
++
+ void MmModem::find_mm_pid() {
+     if (pid_asking_) return;
+     pid_asking_ = true;
+@@ -1723,35 +1753,45 @@ MmModem::Tracked* MmModem::find(std::string_view id) {
+ }
+ 
+ void MmModem::fetch_call(const std::string& path) {
+-    invoke(path, kProps, "GetAll", iface_arg(kCall), [this, path](sd_bus_message* m, const sd_bus_error* e) {
+-        if (e) warn(std::format("a new call {}: cannot read it: {}", path, err_text(e)));
+-        if (e || !modem_ || by_path_.contains(path)) return;
+-        Props p;
+-        if (int r = read_props(m, p); r < 0) {
+-            warn(std::format("a new call {}: cannot read it: {}", path, std::strerror(-r)));
+-            return;
+-        }
+-        long long state = num(p, "State");
+-        if (state == mm::CallTerminated) {
+-            invoke(modem_->path, kVoice, "DeleteCall", object_arg(path), logged("deleting an ended call"));
+-            return;
+-        }
+-        std::string shown = mm::call_state(state);
+-        if (shown.empty()) return;
+-        const std::string* number = text(p, "Number");
+-        std::string id = std::format("c{}", ++next_call_);
+-        Tracked& t = calls_[id] = Tracked{
+-            .call = Call{.id = id, .number = number ? *number : "", .dir = num(p, "Direction") == mm::DirIncoming ? "in" : "out",
+-                         .state = shown, .started = unix_now()},
+-            .path = path,
+-            .began = loop_.now()};
+-        if (shown == "active" || shown == "held") t.call.connected = t.call.started;
+-        by_path_[path] = id;
+-        say(t.call);
+-        emit(t.call);
++    std::string modem = modem_ ? modem_->path : "";
++    if (modem_) ++modem_->calls_reading;
++    invoke(path, kProps, "GetAll", iface_arg(kCall), [this, path, modem](sd_bus_message* m, const sd_bus_error* e) {
++        take_call(path, m, e);
++        // The next ModemManager's modem may have the path of the one that
++        // asked: never counted below none.
++        if (!modem_ || modem_->path != modem || modem_->calls_reading <= 0) return;
++        if (--modem_->calls_reading == 0) follow_modes();
+     });
+ }
+ 
++void MmModem::take_call(const std::string& path, sd_bus_message* m, const sd_bus_error* e) {
++    if (e) warn(std::format("a new call {}: cannot read it: {}", path, err_text(e)));
++    if (e || !modem_ || by_path_.contains(path)) return;
++    Props p;
++    if (int r = read_props(m, p); r < 0) {
++        warn(std::format("a new call {}: cannot read it: {}", path, std::strerror(-r)));
++        return;
++    }
++    long long state = num(p, "State");
++    if (state == mm::CallTerminated) {
++        invoke(modem_->path, kVoice, "DeleteCall", object_arg(path), logged("deleting an ended call"));
++        return;
++    }
++    std::string shown = mm::call_state(state);
++    if (shown.empty()) return;
++    const std::string* number = text(p, "Number");
++    std::string id = std::format("c{}", ++next_call_);
++    Tracked& t = calls_[id] = Tracked{
++        .call = Call{.id = id, .number = number ? *number : "", .dir = num(p, "Direction") == mm::DirIncoming ? "in" : "out",
++                     .state = shown, .started = unix_now()},
++        .path = path,
++        .began = loop_.now()};
++    if (shown == "active" || shown == "held") t.call.connected = t.call.started;
++    by_path_[path] = id;
++    say(t.call);
++    emit(t.call);
++}
++
+ void MmModem::end(std::string id, const std::string& reason, bool delete_on_modem, const std::string& error, const char* cause) {
+     auto it = calls_.find(id);
+     if (it == calls_.end()) return;
+@@ -1780,8 +1820,11 @@ void MmModem::end(std::string id, const std::string& reason, bool delete_on_mode
+     emit(t.call);
+     if (delete_on_modem && modem_ && !t.path.empty())
+         invoke(modem_->path, kVoice, "DeleteCall", object_arg(t.path), logged("deleting an ended call"));
+-    // An attach APN the call held back.
+-    if (modem_ && calls_.empty()) maybe_attach();
++    // An attach APN or the board's modes the call held back.
++    if (modem_ && calls_.empty()) {
++        maybe_attach();
++        follow_modes();
++    }
+     // Not from here: room_for_sos ends calls ModemManager has not made yet.
+     if (!sos_.empty()) loop_.after(0ms, [this] { maybe_place_sos(); });
+ }
+diff --git a/telephonyd/src/mm.hpp b/telephonyd/src/mm.hpp
+index a2f4b989..ec82036a 100644
+--- a/telephonyd/src/mm.hpp
++++ b/telephonyd/src/mm.hpp
+@@ -58,6 +58,19 @@
+ // The SIM's logical channels (uicc.hpp) go through the board's program
+ // (uicc_link.hpp): ModemManager has none. They go with the card (its Sim
+ // "/"), the modem, and ModemManager; a modem made anew takes them too.
++//
++// Given the radio access technologies the board lets the modem use
++// (sku.json's modem_modes: the QCM6490 boards' LTE and WCDMA, never 5G NR,
++// whose idle costs their week of standby), it asks ModemManager for them
++// (Modem.SetCurrentModes) once the modem is enabled, and again after each
++// enable (airplane mode) and for each modem made anew (ModemManager or the
++// modem restarted), never while a call is up, being read or waiting to go
++// out: a new mode can take the modem off its cell. ModemManager (1.24)
++// answers at once when the modem has them already, and a QMI modem keeps
++// them in its own memory (a permanent change); a refusal goes into the
++// journal, the modem keeping the modes it has. An emergency call is the
++// modem's to place within them or not: ModemManager dials it as any other.
++// Without them nothing is asked.
+ #pragma once
+ 
+ #include <systemd/sd-bus.h>
+@@ -86,10 +99,11 @@ public:
+     // reads the SIM's phone book (sim_book_reading), "" for AT commands.
+     // emergency_file: where the emergency numbers are kept for
+     // ModemManager, "" nowhere. uicc_socket: the board's SIM channel
+-    // program's (uicc_link.hpp), "" for none.
++    // program's (uicc_link.hpp), "" for none. modes: the radio access
++    // technologies the board lets the modem use, none to ask for none.
+     MmModem(Loop& loop, Events events, std::string ims_status = {},
+             std::chrono::milliseconds modem_grace = std::chrono::seconds(30), std::string sim_phonebook = {},
+-            std::string emergency_file = {}, std::string uicc_socket = {});
++            std::string emergency_file = {}, std::string uicc_socket = {}, std::optional<mm::Modes> modes = {});
+     ~MmModem() override;
+     MmModem(const MmModem&) = delete;
+     MmModem& operator=(const MmModem&) = delete;
+@@ -163,9 +177,9 @@ public:
+ 
+     // D-Bus property values telephonyd reads: integers (and booleans),
+     // strings and object paths (byte arrays as hex), string and path
+-    // lists, integer maps (a{uu}), dictionaries of integers and strings
+-    // (a{sv}, its other members left out), and the modem's ports (a(su):
+-    // name -> type, as an integer map).
++    // lists, integer maps (a{uu}) and pairs ((uu), as a map of one),
++    // dictionaries of integers and strings (a{sv}, its other members left
++    // out), and the modem's ports (a(su): name -> type, as an integer map).
+     using Pairs = std::vector<std::pair<long long, long long>>;
+     using Ints = std::map<std::string, long long>;
+     using Prop = std::variant<std::monostate, long long, std::string, std::vector<std::string>, Pairs, Ints, mm::Dict>;
+@@ -265,6 +279,12 @@ private:
+         std::string eps_bearer;
+         bool eps_reading = false, attaching = false;
+         std::optional<Apn> eps_asked;
++        // Modem.CurrentModes as ModemManager last said them; whether the
++        // board's were asked for since the modem was last enabled; the
++        // calls it announced (or had as it came) still being read.
++        std::optional<mm::Modes> modes;
++        bool modes_asked = false;
++        int calls_reading = 0;
+     };
+     struct Tracked {
+         Call call;
+@@ -401,6 +421,8 @@ private:
+ 
+     Tracked* find(std::string_view id);
+     void fetch_call(const std::string& path);
++    // fetch_call's answer: the call at path, tracked unless it ended.
++    void take_call(const std::string& path, sd_bus_message* m, const sd_bus_error* e);
+     // id by value: callers pass the call's own id (calls_, sos_), which ending it erases.
+     // A failed call's cause is `cause` when given, else as out_of_reach() has it.
+     void end(std::string id, const std::string& reason, bool delete_on_modem, const std::string& error = {}, const char* cause = nullptr);
+@@ -438,6 +460,10 @@ private:
+     void follow_ims();
+     void ask_ims();
+     void follow_quiet();
++    // Asks for the board's modes (modes_) once the modem is enabled, once
++    // until it is enabled again; held back while a call is up, being read
++    // or waiting to go out.
++    void follow_modes();
+     // Asks the modem off the network for the networks within reach: as it
+     // leaves the network or settles off it, then at most every kCellEvery
+     // while it stays off, never while quiet (each request wakes the phone).
+@@ -524,6 +550,7 @@ private:
+     std::set<std::string> stages_;  // the stages the journal has had
+     std::string emergency_file_;
+     UiccLink uicc_;
++    std::optional<mm::Modes> modes_;
+ };
+ 
+ }  // namespace tel
+diff --git a/telephonyd/src/mm_state.cpp b/telephonyd/src/mm_state.cpp
+index fdcbe09c..99854577 100644
+--- a/telephonyd/src/mm_state.cpp
++++ b/telephonyd/src/mm_state.cpp
+@@ -281,4 +281,52 @@ bool catches(std::string_view status, int sig) {
+     return (mask >> (sig - 1)) & 1;
+ }
+ 
++namespace {
++
++// sku.json's names of the modes, and the journal's.
++struct ModeName {
++    ModemMode mode;
++    std::string_view board, shown;
++};
++constexpr ModeName kModeNames[] = {{ModeCs, "", "CS"}, {Mode2g, "2g", "2G"}, {Mode3g, "3g", "3G"}, {Mode4g, "4g", "4G"}, {Mode5g, "5g", "5G"}};
++
++std::uint32_t board_mode(const json::Value& v) {
++    if (!v.is_string() || std::get<std::string>(v).empty()) return 0;
++    for (const auto& n : kModeNames)
++        if (n.board == std::get<std::string>(v)) return n.mode;
++    return 0;
++}
++
++}  // namespace
++
++std::expected<std::optional<Modes>, std::string> board_modes(const json::Value& sku) {
++    const json::Value* v = sku.find("modem_modes");
++    if (!v) return std::nullopt;
++    const json::Value* allowed = v->find("allowed");
++    if (!allowed || !allowed->is_array() || std::get<json::Array>(*allowed).empty())
++        return std::unexpected("modem_modes: allowed is not a list of 2g, 3g, 4g, 5g");
++    Modes m;
++    for (const auto& a : std::get<json::Array>(*allowed)) {
++        std::uint32_t mode = board_mode(a);
++        if (!mode || (m.allowed & mode)) return std::unexpected(std::format("modem_modes: allowed {} is not one of 2g, 3g, 4g, 5g, once", json::dump(a)));
++        m.allowed |= mode;
++    }
++    if (const json::Value* p = v->find("preferred")) {
++        m.preferred = board_mode(*p);
++        if (!(m.allowed & m.preferred) || m.allowed == m.preferred)
++            return std::unexpected(std::format("modem_modes: preferred {} is not one of two or more allowed", json::dump(*p)));
++    }
++    return m;
++}
++
++std::string modes_text(Modes m) {
++    if (m.allowed == ModeAny) return "any";
++    std::string out, preferred;
++    for (const auto& n : kModeNames) {
++        if (m.allowed & n.mode) out += std::format("{}{}", out.empty() ? "" : " ", n.shown);
++        if (m.preferred == n.mode) preferred = std::format(", {} preferred", n.shown);
++    }
++    return (out.empty() ? "none" : out) + preferred;
++}
++
+ }  // namespace tel::mm
+diff --git a/telephonyd/src/mm_state.hpp b/telephonyd/src/mm_state.hpp
+index 2dc79b68..de20354c 100644
+--- a/telephonyd/src/mm_state.hpp
++++ b/telephonyd/src/mm_state.hpp
+@@ -5,6 +5,7 @@
+ 
+ #include <chrono>
+ #include <cstdint>
++#include <expected>
+ #include <map>
+ #include <optional>
+ #include <string>
+@@ -12,6 +13,7 @@
+ #include <variant>
+ #include <vector>
+ 
++#include "json.hpp"
+ #include "modem.hpp"
+ 
+ namespace tel::mm {
+@@ -140,5 +142,20 @@ std::string stable_id(char prefix, std::string_view what);
+ // ModemManager catches SIGUSR1 and SIGUSR2 only with Kario's patch, and
+ // their default action would end it.
+ bool catches(std::string_view proc_status, int sig);
++// The radio access technologies of Modem.CurrentModes and SetCurrentModes
++// (MMModemMode): a mask of those allowed and the one preferred among
++// them, 0 for none (the modem's choice).
++enum ModemMode : std::uint32_t { ModeCs = 1u << 0, Mode2g = 1u << 1, Mode3g = 1u << 2, Mode4g = 1u << 3, Mode5g = 1u << 4, ModeAny = 0xffffffffu };
++struct Modes {
++    std::uint32_t allowed = 0, preferred = 0;
++    bool operator==(const Modes&) const = default;
++};
++// The modes a board lets its modem use, from sku.json's modem_modes
++// ({"allowed": ["4g", "3g"], "preferred": "4g"}, tools/sku.py
++// check_modem_modes): none without it, an error for what tools/sku.py
++// refuses.
++std::expected<std::optional<Modes>, std::string> board_modes(const json::Value& sku);
++// Modes for the journal: "3G 4G, 4G preferred", "any", "none".
++std::string modes_text(Modes m);
+ 
+ }  // namespace tel::mm
+diff --git a/telephonyd/test/telephonyd_test.cpp b/telephonyd/test/telephonyd_test.cpp
+index cc1b25e5..d8302716 100644
+--- a/telephonyd/test/telephonyd_test.cpp
++++ b/telephonyd/test/telephonyd_test.cpp
+@@ -2857,6 +2857,42 @@ static void test_modemmanager_refusals() {
+     CHECK(!failed.to_json().find("cause"));
+ }
+ 
++// The radio access technologies a board's sku.json lets the modem use
++// (tools/sku.py's modem_modes) as ModemManager's MMModemMode bits: none
++// without them or without a description, each wrong one refused with why;
++// and the journal's words for them.
++static void test_board_modes() {
++    using tel::mm::Modes, tel::mm::board_modes, tel::mm::modes_text, tel::mm::Mode2g, tel::mm::Mode3g, tel::mm::Mode4g,
++        tel::mm::Mode5g;
++    auto modes = [](std::string_view text) { return board_modes(*json::parse(text)); };
++    auto lte = modes(R"({"modem": "modemmanager", "modem_modes": {"allowed": ["3g", "4g"], "preferred": "4g"}})");
++    Modes lte_first{.allowed = Mode3g | Mode4g, .preferred = Mode4g};
++    CHECK(lte && *lte == lte_first);
++    auto all = modes(R"({"modem_modes": {"allowed": ["5g", "2g", "4g", "3g"]}})");
++    CHECK(all && *all == Modes{.allowed = Mode2g | Mode3g | Mode4g | Mode5g});
++    auto none = modes(R"({"modem": "modemmanager"})");
++    CHECK(none && !*none);
++    CHECK(board_modes(json::Value{}) && !*board_modes(json::Value{}));
++    auto refused = [&](std::string_view text, std::string_view why) {
++        auto m = modes(text);
++        return !m && m.error() == why;
++    };
++    std::string_view list = "modem_modes: allowed is not a list of 2g, 3g, 4g, 5g";
++    CHECK(refused(R"({"modem_modes": "4g"})", list) && refused(R"({"modem_modes": {}})", list));
++    CHECK(refused(R"({"modem_modes": {"allowed": "4g"}})", list) && refused(R"({"modem_modes": {"allowed": []}})", list));
++    CHECK(refused(R"({"modem_modes": {"allowed": ["lte"]}})", R"(modem_modes: allowed "lte" is not one of 2g, 3g, 4g, 5g, once)"));
++    CHECK(refused(R"({"modem_modes": {"allowed": ["4g", 4]}})", "modem_modes: allowed 4 is not one of 2g, 3g, 4g, 5g, once"));
++    CHECK(refused(R"({"modem_modes": {"allowed": ["4g", "4g"]}})", R"(modem_modes: allowed "4g" is not one of 2g, 3g, 4g, 5g, once)"));
++    CHECK(refused(R"({"modem_modes": {"allowed": ["3g", "4g"], "preferred": "5g"}})",
++                  R"(modem_modes: preferred "5g" is not one of two or more allowed)"));
++    CHECK(refused(R"({"modem_modes": {"allowed": ["4g"], "preferred": "4g"}})", R"(modem_modes: preferred "4g" is not one of two or more allowed)"));
++    CHECK(refused(R"({"modem_modes": {"allowed": ["3g", "4g"], "preferred": null}})", "modem_modes: preferred null is not one of two or more allowed"));
++    CHECK(modes_text(*lte.value()) == "3G 4G, 4G preferred");
++    CHECK(modes_text({.allowed = Mode2g | Mode3g | Mode4g}) == "2G 3G 4G");
++    CHECK(modes_text({.allowed = tel::mm::ModeAny}) == "any" && modes_text({}) == "none");
++    CHECK(modes_text({.allowed = tel::mm::ModeCs | Mode2g, .preferred = Mode2g}) == "CS 2G, 2G preferred");
++}
++
+ // The radio HAL's Parcel (aidl_parcel.hpp) as libbinder_ndk writes it:
+ // known bytes, a newer version's appended fields skipped and an older
+ // one's missing fields left as their defaults, and what cannot be a
+@@ -4388,6 +4424,7 @@ int main() {
+     test_data_roaming();
+     test_modemmanager_values();
+     test_modemmanager_refusals();
++    test_board_modes();
+     test_aidl_parcel();
+     test_radio_values();
+     test_android_radio();
+diff --git a/tools/sku.py b/tools/sku.py
+index 6d7d7bdc..87364490 100644
+--- a/tools/sku.py
++++ b/tools/sku.py
+@@ -793,6 +793,7 @@ def resolve(ident):
+     check_leds(ident, board)
+     check_gnss(ident, board)
+     check_modem(ident, board)
++    check_modem_modes(ident, board)
+     check_ims(ident, board)
+     check_cpu(ident, board)
+     check_audio(ident, board)
+@@ -1751,6 +1752,49 @@ def check_modem(ident, board):
+         raise Bad(f"{ident}: board {board['id']}: modem {m!r} is not one of {', '.join(MODEMS)}")
+ 
+ 
++# The radio access technologies a board lets its modem use ([modem_modes]):
++# allowed, those of ModemManager's MMModemMode it may camp and connect on,
++# and preferred, the one of them it looks for first (none: the modem's
++# choice). telephonyd hands them to ModemManager's SetCurrentModes after
++# each enable (sku.json's modem_modes, telephonyd/src/mm.hpp), so they need
++# the modemmanager backend; ModemManager takes a preference only beside
++# another mode. Without [modem_modes] the modem keeps the modes it has.
++MODEM_MODES = ("2g", "3g", "4g", "5g")
++MODEM_MODES_KEYS = {"allowed", "preferred"}
++
++
++def check_modem_modes(ident, board):
++    b, m = board["id"], board.get("modem_modes")
++    if m is None:
++        return
++    if not isinstance(m, dict):
++        raise Bad(f"{ident}: board {b}: modem_modes is a table")
++    for k in m:
++        if k not in MODEM_MODES_KEYS:
++            raise Bad(f"{ident}: board {b} [modem_modes]: unknown {k!r}")
++    allowed, preferred = m.get("allowed"), m.get("preferred")
++    if not isinstance(allowed, list) or not allowed:
++        raise Bad(f"{ident}: board {b} [modem_modes]: allowed is a list of {', '.join(MODEM_MODES)}")
++    for a in allowed:
++        if a not in MODEM_MODES:
++            raise Bad(f"{ident}: board {b} [modem_modes]: allowed {a!r} is not one of {', '.join(MODEM_MODES)}")
++    if len(set(allowed)) != len(allowed):
++        raise Bad(f"{ident}: board {b} [modem_modes]: allowed names a mode twice")
++    if preferred is not None and preferred not in allowed:
++        raise Bad(f"{ident}: board {b} [modem_modes]: preferred {preferred!r} is not one of allowed")
++    if preferred is not None and len(allowed) == 1:
++        raise Bad(f"{ident}: board {b} [modem_modes]: a preferred mode needs another one allowed")
++    if board.get("modem") != "modemmanager":
++        raise Bad(f"{ident}: board {b}: modem_modes go to the modem through ModemManager: modem is modemmanager")
++
++
++def modem_modes(board):
++    """sku.json's modem_modes: the board's allowed in MODEM_MODES' order, and
++    its preferred where it names one."""
++    m = board["modem_modes"]
++    return {"allowed": [a for a in MODEM_MODES if a in m["allowed"]], **({"preferred": m["preferred"]} if "preferred" in m else {})}
++
++
+ # What serves a board's modem when it asks the system for its IMS (VoLTE)
+ # bearers (ims), and the backend it opens them through: 81voltd answers
+ # QMI's IMS data service on QRTR and opens them through ModemManager. The
+@@ -3307,6 +3351,8 @@ def sku_json(r):
+         out["nfc_ese"] = board["nfc_ese"]
+     if board.get("gnss"):
+         out["gnss"] = board["gnss"]
++    if "modem_modes" in board:
++        out["modem_modes"] = modem_modes(board)
+     if board.get("audio"):
+         out["audio"] = {k: board["audio"][k] for k in AUDIO if k in board["audio"]}
+         if "call_controls" in board["audio"]:

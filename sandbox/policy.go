@@ -36,11 +36,7 @@ type Policy struct {
 	UID uint32 `json:"uid,omitempty"` // 0 keeps the caller's uid (developer machine)
 	// GID is the group with UID, which owns the device nodes the process
 	// opens (video for a camera); 0 is the group numbered as UID.
-	GID uint32 `json:"gid,omitempty"`
-	// Groups are supplementary groups the process keeps, for the device
-	// nodes Devices names that another group owns: the web process's video
-	// decoder's (phone-videodec, 17-app-sandbox.md §5.8). None otherwise.
-	Groups     []uint32 `json:"groups,omitempty"`
+	GID        uint32   `json:"gid,omitempty"`
 	Namespaces bool     `json:"namespaces"` // the shell created mount/pid/ipc/uts namespaces
 	DataDir    string   `json:"data_dir"`
 	Code       []string `json:"code"`      // readable and executable
@@ -78,8 +74,7 @@ type Policy struct {
 	OOMScore int `json:"oom_score,omitempty"`
 	// Devices are device nodes (patterns, as filepath.Glob takes them, at
 	// launch) the process reads, writes and controls (ioctl): a device
-	// helper's (phone-camerad: the camera's media and V4L2 nodes), a web
-	// process's video decoder's.
+	// helper's (phone-camerad: the camera's media and V4L2 nodes).
 	Devices []string `json:"devices,omitempty"`
 	// CPU and Memory bound the process, 0 not: the CPU time it may use in
 	// seconds (RLIMIT_CPU; at it the kernel kills the process) and the

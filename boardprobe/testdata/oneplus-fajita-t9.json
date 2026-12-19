@@ -8,17 +8,6 @@
   "parts": [
     {
       "kind": [
-        "video-codec"
-      ],
-      "name": "SDM845 video codec (Venus)",
-      "bus": "soc",
-      "compatible": "qcom,sdm845-venus-v2",
-      "drivers": [
-        "drivers/media/platform/qcom/venus/core.c"
-      ]
-    },
-    {
-      "kind": [
         "wifi"
       ],
       "name": "WCN3990 (Wi-Fi)",

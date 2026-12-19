@@ -12,10 +12,12 @@ systemd's is no pass. The services the script's Shell runs itself, which
 it restarts, fail it too when its log says one was restarted or given up,
 but not for an app's exit or a service with nothing to serve. What the
 Shell itself did (background pages and apps the low-memory killer ended,
-apps killed at their limit, renderer restarts, web processes) is read
+apps started again from their tombstones, apps killed at their limit,
+renderer restarts, web processes) is read
 from its log, which phone-shell keeps in its temporary directory and
 removes with it; a run whose log was not found is no pass. NRestarts
-stays in the report. So do the web process trees' peaks (each app's
+stays in the report, and zram's count where there is zram. So do the web
+process trees' peaks (each app's
 highest sample of its group's memory.peak, a systemd scope's too, of its
 memory.max, with the most anonymous memory, times at the limit and OOM
 kills sampled where the group has them) and the web processes the Shell
@@ -124,6 +126,7 @@ def copy(script, d):
              ("/usr/libexec/phone/console-file", os.path.join(d, "bin", "console-file")),
              ("/dev/console", os.path.join(d, "console")),
              ("/sys/fs/cgroup", os.path.join(d, "cgroup")),
+             ("/sys/block/zram0/mm_stat", os.path.join(d, "mm_stat")),
              ("systemctl poweroff", os.path.join(d, "bin", "systemctl") + " poweroff")]
     for old, new in moves:
         if old not in text:
@@ -189,7 +192,10 @@ def main():
         def line(lines, prefix):
             return next((l for l in lines if l.startswith(prefix)), None)
 
+        # A zram device left unset (phone.zram=0) counts zeros.
+        write(os.path.join(d, "mm_stat"), "0 0 0 0 0 0 0 0 0\n")
         lines, out = run(booted, "phone-telephonyd 1\n")
+        os.remove(os.path.join(d, "mm_stat"))
         check("no restart in the run: PASS", lines[-1:] == ["PHONE-STRESS-RESULT: PASS"], out)
         check("no restart in the run: the journal's count says none",
               line(lines, "service restarts in the run (systemd's journal): ") == "service restarts in the run (systemd's journal): none", out)
@@ -202,20 +208,28 @@ def main():
         check("no web page in the run: none started",
               line(lines, "web processes started: ") == "web processes started: none; ended under a page: 0", out)
         check("no restart in the run: the Shell's log read", line(lines, "the Shell's log: ") == "the Shell's log: 0 lines", out)
+        check("zram left unset: no line of it", line(lines, "zram ") is None and line(lines, "swap: ") is not None, out)
 
         # The Shell's log, which phone-shell removes with its temporary
         # directory, has what the low-memory killer and the limits ended.
         ended = "2026/12/16 08:01:01 low memory: ending the pages of background app com.example.chat\n" \
                 "2026/12/16 08:01:02 low memory: ending background app com.phone.gallery (frozen)\n" \
                 "2026/12/16 08:01:02 com.phone.gallery: tombstone with 2 pages, 120 bytes of state\n" \
-                "2026/12/16 08:01:09 app com.example.big: killed for its memory limit (256 MB)\n"
+                "2026/12/16 08:01:09 app com.example.big: killed for its memory limit (256 MB)\n" \
+                "2026/12/16 08:01:30 com.phone.gallery: started again from its tombstone, ended 28s ago\n"
+        write(os.path.join(d, "mm_stat"), f"{300 << 20} {90 << 20} {100 << 20} 0 {120 << 20} 2048 0 12 12\n")
         lines, out = run(booted, "phone-telephonyd 1\n", log=ended)
+        os.remove(os.path.join(d, "mm_stat"))
         check("background pages and an app ended, an app at its limit: PASS", lines[-1:] == ["PHONE-STRESS-RESULT: PASS"], out)
         check("background pages and an app ended: counted from the Shell's log",
               line(lines, "low-memory killer: ") == "low-memory killer: 1 background pages and 1 background apps ended", out)
+        check("an app started again from its tombstone: counted from the Shell's log",
+              line(lines, "apps started again ") == "apps started again from their tombstones: 1", out)
+        check("zram: what it holds, in how much memory, the most",
+              line(lines, "zram ") == "zram at the end: 300 MB of pages in 100 MB of memory (at most 120 MB)", out)
         check("an app at its limit: counted from the Shell's log",
               line(lines, "apps killed at their own memory limit: ") == "apps killed at their own memory limit: 1; kernel OOM kills outside them: 0", out)
-        check("the Shell's log: its lines", line(lines, "the Shell's log: ") == "the Shell's log: 4 lines", out)
+        check("the Shell's log: its lines", line(lines, "the Shell's log: ") == "the Shell's log: 5 lines", out)
 
         lines, out = run(booted, "phone-telephonyd 1\n", nolog=True)
         check("no Shell's log while it ran: FAIL", lines[-1:] == ["PHONE-STRESS-RESULT: FAIL"], out)

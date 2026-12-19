@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <string>
@@ -12,6 +13,7 @@
 #include <variant>
 #include <vector>
 
+#include "json.hpp"
 #include "modem.hpp"
 
 namespace tel::mm {
@@ -140,5 +142,20 @@ std::string stable_id(char prefix, std::string_view what);
 // ModemManager catches SIGUSR1 and SIGUSR2 only with Kario's patch, and
 // their default action would end it.
 bool catches(std::string_view proc_status, int sig);
+// The radio access technologies of Modem.CurrentModes and SetCurrentModes
+// (MMModemMode): a mask of those allowed and the one preferred among
+// them, 0 for none (the modem's choice).
+enum ModemMode : std::uint32_t { ModeCs = 1u << 0, Mode2g = 1u << 1, Mode3g = 1u << 2, Mode4g = 1u << 3, Mode5g = 1u << 4, ModeAny = 0xffffffffu };
+struct Modes {
+    std::uint32_t allowed = 0, preferred = 0;
+    bool operator==(const Modes&) const = default;
+};
+// The modes a board lets its modem use, from sku.json's modem_modes
+// ({"allowed": ["4g", "3g"], "preferred": "4g"}, tools/sku.py
+// check_modem_modes): none without it, an error for what tools/sku.py
+// refuses.
+std::expected<std::optional<Modes>, std::string> board_modes(const json::Value& sku);
+// Modes for the journal: "3G 4G, 4G preferred", "any", "none".
+std::string modes_text(Modes m);
 
 }  // namespace tel::mm

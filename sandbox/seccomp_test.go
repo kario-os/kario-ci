@@ -85,13 +85,11 @@ func TestFiltersKillOtherABIs(t *testing.T) {
 // The app filter's answers by call: the denied list, clone's flags, the
 // MAC ioctls and the socket families (TestApply tries a few on the kernel
 // running the tests). A device helper also gets the kernel's device
-// events, the web process with its video decoder's node not; a policy
-// without sockets (the decoders') makes none of any family. The kernel
-// takes an ioctl's request as 32 bits: one with an upper half is the same
-// request.
+// events; a policy without sockets (the decoders') makes none of any
+// family. The kernel takes an ioctl's request as 32 bits: one with an
+// upper half is the same request.
 func TestFilterAnswers(t *testing.T) {
-	app, device := filter(Policy{}), filter(Policy{Helper: true, Devices: []string{"/dev/video*"}})
-	web := filter(Policy{Devices: []string{"/dev/video0"}, Groups: []uint32{9820}, GPU: true})
+	app, device := filter(Policy{}), filter(Policy{Devices: []string{"/dev/video*"}})
 	none := filter(Policy{Helper: true, NoSockets: true})
 	eperm, family, proto := retErrno(unix.EPERM), retErrno(unix.EAFNOSUPPORT), retErrno(unix.EPROTONOSUPPORT)
 	const allow = unix.SECCOMP_RET_ALLOW
@@ -135,8 +133,6 @@ func TestFilterAnswers(t *testing.T) {
 		{"a device helper: an interface's MAC", device, unix.SYS_IOCTL, []uint64{3, unix.SIOCGIFHWADDR, 0}, eperm},
 		{"a device helper: ethtool", device, unix.SYS_IOCTL, []uint64{3, unix.SIOCETHTOOL, 0}, eperm},
 		{"a device helper: a V4L2 control", device, unix.SYS_IOCTL, []uint64{3, vidiocQueryctrl, 0}, allow},
-		{"the web view's decoder: device events", web, unix.SYS_SOCKET, []uint64{unix.AF_NETLINK, unix.SOCK_DGRAM, unix.NETLINK_KOBJECT_UEVENT}, proto},
-		{"the web view's decoder: a V4L2 control", web, unix.SYS_IOCTL, []uint64{3, vidiocQueryctrl, 0}, allow},
 		{"no sockets: a local socket", none, unix.SYS_SOCKET, []uint64{unix.AF_UNIX, unix.SOCK_STREAM, 0}, eperm},
 		{"no sockets: IPv4", none, unix.SYS_SOCKET, []uint64{unix.AF_INET, unix.SOCK_STREAM, 0}, eperm},
 		{"no sockets: IPv6", none, unix.SYS_SOCKET, []uint64{unix.AF_INET6, unix.SOCK_DGRAM, 0}, eperm},

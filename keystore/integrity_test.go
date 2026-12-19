@@ -19,7 +19,7 @@ func TestAttestSignals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, alg := range []string{"", AlgSM2} {
+	for _, alg := range []string{"", AlgSM2, AlgP256} {
 		a, err := s.AttestEnv("com.example.pay", "n1", alg, true, false)
 		if err != nil {
 			t.Fatal(err)
@@ -291,7 +291,7 @@ func TestDevBuildSignals(t *testing.T) {
 		edit(&c)
 		x.Signals = &c
 	}
-	for _, alg := range []string{"", AlgSM2} {
+	for _, alg := range []string{"", AlgSM2, AlgP256} {
 		a, err := s.AttestWith(app, "n1", alg, ui.AttestSignals{DeveloperMode: true, DevInstall: true, DevKey: testDevKey, EverUnlocked: true, Level: 99})
 		if err != nil {
 			t.Fatal(err)

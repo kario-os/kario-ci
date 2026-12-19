@@ -64,8 +64,8 @@ func (p *app) resetScreen() ui.Screen {
 		how = tr.T("The lock-screen PIN is needed, then a last confirmation.")
 	}
 	s.Body = append(s.Body, sdk.Styled(ui.StyleDim, how),
-		ui.Node{Kind: ui.KindItem, ID: "erase", Title: tr.T("Erase everything"), Subtitle: tr.T("The phone restarts and erases its data"),
-			Actions: []ui.Action{{ID: "erase", Label: tr.T("Erase everything"), Primary: true}}})
+		ui.Node{Kind: ui.KindItem, ID: "erase", Title: tr.T("Erase all"), Subtitle: tr.T("The phone restarts and erases its data"),
+			Actions: []ui.Action{{ID: "erase", Label: tr.T("Erase all"), Primary: true}}})
 	return s
 }
 

@@ -51,7 +51,18 @@ nfc_ese = "spi:/dev/p73"
 # Values of the design, none yet on a built board.
 unverified = ["ims", "gnss", "backlight", "keyboard_backlight", "light_sensor", "leds.notify", "leds.torch", "rtc.offset",
               "usb.host", "usb.vbus_ma", "usb.device", "usb.phy", "wiring.keypad_irq", "wiring.panel_vcc", "wiring.panel_iovcc", "partitions.part",
-              "firmware.files", "audio", "nfc", "nfc_ese", "watchdog.runtime", "watchdog.pretimeout", "watchdog.reboot"]
+              "firmware.files", "audio", "nfc", "nfc_ese", "watchdog.runtime", "watchdog.pretimeout", "watchdog.reboot",
+              "modem_modes.allowed", "modem_modes.preferred"]
+
+# The radio access technologies the modem may use: LTE, looked for first,
+# and WCDMA, the module's only circuit-switched fallback (24-sku-framework.md
+# §9.2.3); never 5G NR, on which SG560D-CE sleeps 1.86-2.38 mA higher than
+# on LTE (Quectel's hardware design V2.0, table 60), and a 2500 mAh bar
+# phone misses its week of standby (§9.10.10, item 6). telephonyd sets them
+# through ModemManager after each enable, never during a call.
+[modem_modes]
+allowed = ["4g", "3g"]
+preferred = "4g"
 
 # The other LPG channel: one white LED (an RGB one would take three, and
 # the keyboard's backlight and the panel's PWM would not fit). The torch is

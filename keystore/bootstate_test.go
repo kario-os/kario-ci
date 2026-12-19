@@ -101,7 +101,7 @@ func TestAttestTheBootloadersState(t *testing.T) {
 		if unlocked, err := s.SetBoot(ParseCmdline(c.cmdline)); unlocked || err != nil {
 			t.Fatalf("%q: unlocked %v, %v", c.cmdline, unlocked, err)
 		}
-		for _, alg := range []string{"", AlgSM2} {
+		for _, alg := range []string{"", AlgSM2, AlgP256} {
 			a, err := s.AttestEnv("com.example.a", "n", alg, false, false)
 			if err != nil || a.Boot != c.boot || VerifyAttestation(root, a, "com.example.a", "n") != nil {
 				t.Fatalf("%q (%q): boot %q, %v", c.cmdline, alg, a.Boot, err)

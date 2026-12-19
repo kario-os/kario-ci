@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -380,7 +382,7 @@ const webPoll = time.Second
 // kernel's limit first.
 func (c *Core) webArgs(a *App, gpu bool) []string {
 	args := []string{"--memory-limit", fmt.Sprint(c.webMemory(a) * 7 / 8 >> 20), "--memory-poll", fmt.Sprint(webPoll.Seconds()),
-		"--cache-model", c.webCache()}
+		"--cache-model", c.webCache(), "--big-cores", fmt.Sprint(bigCores(cpuSysDir, runtime.NumCPU()))}
 	if gpu {
 		args = append(args, "--gpu")
 		if os.Getenv(webGPUEnv) == "soft" {
@@ -388,6 +390,34 @@ func (c *Core) webArgs(a *App, gpu bool) []string {
 		}
 	}
 	return args
+}
+
+// cpuSysDir is sysfs's directory of the processors.
+const cpuSysDir = "/sys/devices/system/cpu"
+
+// bigCores is how many of the processors under cpus are big, the threads
+// Mesa's llvmpipe composes pages on (phone-webview's --big-cores): those of
+// at least half the biggest capacity, the rule Mesa counts its own big
+// cores by; all n this process may run on where the kernel gives no
+// capacities. Never more than n.
+func bigCores(cpus string, n int) int {
+	files, _ := filepath.Glob(filepath.Join(cpus, "cpu[0-9]*", "cpu_capacity"))
+	var caps []int
+	for _, f := range files {
+		if v, err := strconv.Atoi(cgRead(f)); err == nil && v > 0 {
+			caps = append(caps, v)
+		}
+	}
+	most, big := slices.Max(append(caps, 0)), 0
+	for _, v := range caps {
+		if v >= most/2 {
+			big++
+		}
+	}
+	if big == 0 || big > n {
+		return n
+	}
+	return big
 }
 
 // webCache is WebKit's cache model by memory tier: none on the smallest
@@ -507,17 +537,15 @@ func (c *Core) startWebProc(a *App) (*webProc, error) {
 	}
 	dbg := parseWebDebug(os.Getenv(webDebugEnv))
 	var cmd *exec.Cmd
-	var dec webDecoder
 	if sandboxed {
-		dec = findWebDecoder("/dev")
-		if cmd, err = c.webCommand(a, exe, data, args, gpu, dec, dbg); err != nil {
+		if cmd, err = c.webCommand(a, exe, data, args, gpu, dbg); err != nil {
 			conn.Close()
 			return nil, err
 		}
 	} else {
 		cmd = exec.Command(exe, args...)
 	}
-	cmd.Env = append(append(webEnv(data, tr.Lang(), c.zoneName()), dec.env(data)...), dbg.env...)
+	cmd.Env = append(webEnv(data, tr.Lang(), c.zoneName()), dbg.env...)
 	if dbg.core {
 		cmd.Dir = data
 	}
@@ -582,11 +610,7 @@ func (c *Core) startWebProc(a *App) (*webProc, error) {
 		_ = p.ctl.Close()
 		_ = cmd.Process.Kill()
 	}, kill: cmd.Process.Kill, app: true})
-	given := map[bool]string{true: ", GPU"}[gpu]
-	if len(dec.nodes) > 0 {
-		given += ", video decoder " + strings.Join(dec.nodes, " ")
-	}
-	c.log.Printf("web process for %s: pid %d (memory %d MB%s)", a.M.ID, cmd.Process.Pid, mem>>20, given)
+	c.log.Printf("web process for %s: pid %d (memory %d MB%s)", a.M.ID, cmd.Process.Pid, mem>>20, map[bool]string{true: ", GPU"}[gpu])
 	return p, nil
 }
 
@@ -621,10 +645,9 @@ func (c *Core) webSilentCheck(wv *webView) {
 func webGroup(a *App) string { return a.M.ID + ".web" }
 
 // webCommand runs phone-webview through the sandbox launcher: its own uid
-// (one per host app), fresh namespaces, the host's network permission,
-// with gpu the GPU's render node (never the display device) and the video
-// decoder's nodes dec has.
-func (c *Core) webCommand(a *App, exe, data string, args []string, gpu bool, dec webDecoder, dbg webDebug) (*exec.Cmd, error) {
+// (one per host app), fresh namespaces, the host's network permission, and
+// with gpu the GPU's render node (never the display device).
+func (c *Core) webCommand(a *App, exe, data string, args []string, gpu bool, dbg webDebug) (*exec.Cmd, error) {
 	launcher := filepath.Join(c.cfg.AppBinDir, "phone-sandbox")
 	if _, err := os.Stat(launcher); err != nil {
 		return nil, err
@@ -632,7 +655,7 @@ func (c *Core) webCommand(a *App, exe, data string, args []string, gpu bool, dec
 	if err := c.kernelRefusal(); err != nil {
 		return nil, err
 	}
-	p := webPolicy(data, c.netAllowed(a), gpu, dec)
+	p := webPolicy(data, c.netAllowed(a), gpu)
 	p.Core, p.Skip = dbg.core, dbg.skip
 	attr := &syscall.SysProcAttr{}
 	if c.Sandboxed() {
@@ -670,15 +693,11 @@ func (c *Core) webCommand(a *App, exe, data string, args []string, gpu bool, dec
 }
 
 // webPolicy is the sandbox of an app's web process before its uid: its
-// data, the system's code, the app's network permission, with gpu the
-// render node and with dec's nodes those, opened as their group.
-func webPolicy(data string, net, gpu bool, dec webDecoder) sandbox.Policy {
-	p := sandbox.Policy{DataDir: data, Code: []string{"/usr", "/lib", "/lib64", "/bin", "/sbin"},
+// data, the system's code, the app's network permission and with gpu the
+// render node.
+func webPolicy(data string, net, gpu bool) sandbox.Policy {
+	return sandbox.Policy{DataDir: data, Code: []string{"/usr", "/lib", "/lib64", "/bin", "/sbin"},
 		ReadOnly: readOnly(net), Net: net, GPU: gpu}
-	if len(dec.nodes) > 0 {
-		p.Devices, p.Groups = dec.nodes, []uint32{dec.gid}
-	}
-	return p
 }
 
 // webCloneflags are the namespaces a sandboxed web process starts in.
@@ -908,7 +927,6 @@ func (c *Core) webProcEnded(p *webProc) {
 		return
 	}
 	p.ended = true
-	c.webEnded++
 	c.webCrashes[p.app.M.ID] = append(c.webCrashes[p.app.M.ID], c.now())
 	c.log.Printf("web process for %s ended", p.app.M.ID)
 	if p.ctl != nil {
@@ -1353,10 +1371,6 @@ func (c *Core) reapWebProcs() {
 
 // WebProcsStarted counts the web processes started since boot (selftest).
 func (c *Core) WebProcsStarted() int { return c.webStarted }
-
-// WebProcsEnded counts the web processes that ended since boot without
-// the Shell asking: crashed or killed (selftest).
-func (c *Core) WebProcsEnded() int { return c.webEnded }
 
 // WebPainted reports whether every web view on screen shows a painted
 // page, not a single colour (a view that fails to render sends blank

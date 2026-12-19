@@ -42,6 +42,9 @@ type nfcShell struct {
 	fresh         []func()
 	out           chan svc.NFCPolicyArgs
 	state         ui.NFCState
+	// stateVersion is state's (nfcStateKeep), counted afresh on each
+	// connection.
+	stateVersion int64
 	// field: a reader's field is on the phone now.
 	field bool
 	// last is the last result nfcd reported, results how many (selftest).
@@ -113,7 +116,7 @@ func (c *Core) startNFC() {
 			conn := eventConn(nc)
 			_ = conn.Send(wire.RPC{ID: 1, Method: wire.Subscribe})
 			c.Post(func() {
-				c.nfc.up, c.nfc.sent = true, ""
+				c.nfc.up, c.nfc.sent, c.nfc.stateVersion = true, "", 0
 				c.syncNFC()
 				c.refreshCards()
 				// The card pack, if it read nfc.state while phone-nfcd was
@@ -390,13 +393,13 @@ func (b *broker) dispatchNFC(a *App, m ui.Msg, reply func(any, error)) {
 			reply(map[string]bool{"ok": true}, nil)
 			return
 		}
-		var st ui.NFCState
+		var st svc.NFCStateRes
 		c.nfcCall(svc.NFCSet, args, &st, func(err error) {
 			if err == nil {
-				c.nfc.state = st
+				c.nfcStateKeep(st)
 				c.nfc.state.Read = nil
 			}
-			reply(st, err)
+			reply(st.NFCState, err)
 		})
 	default:
 		c.capNotServed(a, m, reply)

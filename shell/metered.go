@@ -87,8 +87,10 @@ func (c *Core) meteredChoices() map[string]string {
 }
 
 // setMetered keeps the user's choice for a network (ui.MeteredAuto drops
-// it).
+// it), counted once it is written: one the flash did not take (the disk
+// full) is not kept, and the error is the write's.
 func (c *Core) setMetered(ssid, choice string) error {
+	was := c.settings.clone()
 	switch choice {
 	case ui.MeteredAuto:
 		delete(c.settings.WifiMetered, ssid)
@@ -100,10 +102,22 @@ func (c *Core) setMetered(ssid, choice string) error {
 	default:
 		return fmt.Errorf("metered is %s, %s or %s", ui.MeteredAuto, ui.MeteredYes, ui.MeteredNo)
 	}
-	c.saveSettings()
+	if err := c.keepSettings(was); err != nil {
+		return err
+	}
 	c.netMoved()
 	c.log.Printf("wifi: %q metered: %s", ssid, choice)
 	return nil
+}
+
+// forgetMetered drops the choice for a network the user forgot, which goes
+// whatever the flash takes: a write that fails leaves the choice dropped
+// until the Shell starts again, as the Shell's own changes do.
+func (c *Core) forgetMetered(ssid string) {
+	delete(c.settings.WifiMetered, ssid)
+	c.saveSettings()
+	c.netMoved()
+	c.log.Printf("wifi: %q metered: %s", ssid, ui.MeteredAuto)
 }
 
 // meterHint is what detection finds of the network l is on (cached for

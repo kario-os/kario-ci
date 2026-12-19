@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/kario-os/kario/audio"
 	"github.com/kario-os/kario/svc"
@@ -69,6 +70,9 @@ type a11yState struct {
 	speechDown bool
 	// aloud: what is being read aloud (aloud.go).
 	aloud aloudState
+	// spoke: when audiod last told of the speech service's voice
+	// (speechVolumeKey).
+	spoke time.Time
 }
 
 // keyBuzz is a key press's vibration, short enough not to blur into the next.

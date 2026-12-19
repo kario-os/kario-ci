@@ -59,7 +59,6 @@
       "fuel-gauge",
       "haptics",
       "nfc",
-      "video-codec",
       "wifi"
     ],
     "buttons": [

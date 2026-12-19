@@ -121,9 +121,9 @@ key f4
 type /
 type 兼容测试
 key enter
-wait 伪造系统界面检查
+wait 伪造界面检查
 type /
-type 伪造系统界面检查
+type 伪造界面检查
 key enter
 key enter
 wait 兼容测试：系统安全确认

@@ -334,20 +334,22 @@ func (c *Core) heldScreen(a *App, why string) ui.Screen {
 		Actions: []ui.Action{{ID: "held_ok", Label: tr.T("OK")}}}
 	text := tr.T("“%s” is not allowed in minor mode.", a.M.Name)
 	var more []ui.Node
-	item := func(id, title string) ui.Node {
-		return ui.Node{Kind: ui.KindItem, ID: id, Title: title, Actions: []ui.Action{{ID: ui.ActionOpen, Label: title, Primary: true}}}
+	item := func(id, title, key string) ui.Node {
+		return ui.Node{Kind: ui.KindItem, ID: id, Title: title, Actions: []ui.Action{{ID: ui.ActionOpen, Label: key, Primary: true}}}
 	}
 	switch why {
 	case heldLimit:
 		text = tr.T("Today's limit for “%s” is used up: %s.", a.M.Name, durationText(c.stAllowed(a.M.ID)))
-		more = []ui.Node{item("held-more", tr.T("15 more minutes")), item("held-day", tr.T("No limit for the rest of today"))}
+		more = []ui.Node{item("held-more", tr.T("15 more minutes"), tr.T("15 min more")),
+			item("held-day", tr.T("No limit for the rest of today"), tr.T("No limit today"))}
 	case heldDowntime:
 		text = tr.T("Downtime until %s: only the apps allowed then, and calls.", c.clockText(c.screenTime().Downtime.endsAt(c.now())))
-		more = []ui.Node{item("held-more", tr.T("15 more minutes")), item("held-day", tr.T("End downtime for now"))}
+		more = []ui.Node{item("held-more", tr.T("15 more minutes"), tr.T("15 min more")),
+			item("held-day", tr.T("End downtime for now"), tr.T("End downtime"))}
 	case heldMemory:
 		s.Title, text = tr.T("Not on this phone"), c.browserHeldText()
 	}
-	s.Body = []ui.Node{{Kind: ui.KindText, Style: ui.StyleBig, Text: a.M.Name}, {Kind: ui.KindText, Text: text}, item("held-ok", tr.T("OK"))}
+	s.Body = []ui.Node{{Kind: ui.KindText, Style: ui.StyleBig, Text: a.M.Name}, {Kind: ui.KindText, Text: text}, item("held-ok", tr.T("OK"), tr.T("OK"))}
 	if why == heldMemory {
 		s.Body = append(s.Body, ui.Node{Kind: ui.KindText, Style: ui.StyleDim, Text: tr.T("A link shared with it or read from an NFC tag opens in reading mode: the page's text, without its scripts and videos.")})
 	}

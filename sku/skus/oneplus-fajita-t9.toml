@@ -9,11 +9,16 @@ memory = "2g"
 region = "cn"
 product = "kario-std"
 # The web view (WPE WebKit, yocto/kas/webview.yml): the browser and the
-# apps' web pages need it. Its pages render on the CPU, the path the QEMU
-# web image tested; WebKit on the Adreno has not run (45-6t-checklist.md
-# §14.29).
+# apps' web pages need it. Its pages are composed on the Adreno 630 into
+# buffers handed over by DMA-BUF; where that path does not start (no render
+# node, Mesa on its software rasterizer, a test frame not read back),
+# phone-webview says why and takes frames through shared memory, composed
+# on the CPU, as before. Softpipe scrolled pages at the 6T's size at
+# 0.5-1.8 frames a second (14-tui-route-and-app-framework.md §5); the GPU
+# path ran in QEMU, not on the phone (45-6t-checklist.md §14.134).
+# PHONE_WEBVIEW_GPU=0 keeps pages on the CPU.
 web = true
-web_gpu = false
+web_gpu = true
 
 # The battery's rated capacity (its gauge reports about 2735 mAh full,
 # report 009). A test phone, not a product: no target (28-battery.md

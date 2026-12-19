@@ -49,6 +49,7 @@ func (c *Core) exhume(a *App) json.RawMessage {
 	if t == nil || c.now().Sub(t.at) > tombKeep {
 		return nil
 	}
+	c.log.Printf("%s: started again from its tombstone, ended %s ago", a.M.ID, c.now().Sub(t.at).Round(time.Second))
 	a.stack, a.stale = t.views, true
 	a.revive = map[string]*View{}
 	for _, v := range t.views {

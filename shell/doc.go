@@ -302,7 +302,14 @@ func (r *docRenderer) inline(n ast.Node, base cv.Style) []srune {
 		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 			switch x := c.(type) {
 			case *ast.Text:
-				out = append(out, runesOf(string(x.Segment.Value(r.src)), sty)...)
+				text := x.Segment.Value(r.src)
+				// Outside code, a backslash before a punctuation mark only
+				// keeps it from being markup (CommonMark's backslash escapes):
+				// the segment still holds it.
+				if _, code := n.(*ast.CodeSpan); !code {
+					text = util.UnescapePunctuations(text)
+				}
+				out = append(out, runesOf(string(text), sty)...)
 				if x.HardLineBreak() {
 					out = append(out, srune{'\n', sty})
 				} else if x.SoftLineBreak() && len(out) > 0 && isASCIIWord(out[len(out)-1].r) {

@@ -23,7 +23,7 @@ std::expected<Backend, std::string> make_sim(BackendDeps& d) {
 #ifdef TEL_MODEMMANAGER
 std::expected<Backend, std::string> make_modemmanager(BackendDeps& d) {
     auto m = std::make_unique<MmModem>(d.loop, d.events, d.ims_status, d.modem_grace, d.sim_phonebook, d.emergency_file,
-                                       d.uicc_socket);
+                                       d.uicc_socket, d.modes);
     if (auto r = m->start(); !r) return std::unexpected(r.error());
     MmModem* mm = m.get();
     return Backend{.modem = std::move(m), .failed = [mm] { return mm->failed(); }};

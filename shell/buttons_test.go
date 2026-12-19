@@ -277,6 +277,8 @@ func TestButtonBurst(t *testing.T) {
 		return
 	}
 	c := snapCore(t)
+	// The fifth press would start the SOS (sos_test.go).
+	c.settings.SOSOff = true
 	var out strings.Builder
 	r := &Runner{C: c, Out: &out}
 	var evs [][2]int

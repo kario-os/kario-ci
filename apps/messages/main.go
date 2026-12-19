@@ -680,7 +680,7 @@ func (m *messages) threadScreen() ui.Screen {
 	if m.folder == "" {
 		if len(m.attach) > 0 {
 			s.Body = append(s.Body, ui.Node{Kind: ui.KindItem, ID: "attached", Icon: "+", Title: tr.T("%d pictures attached", len(m.attach)),
-				Actions: []ui.Action{{ID: "unattach", Label: tr.T("Remove the pictures"), Primary: true}}})
+				Actions: []ui.Action{{ID: "unattach", Label: tr.T("Remove all"), Primary: true}}})
 		}
 		s.Body = append(s.Body, ui.Node{Kind: ui.KindInput, ID: "text", Placeholder: tr.T("Message text"), Submit: "send", Clear: true, Live: true, Value: m.draftInit})
 		if len(m.attach) > 0 || group(m.thread) {
@@ -1025,7 +1025,7 @@ func (m *messages) bubble(x ui.SMS) []ui.Node {
 			out = append(out, ui.Node{Kind: ui.KindImage, ID: fmt.Sprintf("img:%s:%d", x.ID, i), Src: p.Media, Rows: 8, Label: tr.T("Picture · %s", p.Name)})
 		case vcard(p) && p.Local:
 			out = append(out, ui.Node{Kind: ui.KindItem, ID: fmt.Sprintf("card:%s:%d", x.ID, i), Icon: "+", Title: tr.T("Contact card: %s", firstNonEmpty(p.Name, p.Type)),
-				Actions: []ui.Action{{ID: "add-card", Label: tr.T("Add to Contacts"), Primary: true}}})
+				Actions: []ui.Action{{ID: "add-card", Label: tr.T("Add contact"), Primary: true}}})
 		case p.Text == "":
 			out = append(out, sdk.Styled(ui.StyleDim, tr.T("Attachment: %s (%s, %d KB)", firstNonEmpty(p.Name, p.Type), p.Type, (p.Size+1023)/1024)))
 		}

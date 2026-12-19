@@ -350,8 +350,8 @@ func gridInOrder(t *testing.T, grid ui.Screen, photos, videos []ui.MediaItem) {
 	t.Helper()
 	all := append(append([]ui.MediaItem{}, photos...), videos...)
 	sort.SliceStable(all, func(i, j int) bool { return all[i].At > all[j].At })
-	if grid.Title != tr.T("Gallery (%d)", len(all)) {
-		t.Fatalf("title %q, want %q", grid.Title, tr.T("Gallery (%d)", len(all)))
+	if grid.Title != tr.T("Pictures (%d)", len(all)) {
+		t.Fatalf("title %q, want %q", grid.Title, tr.T("Pictures (%d)", len(all)))
 	}
 	want := len(all)
 	if want > gridPage {
@@ -442,7 +442,7 @@ func albumPages(t *testing.T, gap time.Duration) {
 			s.start()
 			s.until("the album in the grid", func() bool {
 				grid, ok := s.screen("list")
-				return ok && grid.Title == tr.T("Gallery (%d)", n+1)
+				return ok && grid.Title == tr.T("Pictures (%d)", n+1)
 			})
 			time.Sleep(100 * time.Millisecond)
 			grid, _ := s.screen("list")
@@ -491,7 +491,7 @@ func TestAlbumChangesWhileRead(t *testing.T) {
 			s.start()
 			s.until("the changed album in the grid", func() bool {
 				grid, ok := s.screen("list")
-				return ok && grid.Title == tr.T("Gallery (%d)", len(c.want))
+				return ok && grid.Title == tr.T("Pictures (%d)", len(c.want))
 			})
 			time.Sleep(100 * time.Millisecond)
 			grid, _ := s.screen("list")

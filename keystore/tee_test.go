@@ -372,6 +372,71 @@ func TestTEEBackend(t *testing.T) {
 	}
 }
 
+// The P-256 device key is the software backend's inside the TEE one, as
+// the SM2 key is (Kario's TA has P-256, but the store does not ask it for
+// that key yet): its file under keystore/, its signatures never the TA's,
+// its level software, so a tee certificate of it is refused, and its chain
+// works under the Ed25519 root beside the TA's key.
+func TestTEEBackendP256(t *testing.T) {
+	state := t.TempDir()
+	f := newFakeTA()
+	s, err := teeStore(t, state, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := LoadRootPub(RootPubPath(state))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const app, payload = "com.example.pay", `{"amount":1800}`
+	signs := f.signs
+	a, err := s.Attest(app, "n", AlgP256)
+	if err != nil || VerifyAttestation(root, a, app, "n") != nil || a.DevicePub != s.DevicePubP256() || a.Security != ui.SecuritySoftware {
+		t.Fatalf("P-256 attestation: %v %+v", err, a)
+	}
+	p, err := s.Sign(app, "codes-p256", AlgP256, payload)
+	if err != nil || VerifySign(root, p, app, "codes-p256", payload) != nil || p.Security != ui.SecuritySoftware {
+		t.Fatalf("P-256 sign: %v %+v", err, p)
+	}
+	if f.signs != signs {
+		t.Errorf("the TA's Ed25519 key signed %d times on the P-256 chain", f.signs-signs)
+	}
+	if lv := s.DeviceLevel(AlgP256); lv != ui.SecuritySoftware {
+		t.Errorf("the P-256 device key's level: %q", lv)
+	}
+	if _, err := os.Stat(DeviceP256KeyPath(state)); err != nil {
+		t.Errorf("the P-256 device key's file: %v", err)
+	}
+
+	ca, err := LoadCA(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, pub, pubSM2 := s.CSR()
+	csr := CSR{DeviceID: id, DevicePub: pub, DevicePubSM2: pubSM2, DevicePubP256: s.DevicePubP256()}
+	tee, err := ca.CertifyLevels(csr, Levels{Ed25519: ui.SecurityTEE, SM2: ui.SecuritySoftware, P256: ui.SecurityTEE})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.InstallDeviceCerts(tee); err == nil || !strings.Contains(err.Error(), "keeps it in software") || s.Provisioned() {
+		t.Errorf("a tee certificate of the P-256 key, which is in software: %v", err)
+	}
+	pair, err := ca.CertifyLevels(csr, Levels{Ed25519: ui.SecurityTEE, SM2: ui.SecuritySoftware, P256: ui.SecuritySoftware})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.InstallDeviceCerts(pair); err != nil {
+		t.Fatal(err)
+	}
+	roots, _ := ParseRoots(pair.Root)
+	for alg, want := range map[string]string{"": ui.SecurityTEE, AlgP256: ui.SecuritySoftware} {
+		a, err := s.Attest(app, "n", alg)
+		if err != nil || VerifyAttestation(roots, a, app, "n") != nil || a.Security != want {
+			t.Errorf("%s after the factory's certificates: %v %q, want %q", algName(alg), err, a.Security, want)
+		}
+	}
+}
+
 // On the TEE backend the normal world composes the provisioning message
 // from the TA's key and the SM2 one, as in software, and the TA signs it
 // through SIGN, which refuses only its statements' tag: the station's
@@ -406,6 +471,92 @@ func TestTEEProvisionMsg(t *testing.T) {
 	taken.DevicePubSM2 = b64.EncodeToString(other.PublicKey.Bytes())
 	if VerifyPossession(taken, ed, nonce) == nil {
 		t.Errorf("the TA's key vouched for the SM2 key %s", taken.DevicePubSM2)
+	}
+}
+
+// The device-p256 certificate states its level as the Ed25519 one does,
+// signed by the Ed25519 root: software in the old form (DeviceCertMsgP256),
+// any other level as "tee:" over DeviceCertMsgP256Security. Levels without
+// P256 certify no P-256 key (the store's provisioning, which names none),
+// nor does a CSR without one; CertifySecurity states its one level on the
+// P-256 chain too.
+func TestCertifyP256Level(t *testing.T) {
+	ca, err := LoadCA(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots, _ := ParseRoots(ca.Root)
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, pub, pubSM2 := s.CSR()
+	csr := CSR{DeviceID: id, DevicePub: pub, DevicePubSM2: pubSM2, DevicePubP256: s.DevicePubP256()}
+	soft := Levels{Ed25519: ui.SecuritySoftware, SM2: ui.SecuritySoftware}
+	if c, err := ca.CertifyLevels(csr, soft); err != nil || c.CertP256 != "" {
+		t.Errorf("levels without P256: %q %v", c.CertP256, err)
+	}
+	noKey := csr
+	noKey.DevicePubP256 = ""
+	if c, err := ca.CertifyLevels(noKey, Levels{Ed25519: ui.SecuritySoftware, SM2: ui.SecuritySoftware, P256: ui.SecuritySoftware}); err != nil || c.CertP256 != "" {
+		t.Errorf("a CSR without a P-256 key: %q %v", c.CertP256, err)
+	}
+	bar := csr
+	bar.DevicePubP256 = "Y|" + csr.DevicePubP256
+	if c, err := ca.Certify(bar); !errors.Is(err, ErrCSRBar) {
+		t.Errorf("a P-256 key with a %q: %+v %v", "|", c, err)
+	}
+	if _, err := ca.CertifyLevels(csr, Levels{Ed25519: ui.SecuritySoftware, SM2: ui.SecuritySoftware, P256: "strongbox"}); err == nil {
+		t.Error("an unknown level certified on the P-256 chain")
+	}
+	for _, level := range []string{ui.SecuritySoftware, ui.SecurityTEE} {
+		lv := soft
+		lv.P256 = level
+		c, err := ca.CertifyLevels(csr, lv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		one, err := ca.CertifySecurity(csr, level)
+		if err != nil || one.CertP256 != c.CertP256 {
+			t.Errorf("%s: CertifySecurity's P-256 certificate %q, CertifyLevels' %q (%v)", level, one.CertP256, c.CertP256, err)
+		}
+		if got, err := verifyDevice(roots, AlgP256, id, csr.DevicePubP256, c.CertP256); err != nil || got != level {
+			t.Errorf("%s: the P-256 certificate %q says %q (%v)", level, c.CertP256, got, err)
+		}
+		if _, err := verifyDevice(roots, "", id, csr.DevicePubP256, c.CertP256); err == nil {
+			t.Errorf("%s: the P-256 certificate passed as the Ed25519 chain's", level)
+		}
+		if _, err := verifyDevice(roots, AlgP256, id, csr.DevicePub, c.Cert); err == nil {
+			t.Errorf("%s: the Ed25519 certificate passed as the P-256 chain's", level)
+		}
+		_, sig, _ := splitDeviceCert(c.CertP256)
+		switch level {
+		case ui.SecuritySoftware:
+			if want, _ := SignDeviceCertP256(ca.Key, id, csr.DevicePubP256); c.CertP256 != want {
+				t.Errorf("software: %q, not the old form %q", c.CertP256, want)
+			}
+		default:
+			if !strings.HasPrefix(c.CertP256, level+":") {
+				t.Errorf("%s: %q does not state it", level, c.CertP256)
+			}
+			if _, err := verifyDevice(roots, AlgP256, id, csr.DevicePubP256, sig); err == nil {
+				t.Errorf("%s: its signature passed as a software certificate", level)
+			}
+		}
+	}
+	certs, err := ca.Certify(csr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.InstallDeviceCerts(certs); err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.AttestEnv("com.example.pay", "n", AlgP256, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := Judge(roots, a, "com.example.pay", "n"); v.Integrity != IntegrityDevice || v.Security != ui.SecuritySoftware {
+		t.Errorf("the verdict of a P-256 attestation: %+v", v)
 	}
 }
 
@@ -673,9 +824,9 @@ func TestTEEDeviceKeyRecord(t *testing.T) {
 }
 
 // SecretKeyPaths names the key files each backend really keeps (the
-// sandbox's self-check tries them as an app): a software phone's two
-// device keys, a TEE phone's SM2 device key and seed, and no other key
-// file beside them.
+// sandbox's self-check tries them as an app): a software phone's three
+// device keys, a TEE phone's SM2 and P-256 device keys and seed, and no
+// other key file beside them.
 func TestSecretKeyPaths(t *testing.T) {
 	soft, tee := t.TempDir(), t.TempDir()
 	if _, err := Open(soft); err != nil {
@@ -688,8 +839,8 @@ func TestSecretKeyPaths(t *testing.T) {
 		state string
 		want  []string
 	}{
-		{soft, []string{DeviceKeyPath(soft), DeviceSM2KeyPath(soft)}},
-		{tee, []string{DeviceSM2KeyPath(tee), SeedPath(tee)}},
+		{soft, []string{DeviceKeyPath(soft), DeviceSM2KeyPath(soft), DeviceP256KeyPath(soft)}},
+		{tee, []string{DeviceSM2KeyPath(tee), DeviceP256KeyPath(tee), SeedPath(tee)}},
 	} {
 		var got []string
 		for _, p := range SecretKeyPaths(c.state) {
