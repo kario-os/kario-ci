@@ -17,6 +17,7 @@ import textwrap
 import time
 import tomllib
 import unittest
+import xml.etree.ElementTree as ET
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -276,8 +277,8 @@ class SKUTest(unittest.TestCase):
         self.assertEqual(read(sku.SIMS), sku.sims_json(), "cmd/kario/skus.json is stale: python3 tools/sku.py sims")
         for s in sku.json.loads(sku.sims_json()):
             self.assertNotIn("id", s["shell"])
-            self.assertFalse({"leds", "backlight", "keyboard_backlight", "light_sensor", "sensors", "proximity_near", "modem", "nfc", "nfc_ese", "fingerprint",
-                              "suspend", "gnss", "audio", "rtc"} & set(s["shell"]))
+            self.assertFalse({"leds", "backlight", "keyboard_backlight", "light_sensor", "sensors", "proximity_near", "modem", "modem_modes", "nfc",
+                              "nfc_ese", "fingerprint", "suspend", "gnss", "audio", "rtc"} & set(s["shell"]))
 
     # The emulator reads NMEA from a pipe in the Shell's run directory; the
     # boards read the modem's GPS (the 6T's through the parts kario-bsp's
@@ -823,18 +824,33 @@ class SKUTest(unittest.TestCase):
     # The web view per SKU (45-6t-checklist.md §14.29): the 6T's image had
     # none, so its browser opened nothing. Its kas overlay includes
     # yocto/kas/webview.yml by the repository's name (the internal
-    # workspace's copy of the overlay resolves that too) and its pages
-    # render on the CPU; QEMU's default image stays without. webview.yml is
-    # the engine alone, at a pinned commit, and the QEMU web image takes it;
+    # workspace's copy of the overlay resolves that too) and its pages are
+    # composed on the GPU (14-tui-route-and-app-framework.md §5), as the
+    # QCM6490 phones' by their board's gpu; QEMU's default image stays
+    # without. The 4 GB QCM6490 reference phones carry it too (the owner,
+    # 2026-12-19: the browser on the products, on the GPU), with the
+    # browser. The factory's test SKUs say the same. webview.yml is the
+    # engine alone, at a pinned commit, and the QEMU web image takes it;
     # https does not hang on recommendations.
     def test_web(self):
         fajita, qemu = sku.resolve("oneplus-fajita-t9"), sku.resolve("qemu-t9")
-        self.assertIn("header:\n  version: 14\n  includes:\n    - repo: kario\n      file: yocto/kas/webview.yml\n\n",
-                      sku.kas(fajita))
-        self.assertIs(sku.sku_json(fajita)["web_gpu"], False)
+        webview = "header:\n  version: 14\n  includes:\n    - repo: kario\n      file: yocto/kas/webview.yml\n\n"
+        self.assertIn(webview, sku.kas(fajita))
+        self.assertIs(sku.sku_json(fajita)["web_gpu"], True)
         self.assertNotIn("includes", sku.kas(qemu))
         self.assertIs(sku.sku_json(qemu)["web_gpu"], False)
-        self.assertIs(sku.sku_json(sku.resolve("oneplus-enchilada-t9"))["web_gpu"], True, "the board's gpu by default")
+        for ident in ("ref-t9-qcm6490-4g", "ref-qwerty-qcm6490-4g", "ref-flip-qcm6490-4g"):
+            r = sku.resolve(ident)
+            self.assertIn(webview, sku.kas(r), ident)
+            self.assertEqual((r["sku"].get("web"), r["sku"].get("web_gpu"), sku.sku_json(r)["memory_mb"]), (True, True, 4096), ident)
+        enchilada = sku.resolve("oneplus-enchilada-t9")
+        self.assertNotIn("web_gpu", enchilada["sku"])
+        self.assertIs(sku.sku_json(enchilada)["web_gpu"], True, "the board's gpu by default")
+        for f in sorted(os.listdir(os.path.join(sku.FW, "factory", "testdata"))):
+            ident = f.removesuffix(".json")
+            with self.subTest(testdata=ident):
+                have = json.loads(read(sku.FW, "factory", "testdata", f))["web_gpu"]
+                self.assertIs(have, sku.sku_json(sku.resolve(ident))["web_gpu"])
         for sk, b, why in (
             ({"web": "yes"}, fajita["board"], "web is true or false, not 'yes'"),
             ({"web_gpu": 1}, fajita["board"], "web_gpu is true or false, not 1"),
@@ -1071,8 +1087,8 @@ class PhoneTest(unittest.TestCase):
             finally:
                 sku.FILES, sku.OUT, sku.KAS = saved
             self.assertEqual(sorted(os.listdir(os.path.join(d, "files"))),
-                             ["boardprobe.json", "image-date.txt", "nfcd-netlink.conf", "partitions.conf", "profile.json", "sku.json",
-                              "source.txt", "watchdog.conf"])
+                             ["boardprobe.json", "firmware.conf", "image-date.txt", "nfcd-netlink.conf", "partitions.conf", "profile.json",
+                              "sku.json", "source.txt", "watchdog.conf"])
             self.assertEqual(json.loads(read(d, "files", "boardprobe.json")), sku.boardprobe_json(sku.resolve("oneplus-fajita-t9")))
             self.assertEqual(read(d, "files", "source.txt"), f"{head}, no changes\n")
             when = subprocess.run(["git", "log", "-1", "--format=%cI", "HEAD"], cwd=sku.FW, capture_output=True, text=True).stdout.strip()
@@ -1917,6 +1933,44 @@ class ReferenceTest(unittest.TestCase):
                  for top in ("sku", "docs") for d, _, files in os.walk(os.path.join(sku.FW, top))
                  for f in files if f.endswith((".toml", ".md")) and "SG560D-EM" in read(d, f)]
         self.assertEqual(named, [])
+
+    # The QCM6490 boards let their SG560D-CE use LTE, looked for first, and
+    # WCDMA, never 5G NR, whose idle costs the week of standby (§9.10.10,
+    # item 6): sku.json carries modem_modes for telephonyd, which sets them
+    # through ModemManager. Every other board has none and its modem keeps
+    # the modes it has (the 6T keeps 2G, which China Mobile's calls may fall
+    # back to). Malformed modes, and modes beside another backend, are refused.
+    def test_modem_modes(self):
+        for ident in ("ref-t9-qcm6490-4g", "ref-qwerty-qcm6490-4g", "ref-flip-qcm6490-4g"):
+            r = sku.resolve(ident)
+            self.assertEqual(sku.sku_json(r)["modem_modes"], {"allowed": ["3g", "4g"], "preferred": "4g"}, ident)
+            self.assertIn("modem_modes.allowed", r["board"]["unverified"], ident)
+        for ident in sku.names("skus", own=True):
+            r = sku.resolve(ident)
+            if r["board"]["id"] not in ("qcm6490-ref", "qcm6490-flip"):
+                self.assertNotIn("modem_modes", sku.sku_json(r), ident)
+        board = sku.load("boards", "qcm6490-ref")
+        for modes, why in (
+            (["4g", "3g"], "modem_modes is a table"),
+            ({"allowed": ["4g", "3g"], "standby": ["4g"]}, "unknown 'standby'"),
+            ({"preferred": "4g"}, "allowed is a list of 2g, 3g, 4g, 5g"),
+            ({"allowed": []}, "allowed is a list of"),
+            ({"allowed": "4g"}, "allowed is a list of"),
+            ({"allowed": ["4g", "lte"]}, "allowed 'lte' is not one of 2g, 3g, 4g, 5g"),
+            ({"allowed": ["4g", "4g"]}, "allowed names a mode twice"),
+            ({"allowed": ["4g", "3g"], "preferred": "5g"}, "preferred '5g' is not one of allowed"),
+            ({"allowed": ["4g"], "preferred": "4g"}, "a preferred mode needs another one allowed"),
+        ):
+            with self.subTest(why=why), self.assertRaisesRegex(sku.Bad, why):
+                sku.check_modem_modes("x", dict(board, modem_modes=modes))
+        for modem in ("sim", "android-radio"):
+            with self.subTest(modem=modem), self.assertRaisesRegex(sku.Bad, "modem_modes go to the modem through ModemManager: modem is modemmanager"):
+                sku.check_modem_modes("x", dict(board, modem=modem))
+        sku.check_modem_modes("x", dict(board, modem_modes={"allowed": ["5g", "4g", "3g", "2g"]}))
+        sku.check_modem_modes("x", {k: v for k, v in board.items() if k != "modem_modes"})
+        self.assertEqual(sku.modem_modes({"modem_modes": {"allowed": ["5g", "4g"]}}), {"allowed": ["4g", "5g"]})
+        with self.assertRaisesRegex(sku.Bad, "allowed 'nr' is not one of"):
+            self.resolve("ref-t9-qcm6490-4g", boards={"modem_modes": {"allowed": ["nr"]}})
 
     # Section 9 of 24-sku-framework.md is the reference board's hardware:
     # it names every part's compatible, in both languages.
@@ -2799,6 +2853,15 @@ class BSPLayersTest(unittest.TestCase):
         self.assertEqual(sku.machine_kconfig(board)["CONFIG_RMI4_F12"], "y")
         self.assertEqual(sku.generic_machines(), ["kario-qcom", "qemuarm64"])
 
+    # meta-phone gives the kernel's test drivers to the emulator alone
+    # (24-sku-framework.md §8.10.2); the 6T's kernel recipe adds them
+    # itself: vivid, the camera its mediad falls back to (45-6t-checklist.md
+    # §14.35), and the virtio sound card it has always had.
+    def test_the_6t_keeps_vivid_and_virtio_sound(self):
+        have = sku.machine_kconfig(sku.load("boards", "oneplus-fajita"))
+        for opt in ("CONFIG_MEDIA_TEST_SUPPORT", "CONFIG_V4L_TEST_DRIVERS", "CONFIG_VIDEO_VIVID", "CONFIG_SND_VIRTIO"):
+            self.assertEqual(have.get(opt), "y", opt)
+
     # Without kario-bsp's layers, the 6T's checks would not run: refused.
     def test_a_machine_built_and_not_given_is_refused(self):
         os.environ[sku.BSP_LAYERS] = ""
@@ -3281,7 +3344,8 @@ class BSPLayersTest(unittest.TestCase):
         recipes, appends = sku.kernel_files("linux-sdm845")
         self.assertEqual(appends, [])
         self.assertEqual(sku.machine_settings(fajita)[1], f"{sku.shown(recipes[0])}: phone-qcom.cfg, phone-usb-console.cfg, "
-                                                          "phone-fajita.cfg; then oneplus-fajita.conf's PHONE_KERNEL_KCONFIG")
+                                                          "phone-fajita.cfg, phone-camera-sim.cfg, phone-sound-sim.cfg; "
+                                                          "then oneplus-fajita.conf's PHONE_KERNEL_KCONFIG")
         for p in (os.path.join(os.path.dirname(recipes[0]), "files", "phone-fajita.cfg"), sku.KCONFIG):
             self.assertEqual({o: "n" if v is None else v for o, (v, _) in sku.contract().read_fragments([p]).items()},
                              sku.fragment(p), p)
@@ -3746,7 +3810,9 @@ class PartitionsTest(unittest.TestCase):
 
     def board(self, **over):
         b = sku.load("boards", "oneplus-fajita")
-        return dict(b, partitions={**b["partitions"], **over})
+        # The 6T's firmware sources name partitions of its own table.
+        p = {k: v for k, v in b["partitions"].items() if k != "firmware" or "part" not in over}
+        return dict(b, partitions={**p, **over})
 
     def test_the_6t(self):
         b = sku.load("boards", "oneplus-fajita")
@@ -4143,6 +4209,47 @@ class PartitionsTest(unittest.TestCase):
         sku.check_partitions("x", b)
         self.assertEqual({action for n, _, action, _ in sku.plan(b) if n.startswith("vbmeta")}, {"keep"})
 
+    # The reference phones' metadata (43-phone-partitions.md §8.8.3, the
+    # owner's insurance of 2026-12-19): Android's 16 MiB, reserved for the
+    # key of an encryption layer under userdata. No layout writes, erases or
+    # formats it, and nothing the initramfs or the build reads names it; the
+    # bootloader wipes it with userdata by its name. No other board has one.
+    def test_the_reference_phones_reserve_metadata(self):
+        for b in ("qcm6490-ref", "qcm6490-flip"):
+            board = sku.load("boards", b)
+            sku.check_partitions("x", board)
+            self.assertEqual([q for q in board["partitions"]["part"] if q["role"] == "reserved"],
+                             [{"name": "metadata", "role": "reserved", "size": 16 << 20}], b)
+            for layout in sku.LAYOUTS:
+                self.assertIn(("metadata", "reserved", "keep", "-"), sku.plan(board, layout), (b, layout))
+            self.assertNotIn("metadata", sku.partitions_conf(board), b)
+        for ident in ("ref-t9-qcm6490-4g", "ref-qwerty-qcm6490-4g", "ref-flip-qcm6490-4g"):
+            self.assertNotIn("metadata", sku.kas(sku.resolve(ident)), ident)
+        for b in sku.names("boards"):
+            if b not in ("qcm6490-ref", "qcm6490-flip"):
+                part = sku.load("boards", b).get("partitions", {}).get("part", [])
+                self.assertEqual([q["name"] for q in part if q["role"] == "reserved" or q["name"] == "metadata"], [], b)
+
+    def test_reserved_refused(self):
+        ref = sku.load("boards", "qcm6490-ref")
+        part = ref["partitions"]["part"]
+
+        def with_meta(**over):
+            return [dict(q, **over) if q["name"] == "metadata" else q for q in part]
+
+        for p, why in (
+            (with_meta(name="spare"), r"spare: a reserved partition is one the bootloader wipes with the data partition by "
+                                      r"its name \(metadata\), not a pair"),
+            (with_meta(ab=True), r"metadata_a, _b: a reserved partition is one .*, not a pair"),
+            ([{k: v for k, v in q.items() if k != "size"} if q["name"] == "metadata" else q for q in part],
+             r"metadata: reserved, its size is what the table keeps for it \(size = <bytes>\)"),
+            ([q for q in part if q["role"] != "data"], r"metadata is reserved, wiped with the data partition: none"),
+            (part + [{"name": "metadata", "role": "reserved", "size": 4096}], "metadata twice"),
+            (with_meta(role="reserve"), r"metadata: role 'reserve' is not one of .*, reserved$"),
+        ):
+            with self.subTest(why=why), self.assertRaisesRegex(sku.Bad, why):
+                sku.check_partitions("x", dict(ref, partitions={**ref["partitions"], "part": p}))
+
     # Rescue mode's keys (43-phone-partitions.md §8.4): the board's own,
     # volume down and power without [input] rescue_keys, in
     # partitions.conf as phone-rescue names them.
@@ -4527,10 +4634,11 @@ class PartitionXMLTest(unittest.TestCase):
         return dict(self.board, partitions=dict(self.board["partitions"], part=parts + list(extra)))
 
     def test_the_reference_boards_table(self):
-        self.assertEqual(sku.check_partition_xml("x", self.board, self.XML), 25)
-        self.assertEqual(sku.check_partition_xml("x", sku.load("boards", "qcm6490-flip"), self.XML), 25)
+        self.assertEqual(sku.check_partition_xml("x", self.board, self.XML), 26)
+        self.assertEqual(sku.check_partition_xml("x", sku.load("boards", "qcm6490-flip"), self.XML), 26)
         t = sku.partition_xml(self.XML)
         self.assertEqual(t["boot_a"], [(0, 64 << 20)])
+        self.assertEqual(t["metadata"], [(0, 16 << 20)])
         self.assertEqual(t["userdata"], [(0, None)])
         self.assertEqual(t["xbl_b"], [(2, 3584 << 10)])
         self.assertEqual(t["fsc"], [(5, 128 << 10)])
@@ -4557,7 +4665,7 @@ class PartitionXMLTest(unittest.TestCase):
         with self.assertRaisesRegex(sku.Bad, r"xbl_a: on the NEVER list: the board gives 4194304 bytes, the vendor's table "
                                     r"3670016 bytes: the board cannot resize it"):
             sku.check_partition_xml("x", self.with_parts(xbl=4 << 20), self.XML)
-        self.assertEqual(sku.check_partition_xml("x", self.with_parts(xbl=3584 << 10), self.XML), 25)
+        self.assertEqual(sku.check_partition_xml("x", self.with_parts(xbl=3584 << 10), self.XML), 26)
 
     def test_karios_partitions_on_the_lun_of_the_data_partition(self):
         moved = self.text.replace('    <partition label="state" size_in_kb="16384" readonly="false" filename="" '
@@ -4568,6 +4676,45 @@ class PartitionXMLTest(unittest.TestCase):
             sku.check_partition_xml("x", self.board, self.table(moved))
         # The vendor's rows are where the vendor puts them: persist on LUN 0, the EFS on LUN 5.
         self.assertIn('LUN 5 -->\n  <physical_partition>\n    <partition label="modemst1"', self.text)
+
+    # The reserved metadata is one of Kario's rows: in the table, of the
+    # board's size, on the LUN of userdata (which the bootloader wipes it with).
+    def test_the_reserved_metadata_partition(self):
+        row = '    <partition label="metadata" size_in_kb="16384" readonly="false" filename="" ' \
+              'type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>\n'
+        self.assertIn(row, self.text)
+        with self.assertRaisesRegex(sku.Bad, r"\n  metadata: not in the table$"):
+            sku.check_partition_xml("x", self.board, self.table(self.text.replace(row, "")))
+        with self.assertRaisesRegex(sku.Bad, r"metadata: the board gives 16777216 bytes, the table 8388608 bytes"):
+            self.changed('label="metadata" size_in_kb="16384"', 'label="metadata" size_in_kb="8192"')()
+        moved = self.text.replace(row, "").replace('    <partition label="modemst1"', row + '    <partition label="modemst1"')
+        with self.assertRaisesRegex(sku.Bad, r"metadata: on LUN 5, Kario's partitions are on LUN 0 with userdata"):
+            sku.check_partition_xml("x", self.board, self.table(moved))
+
+    # metadata's 16 MiB come out of userdata, the last row of LUN 0 that grows
+    # to its end, in the rows ptool wrote for the table (tools/testdata):
+    # state, metadata and userdata one after another, nothing else moved.
+    # On the smaller module's 64 GB (24-sku-framework.md §9.2.2) the rows
+    # before it and the other LUNs still leave userdata the 50 GB
+    # 43-phone-partitions.md §8.8.3 estimates (the vendor's rows here are an
+    # illustration).
+    def test_userdata_after_metadata(self):
+        raw = os.path.join(os.path.dirname(self.XML), "qcm6490-ref-rawprogram0.xml")
+        rows = {e.get("label"): e.attrib for e in ET.parse(raw).getroot().iter("program")}
+        sector = int(rows["userdata"]["SECTOR_SIZE_IN_BYTES"])
+        start = {n: int(r["start_sector"]) for n, r in rows.items() if r["start_sector"].isdigit()}
+        count = {n: int(r["num_partition_sectors"]) for n, r in rows.items()}
+        self.assertEqual(count["metadata"] * sector, 16 << 20)
+        self.assertEqual(start["metadata"], start["state"] + count["state"])
+        self.assertEqual(start["userdata"], start["metadata"] + count["metadata"])
+        self.assertEqual(count["userdata"], 0)
+        self.assertEqual(max(start, key=start.get), "userdata")
+        table = sku.partition_xml(self.XML)
+        luns = 1 + max(lun for found in table.values() for lun, _ in found)
+        gpts = (count["PrimaryGPT"] + count["BackupGPT"]) * sector
+        others = sum(size or 0 for found in table.values() for lun, size in found if lun)
+        left = 64 * 10**9 - start["userdata"] * sector - luns * gpts - others
+        self.assertGreater(left, 50 * 10**9)
 
     def test_a_logical_partition_is_not_in_the_gpt(self):
         with self.assertRaisesRegex(sku.Bad, r"system_a is a logical partition in super, not one of the GPT"):
@@ -4605,7 +4752,7 @@ class PartitionXMLTest(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(sku.main(["check", "--partition-xml", "qcm6490-ref", self.XML]), 0)
-        self.assertIn("board qcm6490-ref: tools/testdata/qcm6490-ref-partition.xml has its 25 partitions, Kario's on one "
+        self.assertIn("board qcm6490-ref: tools/testdata/qcm6490-ref-partition.xml has its 26 partitions, Kario's on one "
                       "LUN with the data partition\n", out.getvalue())
         err = io.StringIO()
         bad = self.table(self.text.replace('<partition label="state" ', '<partition label="spare" '))

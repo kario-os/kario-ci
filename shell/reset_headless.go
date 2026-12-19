@@ -199,8 +199,8 @@ func deviceWipe(out io.Writer) error {
 	const sdRel, lostRel = "phone/keystore/data-keys/secdiscardable-kario-data-ce-3031323334353637", "lost+found/#16386/notes.txt"
 	oldSalt := strings.Repeat("s", 32)
 	files := map[string]string{"phone/factory/root.pub": "root", "phone/factory/device.cert": "cert", "phone/keystore/device.key": "key",
-		"phone/keystore/device-sm2.key": "sm2", "phone/keystore/device-tee.json": "tee", "phone/keystore/seed.key": "seed", "phone/keystore/lock.json": "pin", "phone/shell/contacts.json": "[]", "iwd/Home.psk": "psk",
-		"systemd/timesync/clock": "", "slots/wipe/request": "kario-wipe/1 settings 0",
+		"phone/keystore/device-sm2.key": "sm2", "phone/keystore/device-p256.key": "p256", "phone/keystore/device-tee.json": "tee", "phone/keystore/seed.key": "seed", "phone/keystore/lock.json": "pin",
+		"phone/shell/contacts.json": "[]", "iwd/Home.psk": "psk", "systemd/timesync/clock": "", "slots/wipe/request": "kario-wipe/1 settings 0",
 		"phone/keystore/data.salt": oldSalt, "phone/keystore/data-keys/de.json": `{"blob":"de"}`, "phone/keystore/data-keys/ce.json.bak": `{"blob":"ce"}`,
 		sdRel: string(sd), lostRel: string(lost)}
 	for rel, text := range files {
@@ -235,8 +235,8 @@ func deviceWipe(out io.Writer) error {
 		return fmt.Errorf("data-wipe: %v: %s", err, run)
 	}
 	for rel, want := range map[string]bool{"phone/factory/root.pub": true, "phone/factory/device.cert": true, "phone/keystore/device.key": true,
-		"phone/keystore/device-sm2.key": true, "phone/keystore/device-tee.json": true, "phone/keystore/seed.key": true, "phone/keystore/lock.json": false, "phone/shell/contacts.json": false, "iwd/Home.psk": false,
-		"systemd/timesync/clock": true} {
+		"phone/keystore/device-sm2.key": true, "phone/keystore/device-p256.key": true, "phone/keystore/device-tee.json": true, "phone/keystore/seed.key": true, "phone/keystore/lock.json": false,
+		"phone/shell/contacts.json": false, "iwd/Home.psk": false, "systemd/timesync/clock": true} {
 		raw, err := os.ReadFile(filepath.Join(varlib, rel))
 		if (err == nil) != want || want && string(raw) != files[rel] {
 			return fmt.Errorf("%s after the wipe: %q %v", rel, raw, err)

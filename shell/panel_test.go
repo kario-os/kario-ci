@@ -154,6 +154,8 @@ func panelCore(t *testing.T, took time.Duration) (*Core, *fakePanel, *backlight.
 	sim := backlight.NewSim()
 	_ = c.onLoop(func() error {
 		c.screen.bl = backlight.NewFader(sim)
+		// The fifth quick press would start the SOS (sos_test.go).
+		c.settings.SOSOff = true
 		return nil
 	})
 	return c, panelRenderer(t, c, took), sim

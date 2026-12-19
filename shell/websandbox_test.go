@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,28 +123,25 @@ func startSandboxedWebIn(t *testing.T, flags uintptr, extraEnv ...string) *sandb
 
 // startSandboxedWebFor starts it with the options c gives a's pages.
 func startSandboxedWebFor(t *testing.T, c *Core, a *App, flags uintptr, extraEnv ...string) *sandboxedWeb {
+	return startSandboxedWebGPU(t, c, a, flags, sandboxGPU{}, extraEnv...)
+}
+
+// sandboxGPU: the render node in the sandbox's policy (the Shell's webGPU)
+// and the GPU asked for (--gpu), apart for a test of the one without the
+// other.
+type sandboxGPU struct{ policy, ask bool }
+
+// startSandboxedWebGPU is startSandboxedWebFor with gpu.
+func startSandboxedWebGPU(t *testing.T, c *Core, a *App, flags uintptr, gpu sandboxGPU, extraEnv ...string) *sandboxedWeb {
 	dir := webSandboxDir(t)
 	tmp := t.TempDir()
-	data := filepath.Join(tmp, "web", "com.test.web")
-	for _, d := range []string{"cache", "data", "config", "run", "tmp"} {
-		if err := os.MkdirAll(filepath.Join(data, d), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := chownTree(data, webSandboxUID); err != nil {
-		t.Fatal(err)
-	}
-	for d := filepath.Dir(data); d != os.TempDir() && d != "/"; d = filepath.Dir(d) {
-		if err := os.Chmod(d, 0o711); err != nil {
-			t.Fatal(err)
-		}
-	}
-	p := webPolicy(data, true, false, webDecoder{})
+	data := webSandboxData(t, tmp)
+	p := webPolicy(data, true, gpu.policy, webDecoder{})
 	// dir is code, as /usr/lib/phone/bin on the phone: without it Landlock
 	// refuses to run phone-webview.
 	p.UID, p.Namespaces, p.Code = webSandboxUID, true, append(p.Code, dir)
 	raw, _ := json.Marshal(p)
-	args := append([]string{filepath.Join(dir, "phone-sandbox"), string(raw), filepath.Join(dir, "phone-webview")}, c.webArgs(a, false)...)
+	args := append([]string{filepath.Join(dir, "phone-sandbox"), string(raw), filepath.Join(dir, "phone-webview")}, c.webArgs(a, gpu.ask)...)
 	if slices.Contains(extraEnv, noLandlockEnv+"=1") {
 		args = append([]string{os.Args[0]}, args...)
 	}
@@ -179,10 +177,32 @@ func startSandboxedWebFor(t *testing.T, c *Core, a *App, flags uintptr, extraEnv
 		if t.Failed() {
 			raw, _ := os.ReadFile(w.log)
 			t.Logf("webview.log:\n%s", raw)
+			// "signal: killed" is the cleanup's; anything else its own end.
+			t.Logf("phone-webview: %v", cmd.ProcessState)
 		}
 	})
 	go w.read()
 	return w
+}
+
+// webSandboxData makes a web process's data directory in tmp, the web
+// uid's, the way to it open to that uid.
+func webSandboxData(t *testing.T, tmp string) string {
+	data := filepath.Join(tmp, "web", "com.test.web")
+	for _, d := range []string{"cache", "data", "config", "run", "tmp"} {
+		if err := os.MkdirAll(filepath.Join(data, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := chownTree(data, webSandboxUID); err != nil {
+		t.Fatal(err)
+	}
+	for d := filepath.Dir(data); d != os.TempDir() && d != "/"; d = filepath.Dir(d) {
+		if err := os.Chmod(d, 0o711); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return data
 }
 
 func (w *sandboxedWeb) read() {
@@ -397,7 +417,9 @@ func serveTestPages(t *testing.T, certs map[string]tls.Certificate, h http.Handl
 
 // A local https page opens and paints at the 6T's size and scale, composed
 // by Mesa's software rasterizer, asked for: no hardware or Zink attempt
-// (the 6T's log had Zink failing without a Vulkan loader).
+// (the 6T's log had Zink failing without a Vulkan loader). The rasterizer
+// is llvmpipe, as the image's Mesa with LLVM has it (yocto/kas/webview.yml),
+// on a thread a big core, 4 at most (phone-webview.c).
 func TestWebSandboxHTTPS(t *testing.T) {
 	w := startSandboxedWeb(t)
 	ca := trustedTestCA(t)
@@ -418,6 +440,12 @@ func TestWebSandboxHTTPS(t *testing.T) {
 			t.Errorf("webview.log has %q", bad)
 		}
 	}
+	threads := fmt.Sprintf(", %d threads (LP_NUM_THREADS)", min(bigCores(cpuSysDir, runtime.NumCPU()), 4))
+	l := w.logLine("phone-webview: Mesa's software rasterizer: ")
+	if !strings.Contains(l, "rasterizer: llvmpipe (LLVM ") || !strings.HasSuffix(l, threads) {
+		t.Errorf("webview.log's rasterizer: %q, want llvmpipe and %q", l, threads)
+	}
+	t.Logf("%s", l)
 }
 
 // On a kernel without Landlock (Nura's) the launcher mounts an empty /sys,
@@ -1785,7 +1813,15 @@ func TestWebSandboxTap(t *testing.T) {
 	w.painted(1, 90*time.Second)
 	at := w.place(1, 30*time.Second, tapButton, tapField, tapLink)
 	t.Logf("the button, the field and the link at %v", at)
-	tap := func(p [2]int) { w.send(map[string]any{"t": "tap", "view": 1, "x": p[0], "y": p[1]}) }
+	// nav.js takes a tap within 100 ms of the last for the same click (its
+	// pointerdown and mousedown), and a finger is never that quick; a page
+	// composed by llvmpipe answers in time for one.
+	var last time.Time
+	tap := func(p [2]int) {
+		time.Sleep(time.Until(last.Add(200 * time.Millisecond)))
+		last = time.Now()
+		w.send(map[string]any{"t": "tap", "view": 1, "x": p[0], "y": p[1]})
+	}
 
 	tap(at[0])
 	w.until(30*time.Second, "the button pressed, the ring on it", func(m webMsg) bool {
@@ -2124,33 +2160,42 @@ func TestWebSandboxFrameLines(t *testing.T) {
 		return m.T == "state" && !m.Loading
 	})
 	w.painted(1, 90*time.Second)
-	for i := 1; i <= 20; i++ {
-		w.send(map[string]any{"t": "scroll", "view": 1, "x": 400, "y": 480 - 10*i, "dx": 0, "dy": 10})
-		time.Sleep(16 * time.Millisecond)
-	}
-	w.send(map[string]any{"t": "scroll", "view": 1, "x": 400, "y": 280, "dx": 0, "dy": 0, "end": true})
-	const prefix = "phone-webview: view 1: after input, "
-	deadline := time.Now().Add(30 * time.Second)
-	line := w.logLine(prefix)
-	for ; line == ""; line = w.logLine(prefix) {
-		if time.Now().After(deadline) {
-			t.Fatalf("no line of the drag's frames in webview.log:\n%s", w.logText())
-		}
-		select {
-		case _, open := <-w.msgs:
-			if !open {
-				t.Fatal("phone-webview ended")
-			}
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
+	line := w.dragLine(30 * time.Second)
 	t.Log(line)
-	want := regexp.MustCompile(`^` + prefix + `\d+ frames? in [\d.]+ s(: [\d.]+ a second, [\d.]+% of gaps within 1\.5 refresh periods \(25 ms\), median [\d.]+ ms, 95th [\d.]+ ms, worst [\d.]+ ms)?` +
+	want := regexp.MustCompile(`^` + dragLinePrefix + `\d+ frames? in [\d.]+ s(: [\d.]+ a second, [\d.]+% of gaps within 1\.5 refresh periods \(25 ms\), median [\d.]+ ms, 95th [\d.]+ ms, worst [\d.]+ ms)?` +
 		`; input to the next frame: median [\d.]+ ms, worst [\d.]+ ms of [1-9]\d*(; the last input had no frame)?; copy [\d.]+ ms a frame` +
 		`; composed on the CPU: no web process has a GPU device open$`)
 	if !want.MatchString(line) {
 		t.Errorf("the drag's line is not as a phone run reads it (want %s)", want)
 	}
+}
+
+const dragLinePrefix = "phone-webview: view 1: after input, "
+
+// dragLine drags view 1's page up a finger's 20 moves and returns the line
+// webview.log has of the frames that followed, waiting d for it.
+func (w *sandboxedWeb) dragLine(d time.Duration) string {
+	w.t.Helper()
+	for i := 1; i <= 20; i++ {
+		w.send(map[string]any{"t": "scroll", "view": 1, "x": 400, "y": 480 - 10*i, "dx": 0, "dy": 10})
+		time.Sleep(16 * time.Millisecond)
+	}
+	w.send(map[string]any{"t": "scroll", "view": 1, "x": 400, "y": 280, "dx": 0, "dy": 0, "end": true})
+	deadline := time.Now().Add(d)
+	line := w.logLine(dragLinePrefix)
+	for ; line == ""; line = w.logLine(dragLinePrefix) {
+		if time.Now().After(deadline) {
+			w.t.Fatalf("no line of the drag's frames in webview.log:\n%s", w.logText())
+		}
+		select {
+		case _, open := <-w.msgs:
+			if !open {
+				w.t.Fatal("phone-webview ended")
+			}
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return line
 }
 
 // WebKit takes the Shell's memory settings: it ends a web process below

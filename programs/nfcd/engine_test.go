@@ -173,7 +173,7 @@ func (w *world) read(uid string, encrypted, cpu bool) ui.NFCRead {
 		t.SAK, t.ISODep = 0x20, true
 	}
 	w.sim.Hold(t)
-	st := w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetRead, Seconds: 1}).(ui.NFCState)
+	st := w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetRead, Seconds: 1}).(svc.NFCStateRes)
 	w.sim.Hold(nil)
 	if st.Read == nil {
 		w.t.Fatal("no read in the answer")
@@ -187,7 +187,7 @@ func (w *world) door(name, uid string) ui.NFCCardInfo {
 	if r := w.read(uid, false, false); r.Result != ui.NFCReadOK {
 		w.t.Fatalf("read %s: %+v", uid, r)
 	}
-	st := w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetAddDoor, Name: name}).(ui.NFCState)
+	st := w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetAddDoor, Name: name}).(svc.NFCStateRes)
 	for _, c := range st.Cards {
 		if c.Name == name {
 			return c
@@ -273,7 +273,7 @@ func TestReadAndAddDoorCards(t *testing.T) {
 	if _, err := w.call(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetAddDoor, Name: "x"}); err == nil {
 		t.Fatal("added a card that could not be copied")
 	}
-	st := w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetRead, Seconds: 1}).(ui.NFCState)
+	st := w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetRead, Seconds: 1}).(svc.NFCStateRes)
 	if st.Read == nil || st.Read.Result != ui.NFCReadNone {
 		t.Fatalf("no card held: %+v", st.Read)
 	}
@@ -289,9 +289,53 @@ func TestReadAndAddDoorCards(t *testing.T) {
 	if _, err := w.call(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetRename, Card: "com.example.pay/transit", Name: "x"}); err == nil {
 		t.Fatal("renamed an app's card")
 	}
-	st = w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetDelete, Card: home.ID}).(ui.NFCState)
+	st = w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetDelete, Card: home.ID}).(svc.NFCStateRes)
 	if len(st.Cards) != 3 || st.Cards[0].Name != "Work" {
 		t.Fatalf("after deleting Home: %+v", st.Cards)
+	}
+}
+
+// Each answer of state and set, a read's too, has a version above the one
+// before it, and a restarted nfcd answers above the process before it:
+// the shell keeps only a state at least as new as the one it has, and the
+// last process's last answer may reach it after it connected again. A
+// shell before versions reads the same answer as it did.
+func TestStateVersion(t *testing.T) {
+	dir := t.TempDir()
+	w := newWorld(t, dir)
+	version := func(w *world, method string, params any) int64 {
+		t.Helper()
+		raw, _ := json.Marshal(w.must(method, params))
+		var st svc.NFCStateRes
+		var old ui.NFCState
+		if json.Unmarshal(raw, &st) != nil || json.Unmarshal(raw, &old) != nil || old.Controller == "" {
+			t.Fatalf("%s answered %s", method, raw)
+		}
+		return st.Version
+	}
+	card := &nfc.Tag{UID: []byte{0x04, 0xA1, 0xB2, 0xC3}, SAK: 0x08}
+	var last int64
+	for _, step := range []struct {
+		method string
+		params any
+		held   *nfc.Tag
+	}{
+		{svc.NFCState, nil, nil},
+		{svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetEnabled, On: false}, nil},
+		{svc.NFCState, nil, nil},
+		{svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetEnabled, On: true}, nil},
+		{svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetRead, Seconds: 1}, card},
+		{svc.NFCState, nil, nil},
+	} {
+		w.sim.Hold(step.held)
+		v := version(w, step.method, step.params)
+		if v <= last {
+			t.Fatalf("%s %+v answered version %d after %d", step.method, step.params, v, last)
+		}
+		last = v
+	}
+	if v := version(newWorld(t, dir), svc.NFCState, nil); v <= last {
+		t.Fatalf("the restarted nfcd answered version %d after the last process's %d", v, last)
 	}
 }
 
@@ -352,7 +396,7 @@ func TestDoorByTimeOfUse(t *testing.T) {
 	w2.at(sat.Add(9 * day))
 	w2.tap(t, officeDoor, true, "Office")
 
-	st := w2.must(svc.NFCState, nil).(ui.NFCState)
+	st := w2.must(svc.NFCState, nil).(svc.NFCStateRes)
 	hours := map[string][]ui.NFCHours{}
 	for _, c := range st.Cards {
 		hours[c.Name] = c.Usual
@@ -472,7 +516,7 @@ func TestLockedChoice(t *testing.T) {
 	w.policy(true, false, walletCards...)
 	home := w.door("Home", "04A1B2C3")
 	w.door("Office", "04D5E6F7")
-	st := w.must(svc.NFCState, nil).(ui.NFCState)
+	st := w.must(svc.NFCState, nil).(svc.NFCStateRes)
 	locked := map[string][2]bool{}
 	for _, c := range st.Cards {
 		locked[c.ID] = [2]bool{c.Locked, c.LockedFixed}
@@ -629,7 +673,7 @@ func TestPaymentNeedsUnlock(t *testing.T) {
 	w.tap(t, till, true, "Pay sample payments")
 	w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetForeground, On: true})
 	w.tap(t, till, true, "Debit")
-	st := w.must(svc.NFCState, nil).(ui.NFCState)
+	st := w.must(svc.NFCState, nil).(svc.NFCStateRes)
 	if st.DefaultPayment != "com.example.pay" || len(st.PaymentApps) != 2 {
 		t.Fatalf("state: %+v", st)
 	}
@@ -640,7 +684,7 @@ func TestReaderKindAndOrder(t *testing.T) {
 	w.policy(false, true, walletCards...)
 	w.door("Home", "04A1B2C3")
 	w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetMove, Card: "door:1", By: 1})
-	st := w.must(svc.NFCState, nil).(ui.NFCState)
+	st := w.must(svc.NFCState, nil).(svc.NFCStateRes)
 	if st.Cards[0].ID == "door:1" || st.Cards[1].ID != "door:1" {
 		t.Fatalf("order after moving the door card down: %+v", st.Cards)
 	}

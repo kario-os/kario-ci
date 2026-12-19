@@ -558,7 +558,7 @@ func (w *wallet) payCode(text string) bool {
 		sdk.Text(tr.T("Payee: %s (%s)", o.Merchant, parts[1])),
 		sdk.Styled(ui.StyleBig, yuan(o.Amount)),
 		sdk.Styled(ui.StyleDim, tr.T("Order number: %s", o.ID)),
-		sdk.Button("pay", tr.T("Confirm payment"), "pay"),
+		sdk.Button("pay", tr.T("Pay now"), "pay"),
 	}})
 	return true
 }

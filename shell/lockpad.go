@@ -330,7 +330,7 @@ func (o *lockSetOverlay) title() string {
 	return map[string]string{"set": tr.T("Set a lock-screen PIN"), "change": tr.T("Change the lock-screen PIN"),
 		"remove": tr.T("Remove the lock-screen PIN"), "confirm": tr.T("Confirm your PIN"),
 		"erase": tr.T("Erase this phone"), "signout": tr.T("Sign out of the Kario account"), "oemunlock": tr.T("Allow OEM unlocking"),
-		"unlock": tr.T("Unlock the device"), "relock": tr.T("Lock the device again")}[o.op]
+		"unlock": tr.T("Unlock the device"), "relock": tr.T("Lock the device again"), "devmode": tr.T("Turn on developer mode")}[o.op]
 }
 
 func (o *lockSetOverlay) lines() (lines []string, note string, bad bool) {
@@ -349,6 +349,8 @@ func (o *lockSetOverlay) lines() (lines []string, note string, bad bool) {
 		lines = append(lines, tr.T("Enter the lock-screen PIN to allow the bootloader to be unlocked."))
 	case "unlock", "relock":
 		lines = append(lines, tr.T("Enter the lock-screen PIN: every app's keys are erased."))
+	case "devmode":
+		lines = append(lines, tr.T("Enter the lock-screen PIN to turn on developer mode: a trusted computer on the cable can then install apps and press keys."))
 	}
 	switch o.step {
 	case 1:

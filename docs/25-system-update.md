@@ -385,7 +385,7 @@ Shell 的「系统更新」、增量包（应用器从正在运行的槽的 dm-v
 
 > 状态：手机这一侧宿主机单元测试 ✓（`ota` 的 `TestBundleNonce`：随机数的向量是不开源的更新服务器自己的代码算出来的；`shell` 的 `TestRestrictedInstall`、`TestBundleTokenRefresh`、`TestRestrictedNotForDevice`、`TestRestrictedTokenTrouble`、`TestPublicBundleNoToken`，假的更新服务器照它的协议核对认证）；2026-11-27 在宿主机上对着真的更新服务器（kario-otasrv）跑过一次 ✓：签名的 `latest.json`，手动安装经代理带着令牌装好，下载到一半重启服务器后换了令牌接着下完，别的根下的手机得到「这个更新包不是给这台设备的」、RAUC 没运行。**未上 QEMU**，**未上真机**。
 
-6T 的更新包里带着闭源的第三方固件（标记里写的是 `firmware-oneplus-sdm845`），没有再分发的许可，所以更新服务器把这样的包标成受限：`latest.json` 里写 `"restricted": true`，包只给证明了自己是我们的手机的设备，别的请求一律 403、一个字节也不给（服务器那一侧在不开源的仓库里，63（内部文档））。证明用设备认证，和防盗的绑定、推送网关一样：手机的设备证书是 Kario 自己的 Ed25519 加 SM2 格式，不是 X.509，TLS 又在网关上就结束了，用不上 TLS 客户端证书。手机这样拿令牌（`ota` 包里是两边共用的常量、随机数和请求的格式）：
+6T 的更新包里带着闭源的第三方固件（标记里写的是 `firmware-oneplus-sdm845`），没有再分发的许可，所以更新服务器把这样的包标成受限：`latest.json` 里写 `"restricted": true`，包只给证明了自己是我们的手机的设备，别的请求一律 403、一个字节也不给（服务器那一侧在不开源的仓库里，63（内部文档））。2026-12-19 起默认的 6T 镜像不带这个固件（开机时读手机自己分区里的那份，[39](39-oneplus-6t.md) §10.1，**未上真机**），这样构建的更新包不用受限，只有 `fajita-closedfw.yml` 的开发镜像的包还带着；服务器那一侧怎么标在不开源的仓库里，这里没改。证明用设备认证，和防盗的绑定、推送网关一样：手机的设备证书是 Kario 自己的 Ed25519 加 SM2 格式，不是 X.509，TLS 又在网关上就结束了，用不上 TLS 客户端证书。手机这样拿令牌（`ota` 包里是两边共用的常量、随机数和请求的格式）：
 
 1. 向包所在的服务器（包的地址去掉包名，kario-otasrv 就在那里）`POST /v1/bundle/challenge`，拿到一个只能用一次、5 分钟内有效的挑战（`ota.BundleChallenge`）。
 2. 密钥服务为应用 `system.ota-bundle` 做设备认证（`ota.BundleApp`），随机数是 `hex(SHA-256("kario-bundle/1\n" + 挑战 + "\n" + 包名))`（`ota.BundleNonce`）。装着的应用拿不到这份认证：`system.` 开头的应用 ID 不让安装（商店、开发连接、`kario run` 都拒），镜像里也没有；应用只能经 Shell 要认证，Shell 填的是应用自己的 ID；密钥服务的套接字只有系统用户能连（`SocketMode=0600`，沙盒的自检里有「直接连密钥服务」这一项）。所以密钥服务不用改。

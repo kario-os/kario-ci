@@ -196,7 +196,7 @@ func TestDeleteLeavesTheFocusAfterIt(t *testing.T) {
 		s.start()
 		s.until("the album in the grid", func() bool {
 			grid, ok := s.screen("list")
-			return ok && grid.Title == tr.T("Gallery (%d)", len(all))
+			return ok && grid.Title == tr.T("Pictures (%d)", len(all))
 		})
 		v := slices.IndexFunc(all, func(it ui.MediaItem) bool { return it.Kind == ui.MediaVideo })
 		s.open(all, v, "play:"+all[v].ID)

@@ -182,6 +182,7 @@ var capTypes = map[string][2]string{
 	"CapSEClose":        {"SECloseArgs", "{ ok: boolean }"},
 	"CapSettingsSet":    {"SettingArgs", "unknown"},
 	"CapSystemUpdate":   {"UpdateArgs", "unknown"},
+	"CapSystemLicenses": {"LicensesArgs | undefined", "Licenses"},
 	"CapWifiState":      {"undefined", "WifiState"},
 	"CapWifiSet":        {"WifiArgs", "unknown"},
 	"CapWifiConnect":    {"WifiArgs", "unknown"},

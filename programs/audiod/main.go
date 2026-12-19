@@ -406,7 +406,8 @@ func (d *daemon) handle(method string, params json.RawMessage) (any, error) {
 	case svc.AudioState:
 		streams := append(m.State(), rec.streams()...)
 		mono, balance := m.Channels()
-		st := map[string]any{"streams": streams, "route": m.Route(), "sink": d.out.Name(), "frames": m.Frames, "mono": mono, "balance": balance, "run": m.Run}
+		st := map[string]any{"streams": streams, "route": m.Route(), "sink": d.out.Name(), "frames": m.Frames, "mono": mono, "balance": balance, "run": m.Run,
+			"volumes": m.Volumes()}
 		// No sound device: the mixer runs on, its output lost.
 		if e := d.play.sink.failure(); e != "" {
 			st["sink_error"] = e

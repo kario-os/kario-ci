@@ -352,8 +352,10 @@ func (s *Server) attest(w http.ResponseWriter, r *http.Request) {
 	case "":
 	case keystore.AlgSM2:
 		attest = keystore.AttestForSM2
+	case keystore.AlgP256:
+		attest = keystore.AttestForP256
 	default:
-		fail(w, http.StatusBadRequest, fmt.Errorf("alg %q: none (Ed25519) or %s", req.Alg, keystore.AlgSM2))
+		fail(w, http.StatusBadRequest, fmt.Errorf("alg %q: none (Ed25519), %s or %s", req.Alg, keystore.AlgSM2, keystore.AlgP256))
 		return
 	}
 	if !s.gate(w) {

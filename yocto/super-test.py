@@ -513,7 +513,7 @@ class SlotInit(unittest.TestCase):
         for d in (self.bin, self.lib, self.etc, os.path.join(self.dir, "proc"), os.path.join(self.dir, "state"),
                   os.path.join(self.dir, "root")):
             os.makedirs(d)
-        for name in ("slot-abl", "slot-super", "slot-avb", "slot-choose", "rescue"):
+        for name in ("slot-abl", "slot-super", "slot-avb", "slot-choose", "rescue", "fw-parts"):
             if os.path.exists(os.path.join(OTA, name)):
                 os.symlink(os.path.join(OTA, name), os.path.join(self.lib, name))
         os.symlink(WIPE, os.path.join(self.lib, "data-wipe"))

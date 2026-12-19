@@ -485,6 +485,8 @@ type Core struct {
 	// outer, lid: a flip's outer display and lid (outer.go, lid.go).
 	outer outerState
 	lid   lidState
+	// sos: the power key's SOS (sos.go).
+	sos sosState
 	// focusApp: the app updateFocus last spoke to.
 	focusApp *App
 	// powerKey: the board has its own power key (the end key is not it).

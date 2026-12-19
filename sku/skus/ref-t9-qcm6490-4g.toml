@@ -7,6 +7,15 @@ display = "dmt028"
 keypad = "t9-v1"
 memory = "4g"
 product = "ref"
+# The web view (yocto/kas/webview.yml): the browser, which a 4 GB phone
+# has (14-tui-route-and-app-framework.md §5: its pages up to 1280 MB, an
+# app's 768 MB), and the apps' web pages. Pages are composed on the Adreno
+# 643 into buffers handed over by DMA-BUF; where that path does not start
+# (no zap shader signed for the module, so no GPU; Mesa on its software
+# rasterizer) phone-webview says why and llvmpipe composes them, frames
+# through shared memory. Not run on a board (46-qcm6490-checklist.md §5.5).
+web = true
+web_gpu = true
 
 # The battery (28-battery.md §13.1): the least cell the design takes (the
 # owner, 2026-12-05: 24-sku-framework.md §9.6) and its target, a week of

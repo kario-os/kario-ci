@@ -16,6 +16,11 @@ the Shell and phone-webview would have said.
   it fails without the Shell's line, and with the page on the screen.
 - qemu-web.sh boots with phone.gui-console, names the debug runs' words,
   and gui-console relays both logs and writes cores only to the disk named.
+- qemu-web.sh's selftest run selects the chat part's cases up to its last
+  require-webview one and no other, each by the shortest start of its name
+  no other case's has (metacharacters escaped); with runqemu's and
+  qemu-selftest.sh's words the kernel keeps all of its command line, at the
+  script's limit too, and an expression over the limit stops the run.
 - The guest's processor: gui-console prints the Features words of a 6T's
   /proc/cpuinfo once, and that line passes the drive's check; one with
   asimddp (QEMU's models with the dot product), one without a word of the
@@ -34,6 +39,13 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRIVE = os.path.join(HERE, "qemu-web-drive.py")
 FW = os.path.join(HERE, "meta-phone", "recipes-phone", "phone-fw", "files")
+# runqemu's words before the image's (QB_KERNEL_CMDLINE_APPEND, its leading
+# space dropped) and between them and qemu-selftest.sh's (poky's qemuarm64's
+# own), booting the web test's image (8 GiB; 473 bytes with the hex's name,
+# 2026-12-19), and the bytes of a command line the kernel keeps (arm64's
+# COMMAND_LINE_SIZE less the NUL).
+RUNQEMU = "root=/dev/vda rw  mem=8192M ip=dhcp console=ttyAMA0 ", " swiotlb=0 "
+CMDLINE_MAX = 2047
 W, H = 40, 80
 USB = b"[  412.118203] usb 1-1: new full-speed USB device number 3 using xhci-hcd"
 with open(os.path.join(HERE, "..", "webview", "locale", "zh-Hans.json"), encoding="utf-8") as f:
@@ -141,8 +153,75 @@ def load(tmp, run, **machine):
     return g, m, clock
 
 
+def web_cases(sh, scripts):
+    """qemu-web.sh's selftest expression for these scripts: its exit code, the
+    expression in hex and decoded, what it said."""
+    code = re.search(r"<<-'EOF'\n(.*?)\n\t*EOF\n", sh, re.S).group(1)
+    code = "\n".join(l.lstrip("\t") for l in code.split("\n"))
+    p = subprocess.run([sys.executable, "-", *scripts], input=code, capture_output=True, text=True)
+    out = p.stdout.strip()
+    return p.returncode, out, bytes.fromhex(out).decode() if p.returncode == 0 else "", code, p.stderr
+
+
+def selection(failures):
+    """The selftest run's cases and its kernel command line (qemu-web.sh)."""
+    with open(os.path.join(HERE, "qemu-web.sh"), encoding="utf-8") as f:
+        sh = f.read()
+    scripts = [os.path.join(HERE, "..", "shell", n) for n in ("selftest.script", "cts.script", "fdstore.script")]
+    names, chat, part, last = [], [], None, 0
+    for i, path in enumerate(scripts):
+        with open(path, encoding="utf-8") as f:
+            for line in f.read().split("\n"):
+                if line.startswith("#part "):
+                    part = line.split()[1]
+                elif line.startswith("== "):
+                    names.append(line[3:])
+                    if i == 0 and part == "chat":
+                        chat.append(line[3:])
+                elif i == 0 and part == "chat" and line.strip() == "require-webview":
+                    last = len(chat)
+    rc, hexed, expr, code, said = web_cases(sh, scripts)
+    if rc != 0:
+        failures.append(f"qemu-web.sh's selftest expression: exit {rc}: {said}")
+        return
+    picked = {n for n in names if re.match(expr, n)}
+    if not last or picked != set(chat[:last]):
+        failures.append(f"qemu-web.sh's selftest expression {expr!r}: also {sorted(picked - set(chat[:last]))}, "
+                        f"not {sorted(set(chat[:last]) - picked)}")
+    with open(os.path.join(HERE, "qemu-selftest.sh"), encoding="utf-8") as f:
+        params = re.search(r'params="([^"$]*)\$\{only:\+ phone\.selftest-only=\$only\}', f.read()).group(1)
+    with open(os.path.join(HERE, "kas", "phone-qemuarm64.yml"), encoding="utf-8") as f:
+        append = re.search(r'QB_KERNEL_CMDLINE_APPEND:append:qemuarm64 = "([^"]*)"', f.read()).group(1)
+    words = len(f"{RUNQEMU[0]}{append.strip()}{RUNQEMU[1]}{params} phone.selftest-only=".encode())
+    limit = re.search(r"^LIMIT = (\d+)$", code, re.M)
+    if words + len(hexed) > CMDLINE_MAX or not limit or words + int(limit.group(1)) > CMDLINE_MAX:
+        failures.append(f"the selftest run's kernel command line: {words} bytes and the expression's {len(hexed)}, "
+                        f"at most {limit and limit.group(1)}; the kernel keeps {CMDLINE_MAX}")
+    with tempfile.TemporaryDirectory() as tmp:
+        made = [os.path.join(tmp, n) for n in ("selftest.script", "cts.script", "fdstore.script")]
+
+        def run(selftest):
+            with open(made[0], "w", encoding="utf-8") as f:
+                f.write(selftest)
+            for path in made[1:]:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("#part cts\n== alpha three\n")
+            return web_cases(sh, made)
+
+        rc, _, expr, _, said = run("#part chat\n== alpha one\n== alpha two\nrequire-webview\n== beta\nrequire-webview\n"
+                                   "== x(1)\nrequire-webview\n== gamma\n#part other\n== x(2)\n")
+        if rc != 0 or expr != r"^alpha o|^alpha tw|^b|^x\(1":
+            failures.append(f"a made-up selftest's web cases: exit {rc}, {expr!r} {said}")
+        long = "a" * 60
+        rc, hexed, _, _, said = run("#part chat\n" + "".join(f"== {long}{i:02d}y\nrequire-webview\n" for i in range(20))
+                                    + "#part other\n" + "".join(f"== {long}{i:02d}z\n" for i in range(20)))
+        if rc == 0 or hexed or "hex characters, over " not in said:
+            failures.append(f"an expression over the limit: exit {rc}, {len(hexed)} hex characters, {said!r}")
+
+
 def main():
     failures = []
+    selection(failures)
 
     def check(what, got, want):
         if got != want:

@@ -170,6 +170,7 @@ var CTSScript string
 //	                        stop it; 0: as usual again
 //	require-sim-outputs     skip the case unless phone-audiod takes stand-in devices (--sim-outputs)
 //	audio-channels mono|stereo <balance> [ms]   wait until phone-audiod plays mono or stereo with that balance
+//	audio-volume <category> <level> [ms]   wait until phone-audiod's mixer has the category at that volume
 //	audio-output plug <id> wired|usb|bluetooth [mic] [hw] [<name>] | audio-output unplug <id>   a stand-in
 //	                        device plugged in or pulled out (phone-audiod's output.sim; hw: its own volume)
 //	audio-output pick <id>|auto   choose media's output as the picker does
@@ -272,7 +273,7 @@ var CTSScript string
 //	require-netfw           skip the case without the per-app firewall (root)
 //	require-webview         skip the case without the web view (phone-webview and a pixel renderer)
 //	require-browser         skip the case without the browser, or on a phone with too little memory for it (under
-//	                        4 GB, docs/14 §5: launched, it reads links only)
+//	                        4 GB, docs/14 §5: launched, it reads links only; the skip says "no browser: " and why)
 //	require-web-mp4 <state>...   skip the case unless the web view's MP4 pages are in one of these states (web-mp4)
 //	phone-memory <MB>|real  the browser goes by MB as the phone's memory (whether it is on the menu, opens or reads
 //	                        links only); real: by the phone's own again
@@ -617,6 +618,8 @@ var CTSScript string
 //	outer-mode idle|ring|call|alarm|off [ms]   wait until the outer display shows that (outer.go's modes)
 //	call-route speaker|earpiece [ms]   wait until the Shell has heard that audiod took the call's sound there (the
 //	                        dialer shows its speaker on before it is)
+//	sos countdown|calling <number>|none [ms]   wait until the power key's SOS (sos.go) shows its countdown, has the
+//	                        call to number up (dialled, ringing or answered) or neither
 //	buttons-only on|off     the phone's keys are its power and volume keys, no keyboard (on), or as the renderer says (off)
 //	sku-touch on|off|none   the SKU's display has a touchscreen, as the OnePlus 6T's (on), none, as the developer
 //	                        machine's (none: on the emulator, whose SKU has one), or as the SKU says (off)
@@ -739,7 +742,8 @@ var CTSScript string
 //	scan-tries <n> [ms]     wait until the open scan has decoded n frames
 //	scan-report             print PHONE-SCAN with the camera and the decoder's tries, reads and times
 //	setting <key> <value> [<text>]   change a system setting (developer_mode 1; app_data_limit 0 com.phone.browser;
-//	                        lock_pin 1 raises the system's screen for a new PIN, as Settings does)
+//	                        lock_pin 1 raises the system's screen for a new PIN, as Settings does, and
+//	                        developer_mode 1 the one for the lock-screen PIN where one is set)
 //	pkg-tamper <app-id> <file>   append a byte to a file of an installed package
 //	pkg-build <example> <app-id> <file> [tamper]   sign share/phone/examples/<example> with the
 //	                        development store into <file> in the app's data dir (tamper: then flip a byte)
@@ -1864,6 +1868,9 @@ func (r *Runner) Run(script string) bool {
 		}
 		if cmd == "require-browser" {
 			b := r.C.appByID(appBrowser)
+			if b != nil && r.C.browserHeld(b) && !skipping {
+				why = "no browser: " + r.C.browserHeldText()
+			}
 			skipping = skipping || b == nil || r.C.browserHeld(b)
 			continue
 		}
@@ -2821,6 +2828,23 @@ func (r *Runner) step(cmd, arg string) error {
 			}
 			return fmt.Errorf("the outer display still shows %q:\n%s", text, shown)
 		}
+	case "sos":
+		// sos countdown|calling <number>|none [ms]: waits for the SOS's state.
+		f := strings.Fields(arg)
+		n := map[bool]int{true: 2, false: 1}[len(f) > 0 && f[0] == "calling"]
+		if len(f) < n || len(f) > n+1 {
+			return errors.New("sos countdown|calling <number>|none [ms]")
+		}
+		want, ms := strings.Join(f[:n], " "), 5000
+		if len(f) > n {
+			var err error
+			if ms, err = strconv.Atoi(f[n]); err != nil {
+				return errors.New("sos countdown|calling <number>|none [ms]")
+			}
+		}
+		if _, ok := r.waitFor(func(string) bool { return r.C.sosStage() == want }, ms); !ok {
+			return fmt.Errorf("the SOS is at %q, not %q", r.C.sosStage(), want)
+		}
 	case "call-route":
 		want, ms := lastNum(strings.TrimSpace(arg), 5000)
 		want = strings.TrimSpace(want)
@@ -3359,7 +3383,7 @@ func (r *Runner) step(cmd, arg string) error {
 		want := func(streams []audio.Stream) bool {
 			if idle {
 				for _, s := range streams {
-					if s.State == ui.PlayPlaying && s.Category != audio.Notify {
+					if s.State == ui.PlayPlaying && s.Category != audio.Notify && s.Category != audio.Speech {
 						return false
 					}
 				}
@@ -3480,15 +3504,20 @@ func (r *Runner) step(cmd, arg string) error {
 		if ok, err := r.C.appNetSetting(args); ok {
 			return err
 		}
-		// As Settings asks: lock_pin raises the system's PIN screen, which
-		// the script then types into.
+		// As Settings asks: lock_pin, and developer_mode 1 with a
+		// lock-screen PIN set, raise the system's PIN screen, which the
+		// script then types into.
 		logged := func(err error) {
 			if err != nil {
 				r.C.log.Printf("selftest: setting %s: %v", args.Key, err)
 			}
 		}
-		if r.C.securitySetting(args, logged) || r.C.oemSetting(args, logged) {
+		if r.C.securitySetting(args, logged) || r.C.oemSetting(args, logged) || r.C.devModeSetting(args, logged) {
 			return nil
+		}
+		var sosErr error
+		if r.C.sosSetting(args, func(err error) { sosErr = err }) {
+			return sosErr
 		}
 		return r.C.settingsSet(f[0], v)
 	case "pkg-tamper":
@@ -3556,6 +3585,29 @@ func (r *Runner) step(cmd, arg string) error {
 			return r.C.audioRPC(svc.AudioState, nil, &st) == nil && st.Mono == (f[0] == "mono") && math.Abs(st.Balance-want) < 1e-9
 		}, ms); !ok {
 			return fmt.Errorf("phone-audiod plays mono %v, balance %v", st.Mono, st.Balance)
+		}
+	case "audio-volume":
+		f := strings.Fields(arg)
+		if len(f) < 2 || len(f) > 3 {
+			return errors.New("usage: audio-volume <category> <level> [ms]")
+		}
+		want, err := strconv.ParseFloat(f[1], 64)
+		if err != nil {
+			return err
+		}
+		ms := 5000
+		if len(f) == 3 {
+			if ms, err = strconv.Atoi(f[2]); err != nil {
+				return err
+			}
+		}
+		var st struct {
+			Volumes map[string]float64 `json:"volumes"`
+		}
+		if _, ok := r.waitFor(func(string) bool {
+			return r.C.audioRPC(svc.AudioState, nil, &st) == nil && math.Abs(st.Volumes[f[0]]-want) < 1e-9
+		}, ms); !ok {
+			return fmt.Errorf("phone-audiod's %s volume is %v", f[0], st.Volumes[f[0]])
 		}
 	case "spoken":
 		text, ms := lastNum(strings.TrimSpace(arg), 5000)

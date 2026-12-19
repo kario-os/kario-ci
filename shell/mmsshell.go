@@ -5,13 +5,13 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"image"
 	"image/gif"
 	"os"
 	"strings"
 	"time"
 
 	cv "github.com/kario-os/kario/canvas"
+	"github.com/kario-os/kario/media/imgfmt"
 	"github.com/kario-os/kario/svc"
 	"github.com/kario-os/kario/ui"
 )
@@ -158,15 +158,16 @@ func (c *Core) smsImportParts(m ui.SMS, done func()) {
 	tried()
 }
 
-// libraryPicture is a picture as the library takes it: PNG and JPEG as
-// they are, a GIF's first frame as PNG.
+// libraryPicture is a picture as the library takes it: a GIF's first
+// frame as PNG, any other (PNG, JPEG, HEIC, AVIF, WebP, BMP) as it is, for
+// the library to check.
 func libraryPicture(raw []byte) ([]byte, error) {
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
+	if imgfmt.Sniff(raw) != imgfmt.GIF {
+		return raw, nil
+	}
+	cfg, err := gif.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
-	}
-	if format != "gif" {
-		return raw, nil
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxPhotoSide || cfg.Height > maxPhotoSide {
 		return nil, errors.New("picture too large")

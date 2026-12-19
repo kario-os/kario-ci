@@ -312,3 +312,36 @@ func TestWebFrameGPU(t *testing.T) {
 		t.Errorf("no /proc: %q", got)
 	}
 }
+
+// Frames by DMA-BUF (webview/gpu.h) can only have been drawn on the GPU:
+// with a device open the line says so whatever its driver counts
+// (virtio_gpu, QEMU's, counts no time), with the time where it does.
+func TestWebFrameGPUDmabuf(t *testing.T) {
+	bin := buildFrameStats(t)
+	webview := procEntry{comm: "phone-webview", ppid: 0, fds: map[string]string{"0": "/dev/null"}}
+	web := func(fds, info map[string]string) procEntry {
+		fds["0"], fds["3"] = "/dev/null", "socket:[4400]"
+		return procEntry{comm: "WPEWebProcess", ppid: 1, fds: fds, info: info}
+	}
+	render := map[string]string{"5": "/dev/dri/renderD128"}
+	for _, c := range []struct {
+		what  string
+		procs map[int]procEntry
+		want  string
+	}{
+		{"msm counting", map[int]procEntry{1: webview, 7: web(render, map[string]string{"5": msmInfo(4, 1520000000)})},
+			"composed on the GPU (frames by DMA-BUF): WPEWebProcess 7 has /dev/dri/renderD128 open (msm, 1520 ms of GPU time so far)"},
+		{"msm, no time yet", map[int]procEntry{1: webview, 7: web(map[string]string{"5": "/dev/dri/renderD128"}, map[string]string{"5": msmInfo(4, 0)})},
+			"composed on the GPU (frames by DMA-BUF): WPEWebProcess 7 has /dev/dri/renderD128 open (msm, 0 ms of GPU time so far)"},
+		{"virtio_gpu", map[int]procEntry{1: webview, 7: web(map[string]string{"5": "/dev/dri/renderD128"}, map[string]string{"5": "drm-driver:\tvirtio_gpu\ndrm-client-id:\t3\n"})},
+			"composed on the GPU (frames by DMA-BUF): WPEWebProcess 7 has /dev/dri/renderD128 open (virtio_gpu, which counts no GPU time)"},
+		{"no device", map[int]procEntry{1: webview, 7: web(map[string]string{}, nil)},
+			"composed on: not known (frames by DMA-BUF, but no web process has a GPU device open)"},
+		{"no web process", map[int]procEntry{1: webview}, "composed on: not known (no web process)"},
+	} {
+		got := runFrameStats(t, bin, "", "gpu", fakeProcRoot(t, c.procs), "1", "dmabuf")
+		if len(got) != 1 || got[0] != c.want {
+			t.Errorf("%s: %q, want %q", c.what, got, c.want)
+		}
+	}
+}

@@ -56,7 +56,7 @@ power_key = true    # the side key: pm8941_pwrkey
 nfc = "netlink"
 # Still to confirm on the phone (tools/phone-chroot's facts step lists what
 # it finds for each):
-unverified = ["gnss", "ims", "nfc", "leds.torch", "display.panel", "display.inset", "display.touchscreen", "input.buttons", "input.sound_switch", "partitions.part", "rtc.offset", "watchdog.reboot", "watchdog.runtime", "watchdog.pretimeout", "audio.quiet_controls", "audio.call_controls"]
+unverified = ["gnss", "ims", "nfc", "leds.torch", "display.panel", "display.inset", "display.touchscreen", "input.buttons", "input.sound_switch", "partitions.part", "partitions.firmware", "rtc.offset", "watchdog.reboot", "watchdog.runtime", "watchdog.pretimeout", "audio.quiet_controls", "audio.call_controls"]
 
 # The torch (hal/led), the white flash LED above.
 [leds]
@@ -108,6 +108,23 @@ part = [
     { name = "vendor", ab = true, role = "android" },
     { name = "frp", role = "android" },
     { name = "devinfo", role = "android" },
+]
+# Where the phone keeps its coprocessors' firmware (39-oneplus-6t.md §10):
+# Android's vendor/firmware, then the modem partition's image/ (the
+# modem's, the DSPs', Venus', IPA's and the GPU's zap shader, in the order
+# Android's ueventd looks), Bluetooth's image/ (the NVM file the device
+# tree names under qca/OnePlus/enchilada; the ROM patch under qca, newer
+# than linux-firmware's), and the speaker amplifier's settings, which the
+# TFA98xx driver asks for by name alone. The image built without the
+# firmware package links them at boot (phone-initramfs' fw-parts). What
+# each holds on an OxygenOS 11.1.2.2 phone is still to be listed
+# (45-6t-checklist.md §14.135).
+firmware = [
+    { part = "vendor", dir = "firmware", into = "qcom/sdm845/OnePlus/enchilada" },
+    { part = "modem", dir = "image", into = "qcom/sdm845/OnePlus/enchilada" },
+    { part = "bluetooth", dir = "image", into = "qca/OnePlus/enchilada" },
+    { part = "bluetooth", dir = "image", into = "qca" },
+    { part = "vendor", dir = "firmware", into = ".", files = ["tfa98xx.cnt"] },
 ]
 
 # The PMIC's RTC (PM8998, rtc-pm8xxx) is read-only on mainline: the device

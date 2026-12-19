@@ -8,6 +8,7 @@ import base64
 import bz2
 import contextlib
 import gzip
+import hashlib
 import io
 import json
 import lzma
@@ -213,6 +214,35 @@ class Fake:
         self.sources = default_sources()
         self.rootfs_files = {"etc/passwd": b"root:x:0:0:root:/home/root:/bin/sh\n"}
         self.initramfs_files = {"init": b"#!/bin/sh\n", "etc": None}
+        # The NOTICE files of recipes (by their names in deploy/licenses);
+        # whether phone-licenses.bbclass wrote its index beside each
+        # recipe's texts and the image's file, and a change to that file's
+        # index and texts.
+        self.notices = {"openssl": {"NOTICE": b"OpenSSL's NOTICE\n"}}
+        self.meta, self.phone_licenses = True, True
+        self.edit_licences = lambda index, texts: None
+
+    def licences_zip(self):
+        """The image's file as phone-licenses.py writes it: each package of
+        the image and the initramfs with its recipe's COPYING and NOTICE
+        files, a CLOSED one by its licence's name alone."""
+        index, texts = {}, {}
+        for p, r, lic, _ in self.rootfs + (self.initramfs or []):
+            held = "CLOSED" in lic
+            files = [] if held else [("COPYING", f"the licence of {r}\n".encode())] + sorted(self.notices.get(r, {}).items())
+            for name, data in files:
+                texts["texts/" + hashlib.sha256(data).hexdigest()] = data
+            index.setdefault(p, {"name": p, "version": "1", "recipe": r, "license": lic, "withheld": held,
+                                 "files": [{"name": n, "text": "texts/" + hashlib.sha256(data).hexdigest(),
+                                            "notice": n != "COPYING"} for n, data in files]})
+        index = sorted(index.values(), key=lambda e: e["name"])
+        self.edit_licences(index, texts)
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("index.json", json.dumps({"packages": index}))
+            for name, data in sorted(texts.items()):
+                z.writestr(name, data)
+        return out.getvalue()
 
     def build(self):
         """Writes it all; the image's directory of deploy/licenses."""
@@ -220,6 +250,15 @@ class Fake:
             d = os.path.join(self.licenses, arch or self.arch, pn)
             write(os.path.join(d, "recipeinfo"), f"LICENSE: {licence}\nPR: r0\nPV: {version}\n")
             write(os.path.join(d, "COPYING"), f"the licence of {pn}\n")
+            for name, data in self.notices.get(pn, {}).items():
+                write(os.path.join(d, name), data)
+            if self.meta:
+                write(os.path.join(d, sourcepkg.PHONE_LICENSES_META), json.dumps(
+                    {"files": {"COPYING": "COPYING"}, "notices": sorted(self.notices.get(pn, {})), "texts": True}))
+        if self.phone_licenses:
+            self.rootfs_files["usr/share/phone/licenses.zip"] = self.licences_zip()
+        else:
+            self.rootfs_files.pop("usr/share/phone/licenses.zip", None)
         # deploy/licenses' generic texts may be links kas-container made.
         common = os.path.join(self.work, "layers", "common-licenses", "GPL-2.0-only")
         write(common, "GNU GENERAL PUBLIC LICENSE Version 2\n")
@@ -321,9 +360,9 @@ class SourcepkgTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.fake.release)), sorted([
             "license.manifest", "initramfs-license.manifest", "licenses.tar.gz", os.path.basename(path),
             "config-qemuarm64.txt"]))
-        for name in ("release", "sources", "recipes", "closed", "tar keys", "image keys"):
+        for name in ("release", "sources", "recipes", "closed", "tar keys", "image keys", "notices"):
             self.assertRow(out, "ok", name)
-        self.assertIn(f"sourcepkg: {QEMU} passes 6 checks", out)
+        self.assertIn(f"sourcepkg: {QEMU} passes 7 checks", out)
         got = members(path)
         index = got[f"{top}/index.tsv"].decode().splitlines()
         self.assertEqual(index[0], "recipe\tversion\tlicense\tfiles\tbuild")
@@ -390,7 +429,7 @@ class SourcepkgTest(unittest.TestCase):
         self.assertRow(out, "FAIL", "sources", re.escape(
             "no sources in kario-qemuarm64-sources.tar of 1 recipe(s) of GPL or LGPL packages: "
             "busybox (busybox, busybox-syslog: GPL-2.0-only; GPL-2.0-only & bzip2-1.0.6)"))
-        self.assertIn(f"sourcepkg: {QEMU} fails 1 of 6 checks", out)
+        self.assertIn(f"sourcepkg: {QEMU} fails 1 of 7 checks", out)
 
     def test_a_recipe_of_the_initramfs_alone_needs_its_sources(self):
         del self.fake.sources["cryptsetup"]
@@ -497,7 +536,7 @@ class SourcepkgTest(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertRow(out, "FAIL", "recipes", re.escape(
             "no archive of the recipe of 2 recipe(s) in kario-qemuarm64-sources.tar: busybox, gcc-source-15.2.0"))
-        self.assertIn(f"sourcepkg: {QEMU} fails 1 of 6 checks", out)
+        self.assertIn(f"sourcepkg: {QEMU} fails 1 of 7 checks", out)
 
     def test_an_archive_of_a_recipe_taken_out_of_the_tar_or_without_its_recipe_fails(self):
         self.fake.sources["glibc"]["build"] = {"meta/classes-global/base.bbclass": b"addtask build\n"}
@@ -590,7 +629,7 @@ class SourcepkgTest(unittest.TestCase):
                     "files of layers that are not public (PHONE_SOURCES_LAYERS) in the archives of the recipes: "
                     f"{acme}/classes-global/acme-flags.bbclass (layer {acme}; busybox, glibc), "
                     f"{acme}/recipes-core/busybox/busybox_%.bbappend (layer {acme}; busybox)") + "$")
-                self.assertIn(f"sourcepkg: {QEMU} fails 1 of 6 checks", out)
+                self.assertIn(f"sourcepkg: {QEMU} fails 1 of 7 checks", out)
 
     def test_an_archive_without_its_public_layers_named_fails(self):
         # The class before PHONE_SOURCES_LAYERS packed every layer's files.
@@ -756,6 +795,87 @@ class SourcepkgTest(unittest.TestCase):
         rc, out = self.collect()
         self.assertEqual(rc, 1, out)
         self.assertRow(out, "FAIL", "image keys", re.escape("kernel-devsrc (the kernel's build tree) in "))
+
+    def test_the_image_lists_every_package_with_the_apache_notices(self):
+        rc, out = self.collect()
+        self.assertEqual(rc, 0, out)
+        self.assertRow(out, "ok", "notices", re.escape(
+            "/usr/share/phone/licenses.zip of build/tmp/deploy/images/qemuarm64/phone-image-qemuarm64.rootfs.ext4 (")
+            + r"[0-9.]+ (bytes|KiB), 8 texts\) " + re.escape(
+            "lists all 9 packages of the images, with the NOTICE files of 1 Apache-2.0 recipe(s) (openssl); "
+            "1 by their licence's name alone (firmware-foo)") + "$")
+
+    # A build before phone-licenses.bbclass (picotts' NOTICE, which its
+    # LIC_FILES_CHKSUM names, was on no image): no file in the image and no
+    # index beside the texts.
+    def test_an_image_without_the_file_fails_naming_the_notices(self):
+        self.fake.meta = self.fake.phone_licenses = False
+        rc, out = self.collect()
+        self.assertEqual(rc, 1, out)
+        self.assertRow(out, "FAIL", "notices", re.escape(
+            "phone-image-qemuarm64.rootfs.ext4 has no /usr/share/phone/licenses.zip: neither the NOTICE files of openssl "
+            "(Apache-2.0) nor any licence is on the phone; no phone-licenses.json in the licence directories of openssl "
+            "(phone-licenses.bbclass): their sources were not looked through for NOTICE files") + "$")
+        self.assertIn(f"sourcepkg: {QEMU} fails 1 of 7 checks", out)
+        os.remove(os.path.join(self.fake.licenses, TUNE, "openssl", "NOTICE"))
+        rc, out = self.check()
+        self.assertRow(out, "FAIL", "notices", re.escape("has no /usr/share/phone/licenses.zip: no licence is on the phone;"))
+
+    # A NOTICE of the source the class copied (or another one where the
+    # file has an older one) must be in the file too.
+    def test_a_notice_not_in_the_file_fails(self):
+        def drop(index, texts):
+            for e in index:
+                e["files"] = [f for f in e["files"] if not f["notice"]]
+        self.fake.edit_licences = drop
+        rc, out = self.collect()
+        self.assertEqual(rc, 1, out)
+        self.assertRow(out, "FAIL", "notices", re.escape("openssl's NOTICE file(s) not in it: NOTICE for libssl3") + "$")
+        write(os.path.join(self.fake.licenses, TUNE, "openssl", "notice_crypto_NOTICE.txt"), "a part's\n")
+        rc, out = self.check()
+        self.assertRow(out, "FAIL", "notices", re.escape(
+            "not in it: NOTICE for libssl3, notice_crypto_NOTICE.txt for libssl3") + "$")
+
+    def test_a_package_not_listed_or_an_apache_one_withheld_fails(self):
+        def edit(index, texts):
+            index[:] = [e for e in index if e["name"] != "cryptsetup"]
+            for e in index:
+                if e["name"] == "libssl3":
+                    e["withheld"], e["files"] = True, []
+        self.fake.edit_licences = edit
+        rc, out = self.collect()
+        self.assertEqual(rc, 1, out)
+        self.assertRow(out, "FAIL", "notices", re.escape(
+            "1 package(s) of the images not in its index: cryptsetup; "
+            "openssl's NOTICE file(s) not in it: NOTICE for libssl3 (its texts withheld)") + "$")
+
+    def test_an_empty_index_fails(self):
+        self.fake.edit_licences = lambda index, texts: index.clear()
+        rc, out = self.collect()
+        self.assertEqual(rc, 1, out)
+        self.assertRow(out, "FAIL", "notices", re.escape(
+            "9 package(s) of the images not in its index: busybox, busybox-syslog, cryptsetup, firmware-foo, "
+            "glibc-binary-localedata-en-us, kernel-module-foo, libc6, libgcc1, libssl3; no Apache-2.0 package of openssl in its index") + "$")
+
+    # A tune's architecture has hyphens in deploy/licenses (QCM6490's
+    # cortexa76-cortexa55) and underscores in the image's package listing,
+    # as RPM names it: its recipes' texts and NOTICE files are found.
+    def test_a_tune_with_hyphens(self):
+        tune = "cortexa76-cortexa55"
+        self.fake.recipes = {pn: (v, lic, tune if a == TUNE else a) for pn, (v, lic, a) in self.fake.recipes.items()}
+        for name in ("rootfs", "initramfs"):
+            setattr(self.fake, name, [(p, r, lic, tune.replace("-", "_") if a == TUNE else a)
+                                      for p, r, lic, a in getattr(self.fake, name)])
+        rc, out = self.collect()
+        self.assertEqual(rc, 0, out)
+        self.assertRow(out, "ok", "release", re.escape("the licence texts of all 9 recipes"))
+        self.assertRow(out, "ok", "notices", re.escape("with the NOTICE files of 1 Apache-2.0 recipe(s) (openssl)"))
+
+    def test_a_recipe_without_the_classs_index_fails(self):
+        self.fake.meta = False
+        rc, out = self.collect()
+        self.assertEqual(rc, 1, out)
+        self.assertRow(out, "FAIL", "notices", re.escape(": no phone-licenses.json in the licence directories of openssl"))
 
     def test_a_recipe_without_licence_texts_fails(self):
         self.fake.build()

@@ -99,10 +99,11 @@ type pathRule struct {
 // landlockRules are what Landlock lets p's process do beneath each path.
 func landlockRules(p Policy) []pathRule {
 	const device = unix.LANDLOCK_ACCESS_FS_READ_FILE | unix.LANDLOCK_ACCESS_FS_WRITE_FILE | unix.LANDLOCK_ACCESS_FS_IOCTL_DEV
-	var gpu, dri []string
+	var gpu, dri, gpuDevices []string
 	if p.GPU {
 		gpu, _ = filepath.Glob("/dev/dri/renderD*")
 		dri = []string{"/dev/dri"}
+		gpuDevices, _ = gpuSys()
 	}
 	var own []string
 	for _, pattern := range p.Devices {
@@ -116,6 +117,7 @@ func landlockRules(p Policy) []pathRule {
 	return []pathRule{
 		{gpu, device},
 		{dri, unix.LANDLOCK_ACCESS_FS_READ_DIR},
+		{gpuDevices, fsRead},
 		{own, device},
 		{p.Code, fsRead | fsExec},
 		{p.ReadOnly, fsRead},

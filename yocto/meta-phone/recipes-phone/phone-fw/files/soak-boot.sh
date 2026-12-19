@@ -318,7 +318,7 @@ restarted=$(grep -c 'exited (.*); restarting' /tmp/soak.out)
 {
 	echo "PHONE-SOAK-BEGIN"
 	echo "rounds: $said; script exit code $rc; service restarts $restarted; sampled every $every s"
-	echo "low memory: the Shell ended $(grep -c 'ending background app' /tmp/soak.out) background apps and the pages of $(grep -c 'ending the pages of background app' /tmp/soak.out), $(grep -c 'killed for its memory limit' /tmp/soak.out) apps were killed at their limit, the kernel's OOM killer acted $(dmesg | grep -c 'Out of memory') times"
+	echo "low memory: the Shell ended $(grep -c 'ending background app' /tmp/soak.out) background apps and the pages of $(grep -c 'ending the pages of background app' /tmp/soak.out), $(grep -c 'started again from its tombstone' /tmp/soak.out) started again from their tombstones, $(grep -c 'killed for its memory limit' /tmp/soak.out) apps were killed at their limit, the kernel's OOM killer acted $(dmesg | grep -c 'Out of memory') times"
 	memory "$csv" "$start" "$rest" "$after"
 	echo "$report"
 	grep -E 'FAIL|line [0-9]+' /tmp/soak.out | tail -20

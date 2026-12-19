@@ -73,7 +73,7 @@ func TestDoorOnHolidays(t *testing.T) {
 	// The Sunday after is a day off: the holiday's 9:00 tap (Office) counts.
 	w.at(mon.Add(6*day + 10*time.Minute))
 	w.tap(t, officeDoor, true, "Office")
-	st := w.must(svc.NFCState, nil).(ui.NFCState)
+	st := w.must(svc.NFCState, nil).(svc.NFCStateRes)
 	for _, c := range st.Cards {
 		if c.ID == home.ID && (len(c.Usual) != 1 || c.Usual[0] != ui.NFCHours{Weekend: true, From: 19 * 60, To: 21 * 60}) {
 			t.Fatalf("Home's usual hours %+v", c.Usual)

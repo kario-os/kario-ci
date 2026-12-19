@@ -102,9 +102,9 @@ func (p *app) backupScreen() ui.Screen {
 			sdk.Styled(ui.StyleDim, tr.T("The phone stays awake until it is done; the screen may go off."))}
 		return s
 	}
-	s.Actions = []ui.Action{{ID: "bk_new", Label: tr.T("Back up this phone"), Key: "b"}}
+	s.Actions = []ui.Action{{ID: "bk_new", Label: tr.T("Back up now"), Key: "b"}}
 	s.Body = []ui.Node{sdk.Styled(ui.StyleDim, tr.T("One file with the contacts kept on the phone, the messages, the call log, photos, videos, Files and the data of the apps that back up, encrypted with a passphrase you choose.")),
-		sdk.Button("bk_new", tr.T("Back up this phone"), "bk_new")}
+		sdk.Button("bk_new", tr.T("Back up now"), "bk_new")}
 	if st.Error != "" {
 		s.Body = append(s.Body, sdk.Styled(ui.StyleWarn, st.Error))
 	}

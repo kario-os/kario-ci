@@ -9,11 +9,20 @@
 
 #include "framestats.h"
 
+struct wpe_view_backend_dmabuf_pool_fdo;
+
 struct view {
     int id;
     int w, h;              /* the surface, physical pixels */
     uint32_t css_w, css_h; /* the page, CSS pixels */
+    /* Frames come through shared memory (exportable) or, on the GPU path
+     * (gpu.h), in buffers of the pool's: bufs, buf_w x buf_h, WebKit's
+     * size; unread counts the frames whose buffer could not be read. */
     struct wpe_view_backend_exportable_fdo *exportable;
+    struct wpe_view_backend_dmabuf_pool_fdo *pool;
+    GPtrArray *bufs;
+    int buf_w, buf_h;
+    unsigned unread;
     struct wpe_view_backend *backend;
     WebKitWebView *web;
     uint8_t *surface;

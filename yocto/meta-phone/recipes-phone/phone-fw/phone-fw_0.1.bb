@@ -36,6 +36,8 @@ SRC_URI = "${@phone_src(d, 'file://phone-fw-src.tar.gz;subdir=${BP}/src/github.c
            file://phone-smsd.socket \
            file://phone-wipe.service \
            file://phone-clock.service \
+           file://phone-zram.service \
+           file://zram.sh \
            file://phone-datakeys.service \
            file://phone-datakeys.conf \
            file://phone-lastboot.service \
@@ -197,6 +199,8 @@ do_install() {
     install -m 0644 ${UNPACKDIR}/phone-pushd.socket ${D}${systemd_system_unitdir}/
     install -m 0644 ${UNPACKDIR}/phone-wipe.service ${D}${systemd_system_unitdir}/
     install -m 0644 ${UNPACKDIR}/phone-clock.service ${D}${systemd_system_unitdir}/
+    install -m 0644 ${UNPACKDIR}/phone-zram.service ${D}${systemd_system_unitdir}/
+    install -m 0755 ${UNPACKDIR}/zram.sh ${D}${libexecdir}/phone/
     install -m 0644 ${UNPACKDIR}/phone-datakeys.service ${D}${systemd_system_unitdir}/
     sed -i 's/@CRYPT@/${PHONE_CRYPT}/' ${D}${systemd_system_unitdir}/phone-datakeys.service
     for u in ${PHONE_DATAKEYS_UNITS}; do
@@ -255,6 +259,10 @@ SYSTEMD_SERVICE:${PN} += "phone-wipe.service"
 # boot (hal/rtc); a settable RTC it only writes at shutdown, while NTP
 # keeps the clock.
 SYSTEMD_SERVICE:${PN} += "phone-clock.service"
+# Compressed swap in memory on the SKUs of 2 GB and less (zram.sh), early
+# at boot; util-linux's swapon takes its priority on any image.
+SYSTEMD_SERVICE:${PN} += "phone-zram.service"
+RDEPENDS:${PN} += "util-linux-mkswap util-linux-swaponoff"
 # How the boot before ended and what the kernel's pstore kept of it, into
 # the Shell's crash store (hal/lastboot); its test on the emulator runs on
 # phone.lastboot-test only.

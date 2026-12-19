@@ -139,7 +139,7 @@ pull() {
 	extract "$1" data "$w/data.img"
 	{
 		echo "rdump phone/factory $2"
-		for k in device.key device-sm2.key device-tee.json seed.key ever-unlocked data.salt; do
+		for k in device.key device-sm2.key device-p256.key device-tee.json seed.key ever-unlocked data.salt; do
 			echo "dump phone/keystore/$k $2/keystore/$k"
 		done
 		echo "dump $marker $2/marker"

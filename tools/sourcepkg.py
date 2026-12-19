@@ -45,7 +45,14 @@ once:
   emulator's ext4.zst, read with debugfs) or of the initramfs, or one of
   the build's own keys in a program or library (ELF) there, which may carry
   upstream's test keys (libgnutls its self-tests'); kernel-devsrc (the
-  kernel's build tree) in the image.
+  kernel's build tree) in the image;
+- an image without /usr/share/phone/licenses.zip (phone-licenses.bbclass),
+  or whose index there lacks a package of the image or its initramfs, or
+  lacks a NOTICE file of an Apache-2.0 recipe of theirs (Apache 2.0
+  §4(d)): one its phone-licenses.json in deploy/licenses names, or named
+  NOTICE there (LIC_FILES_CHKSUM's, as picotts'), with the same bytes,
+  for each Apache-2.0 package of that recipe; such a recipe whose licence
+  directory has no phone-licenses.json, its source not looked through.
 
 --check checks what is collected, or TAR in place of its sources tar.
 """
@@ -106,6 +113,13 @@ DEVSRC = "kernel-devsrc"
 # kas-container's mount of the work directory, which deploy/licenses' links
 # name.
 CONTAINER_WORK = "/work/"
+# The image's file of its packages' licences (phone-licenses.bbclass), the
+# class's index in a recipe's licence directory, and the names a NOTICE
+# file goes by there: the class's copies, a source's name with
+# do_populate_lic's .<n>.
+PHONE_LICENSES, PHONE_LICENSES_META = "/usr/share/phone/licenses.zip", "phone-licenses.json"
+NOTICE = re.compile(r"(?i)notice_.+|notices?([.](txt|md|rst))?([.][0-9]+)?")
+APACHE = "Apache-2.0"
 PEM_KEY = re.compile(
     rb"-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY((?: BLOCK)?)-----\r?\n"
     rb"(?:[A-Za-z0-9-]+: [^\r\n]*\r?\n)*(?:\r?\n)?"
@@ -241,6 +255,9 @@ def licence_dirs(b, images, wanted):
     archs = {b.arch, "allarch"}
     for image in images:
         archs |= {"allarch" if p[1] == "all" else p[1] for p in image.packages if len(p) > 1}
+    # The listing has RPM's names, a tune's hyphens made underscores
+    # (cortexa76_cortexa55 of deploy/licenses/cortexa76-cortexa55).
+    archs |= {a.replace("_", "-") for a in archs}
     out = {}
     for pn in wanted:
         dirs = [os.path.join(b.licenses, a, pn) for a in sorted(archs)]
@@ -1027,8 +1044,84 @@ def check_image_keys(c):
             f"in any, no {DEVSRC}")
 
 
+def notice_files(d):
+    """The NOTICE files of a recipe's licence directory."""
+    meta = os.path.join(d, PHONE_LICENSES_META)
+    named = (json.loads(read(meta)).get("notices") or []) if os.path.isfile(meta) else []
+    return sorted(set(named) | {f for f in os.listdir(d) if NOTICE.fullmatch(f)})
+
+
+def phone_licenses(debugfs, img, tmp):
+    """The image's PHONE_LICENSES: its index by package, its texts and its
+    size; None where the image has none."""
+    out = os.path.join(tmp, os.path.basename(PHONE_LICENSES))
+    subprocess.run([debugfs, "-R", f"dump {PHONE_LICENSES} {out}", img], capture_output=True)
+    if not os.path.isfile(out) or os.path.getsize(out) == 0:
+        return None
+    try:
+        with zipfile.ZipFile(out) as z:
+            index = json.loads(z.read("index.json"))["packages"]
+            texts = {n: z.read(n) for n in z.namelist() if n != "index.json"}
+    except (zipfile.BadZipFile, KeyError, ValueError) as e:
+        raise Fail(f"cannot read {PHONE_LICENSES}: {e}")
+    return {e["name"]: e for e in index}, texts, os.path.getsize(out)
+
+
+def check_notices(c):
+    b = c.b
+    apache = {}
+    for image in c.images:
+        for e in image.entries:
+            if e.get("PACKAGE NAME") and APACHE in names(e.get("LICENSE", "")):
+                apache.setdefault(e["RECIPE NAME"], c.lic_dirs.get(e["RECIPE NAME"]))
+    unread = sorted(pn for pn, d in apache.items() if d and not os.path.isfile(os.path.join(d, PHONE_LICENSES_META)))
+    notices = {pn: notice_files(d) for pn, d in sorted(apache.items()) if d}
+    notices = {pn: fs for pn, fs in notices.items() if fs}
+    said = []
+    if unread:
+        said.append(f"no {PHONE_LICENSES_META} in the licence directories of {', '.join(unread)} "
+                    f"(phone-licenses.bbclass): their sources were not looked through for NOTICE files")
+    with tempfile.TemporaryDirectory(prefix="sourcepkg-", dir=b.scratch) as tmp:
+        debugfs, img, shown = image_ext4(b, tmp)
+        got = phone_licenses(debugfs, img, tmp)
+    if got is None:
+        lacking = f"neither the NOTICE files of {', '.join(notices)} ({APACHE}) nor any licence" if notices else "no licence"
+        raise Fail("; ".join([f"{shown} has no {PHONE_LICENSES}: {lacking} is on the phone"] + said))
+    index, texts, size = got
+    listed = {p[0] for image in c.images for p in image.packages}
+    missing = sorted(listed - set(index))
+    if missing:
+        more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
+        said.append(f"{len(missing)} package(s) of the images not in its index: {', '.join(missing[:10])}{more}")
+    for pn, files in notices.items():
+        lacking = []
+        entries = [e for e in index.values() if e.get("recipe") == pn and APACHE in names(e.get("license", ""))]
+        if not entries:
+            said.append(f"no {APACHE} package of {pn} in its index")
+            continue
+        for f in files:
+            with open(os.path.join(apache[pn], f), "rb") as fh:
+                data = fh.read()
+            for e in entries:
+                if not any(texts.get(t.get("text")) == data for t in e.get("files") or []):
+                    lacking.append(f"{f} for {e['name']}" + (" (its texts withheld)" if e.get("withheld") else ""))
+        if lacking:
+            said.append(f"{pn}'s NOTICE file(s) not in it: {', '.join(lacking)}")
+    if said:
+        raise Fail(f"{PHONE_LICENSES} of {shown}: " + "; ".join(said))
+    held = sorted(e["name"] for e in index.values() if e.get("withheld"))
+    text = (f"{PHONE_LICENSES} of {shown} ({human(size)}, {len(texts)} texts) lists all {len(listed)} packages of the "
+            f"images, with the NOTICE files of {len(notices)} {APACHE} recipe(s)")
+    if notices:
+        text += f" ({', '.join(notices)})"
+    if held:
+        text += f"; {len(held)} by their licence's name alone ({', '.join(held[:5])}{' ...' if len(held) > 5 else ''})"
+    return text
+
+
 CHECKS = (("release", check_release), ("sources", check_sources), ("recipes", check_recipes),
-          ("closed", check_closed), ("tar keys", check_tar_keys), ("image keys", check_image_keys))
+          ("closed", check_closed), ("tar keys", check_tar_keys), ("image keys", check_image_keys),
+          ("notices", check_notices))
 
 
 def main(argv):

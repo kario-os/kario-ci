@@ -80,6 +80,15 @@ func (c *Core) share(a *App, origin string, args ui.ShareArgs, reply func(any, e
 			reply(nil, errors.New(ui.ErrCancelled))
 			return
 		}
+		if photo != nil && sharedAsJPEG(photo) {
+			c.shareJPEG(photo, func(cp *mediaItem) {
+				c.media.grant(t.M.ID, cp)
+				c.log.Printf("%s: shared %s with %s", a.M.ID, args.Kind, t.M.ID)
+				reply(map[string]bool{"shared": true}, nil)
+				c.Launch(t, "share:"+args.Kind+":"+ui.MediaPrefix+cp.ID)
+			})
+			return
+		}
 		if photo != nil {
 			c.media.grant(t.M.ID, photo)
 		}

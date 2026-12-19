@@ -51,14 +51,25 @@ nfc_ese = "spi:/dev/p73"
 # Values of the design, none yet on a built board.
 unverified = ["ims", "gnss", "backlight", "keyboard_backlight", "light_sensor", "leds.notify", "leds.torch", "rtc.offset",
               "usb.host", "usb.vbus_ma", "usb.device", "usb.phy", "wiring.keypad_irq", "wiring.panel_vcc", "wiring.panel_iovcc", "partitions.part",
-              "firmware.files", "audio", "nfc", "nfc_ese", "watchdog.runtime", "watchdog.pretimeout", "watchdog.reboot"]
+              "firmware.files", "audio", "nfc", "nfc_ese", "watchdog.runtime", "watchdog.pretimeout", "watchdog.reboot",
+              "modem_modes.allowed", "modem_modes.preferred"]
+
+# The radio access technologies the modem may use: LTE, looked for first,
+# and WCDMA, the module's only circuit-switched fallback (24-sku-framework.md
+# §9.2.3); never 5G NR, on which SG560D-CE sleeps 1.86-2.38 mA higher than
+# on LTE (Quectel's hardware design V2.0, table 60), and a 2500 mAh bar
+# phone misses its week of standby (§9.10.10, item 6). telephonyd sets them
+# through ModemManager after each enable, never during a call.
+[modem_modes]
+allowed = ["4g", "3g"]
+preferred = "4g"
 
 # The other LPG channel: one white LED (an RGB one would take three, and
 # the keyboard's backlight and the panel's PWM would not fit). The torch is
 # the PM8350C flash LED of [[part]] in torch mode (leds-qcom-flash), named
 # by its device tree node (white, function flash). kario-bsp's carrier
 # tree enables pm8350c_flash with one LED on the first channel at 100 mA,
-# the design's until the schematic; pin-ba7192f, the kario-bsp this tree
+# the design's until the schematic; pin-4d202cb, the kario-bsp this tree
 # pins, has it (images built at pin-21a0a4f have no torch)
 # (24-sku-framework.md §9.3.1).
 [leds]
@@ -197,7 +208,12 @@ avb = "bootloader"
 
 # The three reference phones' one table (43-phone-partitions.md §8.8.3):
 # Kario's rows with the design's sizes, the module's own as Quectel's
-# partition.xml will name them (not seen yet: unverified).
+# partition.xml will name them (not seen yet: unverified). metadata is
+# reserved (the owner, 2026-12-19): 16 MiB, Android's size, for the key of
+# a second encryption layer under userdata, should the full-disk
+# encryption of Alipay's device security standard need one (§11.2);
+# nothing writes or reads it until then, and no table that has shipped can
+# add it.
 [partitions]
 layout = "ab"
 slots = "abl"
@@ -208,6 +224,7 @@ part = [
     { name = "super", role = "super", size = 8589934592 },
     { name = "system", ab = true, role = "root", super = true, size = 2147483648 },
     { name = "state", role = "state", size = 16777216 },
+    { name = "metadata", role = "reserved", size = 16777216 },
     { name = "userdata", role = "data" },
     { name = "misc", role = "misc" },
     { name = "persist", role = "efs" },

@@ -143,6 +143,9 @@ func (c *Core) Press(k Key) {
 		c.powerPressed(k)
 		return
 	}
+	if c.sosSideKey(k) {
+		return
+	}
 	if c.lidDrops(k) {
 		return
 	}
@@ -180,13 +183,16 @@ func (c *Core) Press(k Key) {
 // and on, ending as the last press leaves it: the second press lights a
 // dark screen at once (the quick view needs it lit), and leaves a lit one
 // on until it is known whether a third press follows, which then undoes
-// the off it would have been.
+// the off it would have been. The fifth press of a burst starts the SOS
+// (sos.go), on any screen and under the shut lid; the presses during its
+// countdown do nothing.
 func (c *Core) PowerKey(long bool) { c.powerPressed(Key{Name: KeyPower, Long: long}) }
 
 func (c *Core) powerPressed(k Key) {
 	c.lockTick()
 	c.lastKey = c.now()
 	now := time.Now()
+	sos := c.sosPress(k, now)
 	burst := !c.nfc.powerAt.IsZero() && now.Sub(c.nfc.powerAt) <= doublePress
 	start := c.nfc.powerStart
 	c.nfc.powerAt, c.nfc.powerStart = now, !burst
@@ -202,6 +208,12 @@ func (c *Core) powerPressed(k Key) {
 	did := ""
 	menu := c.powerKeyMenu()
 	switch {
+	case sos:
+		c.nfc.powerAt = time.Time{}
+		did = c.sosStart()
+	case c.sos.countdown != nil:
+		c.nfc.powerAt = time.Time{}
+		did = "nothing (the SOS countdown)"
 	case c.lidShut() && c.screen.off:
 		c.nfc.powerAt = time.Time{}
 		did = c.powerShut()

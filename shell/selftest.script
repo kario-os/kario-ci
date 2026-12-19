@@ -499,6 +499,7 @@ wait 站内搜索：
 
 == 浏览器：网页按手机浏览器的宽度排版（不是界面缩放给的宽度），带不带 viewport 标签都一样；用户代理是手机的，正文 16 像素，没有东西比屏幕宽
 require-webview
+require-browser
 key f4
 at sys.idle
 type /
@@ -584,6 +585,7 @@ wait 站内搜索：
 
 == 浏览器：方向键一行一行地走，行尾的链接不被跳过：下一行右端的链接先于再下面、正对着焦点的按钮
 require-webview
+require-browser
 key f4
 at sys.idle
 type /
@@ -628,6 +630,7 @@ wait 站内搜索：
 
 == 浏览器：只在 document 上听按键的网页（幻灯片）拿到方向键和打的字，提示写按键交给了网页；返回收回按键、提示写 OK 交还，OK 再交给它；再按返回关掉网页
 require-webview
+require-browser
 key f4
 at sys.idle
 type /
@@ -680,6 +683,7 @@ wait 站内搜索：
 
 == 浏览器：框架里另一个网站的幻灯片：网页自己不听按键、框架占了大半屏时，框架里的页面拿到方向键和打的字，提示写按键交给了网页；还没拦下过一个键时返回就关掉网页；返回收回按键、提示写 OK 交还，OK 再交给它
 require-webview
+require-browser
 key f4
 at sys.idle
 type /
@@ -741,6 +745,7 @@ wait 站内搜索：
 
 == 浏览器：框架里另一个网站的登录表单：方向键从网页的链接进到框架里的文本框，用系统输入法打中文；再往下到密码框，打的字显示成圆点；OK 提交表单；出了框架最后一个框回到网页的链接
 require-webview
+require-browser
 key f4
 at sys.idle
 type /
@@ -950,9 +955,10 @@ type /
 type 浏览器
 key enter
 at com.phone.browser/home
-# bilibili's mobile page (phone-chatsrv's /web-test/mp4/, web/videopages):
-# without a decoder for its H.264 WebKit says at once that its MP4 cannot
-# play; the title adds what the browser has of MP4 pages besides.
+# bilibili's mobile page (phone-chatsrv's /web-test/mp4/, web/videopages)
+# asks for its H.264 and AAC first; without a decoder for H.264 WebKit
+# says no at once, and the title adds what the browser has of MP4 pages
+# besides.
 fill {chat}/web-test/mp4/bilibili/
 key enter
 wait 网页 · MP4 cannot play; AAC MSE HLS 60000
@@ -8129,6 +8135,67 @@ key esc
 key f4
 clock-reset
 
+== 设置 › 关于本机 › 开源许可：菜单里的「开源许可」（L 键）按项目列出系统带的开源软件，打字就找；Kario 自己（phone-fw）的第一份文本是 Apache-2.0 许可，系统的文档查看器显示，↓ 往下滚（24-sku-framework.md §8.5）
+key f4
+appstop com.phone.settings
+type /
+type 设置 · 关于本机
+key enter
+at g.device
+key enter
+at about
+type l
+at licenses
+wait 全部（
+type phone-fw
+wait 找到（1）
+key down
+key enter
+at lic:phone-fw
+wait 许可：Apache-2.0
+key enter
+at lictext:phone-fw:0:0
+wait Apache License
+wait-re Version 2\.0
+key down 8
+gone Apache License
+key esc
+at lic:phone-fw
+key esc
+at licenses
+key esc
+at about
+key f4
+
+== 开源许可里的 NOTICE 文件（模拟器和设备上）：SVOX Pico（picotts）是 Apache-2.0，它的 NOTICE 文件 lib/NOTICE 随镜像带着，标着「NOTICE 文件」，打开读得到（24-sku-framework.md §8.5）
+require-device
+key f4
+appstop com.phone.settings
+type /
+type 设置 · 关于本机
+key enter
+at g.device
+key enter
+at about
+type l
+at licenses
+wait 全部（
+type picotts
+wait 找到（1）
+key down
+key enter
+wait 许可：Apache-2.0
+wait lib/NOTICE
+wait NOTICE 文件
+key down
+key enter
+wait SVOX AG
+key esc
+key esc
+key esc
+at about
+key f4
+
 == 状态栏：设置 › 通知与状态栏里打开「显示实时网速」，右上角显示每秒的流量；关掉「显示电量百分比」，只剩电池图标；页面写明状态栏放不下时先让出哪些；都恢复默认
 key f4
 appstop com.phone.settings
@@ -8209,6 +8276,75 @@ wait 紧急号码 120 8000
 key tab
 type *
 wait 键盘已解锁
+key f4
+
+== SOS：待机时电源键连按五下出现 SOS 倒计时，返回键取消，什么都不拨；设两个紧急联系人后再按五下、按 OK：先给两人各发一条短信，模拟卫星有了位置后再各发一条，同时依次呼叫两人、呼两轮（模拟基带不接、对方挂断），最后打 110 紧急呼叫，挂断后 SOS 结束；取出 SIM 卡后按五下、等倒计时走完，直接打 110；全在模拟基带上，最后放回 SIM 卡、清掉联系人、短信和通知
+require-tel
+require-sms
+require-gnss sim
+key f4
+at sys.idle
+key power 5
+sos countdown
+wait SOS
+wait 秒后呼叫
+key esc
+sos none
+wait 已取消 SOS
+setting sos_contact 1 13900007771
+setting sos_contact 2 13900007772
+tel slow 0 60000
+location sky off
+key power 5
+sos countdown
+wait 会把你的位置发短信给紧急联系人
+sleep 600
+key enter
+# The simulated network texts each message back: two with each contact,
+# four after the better fix's text.
+sms count 13900007771 2
+sms count 13900007772 2
+location sky on
+sms count 13900007771 4
+sms count 13900007772 4
+sos calling 13900007771
+tel hangup 13900007771
+sos calling 13900007772
+tel hangup 13900007772
+sos calling 13900007771
+tel hangup 13900007771
+sos calling 13900007772
+tel hangup 13900007772
+sos calling 110
+wait-re (?m)^ 紧急呼叫\n +110\n (正在呼叫…|对方振铃…|通话中 \d\d:\d\d)$
+key end
+wait 通话结束 8000
+sos none
+key f4
+at sys.idle
+tel card out
+wait 无 SIM 卡 8000
+key power 5
+sos countdown
+sos calling 110 10000
+wait-re (?m)^ 紧急呼叫\n +110\n (正在呼叫…|对方振铃…|通话中 \d\d:\d\d)$
+key end
+wait 通话结束 8000
+sos none
+tel card in
+wait 4G ▂▄▆ 8000
+gone 无 SIM 卡
+tel slow 0
+setting sos_contact 2
+setting sos_contact 1
+sms drop 13900007771
+sms drop 13900007772
+key f4
+at sys.idle
+key up
+at sys.notifs
+type x
+wait 没有通知
 key f4
 
 == 飞行模式下的紧急呼叫：锁着键盘拨 112，基带自己上电拨出，飞行模式随之关闭
@@ -9199,19 +9335,23 @@ wait-re 屏幕阅读器 +\[● \]
 key enter
 wait-re 屏幕阅读器 +\[ ●\]
 spoken 屏幕阅读器已打开
-spoken 已开启，第 1 项，共 17 项
+spoken 已开启，第 1 项，共 18 项
 key down
 wait-re 朗读方式 +焦点移动时
 spoken 朗读方式
 key enter
 wait-re 朗读方式 +按需
 key down
-wait-re 大字号 +关
+wait-re ▌ 朗读音量 +70%
+key down
+wait-re ▌ 大字号 +关
 unspoken 1000
 long a11y
-spoken 大字号，系统界面和所有应用一起放大，有两级，关，第 3 项，共 17 项
+spoken 大字号，系统界面和所有应用一起放大，有两级，关，第 4 项，共 18 项
 key up
-wait-re 朗读方式 +按需
+wait-re ▌ 朗读音量 +70%
+key up
+wait-re ▌ 朗读方式 +按需
 unspoken 500
 key enter
 wait-re 朗读方式 +焦点移动时
@@ -9222,6 +9362,55 @@ spoken 屏幕阅读器
 key enter
 wait-re 屏幕阅读器 +\[● \]
 spoken 屏幕阅读器已关闭
+key f4
+at sys.idle
+
+== 辅助功能·朗读音量：读屏和朗读的声音有自己的音量（phone-audiod 的 speech 类别），辅助功能的屏幕阅读器下面和「声音与振动」里调的是同一个，最低 20%、调不到 0；改回 70%
+require-audio
+appstop com.phone.settings
+type /
+type 设置 · 朗读音量
+key enter
+at g.a11y
+wait-re ▌ 朗读音量 +70%
+audio-volume speech 0.7
+key left
+wait-re ▌ 朗读音量 +60%
+key left
+wait-re ▌ 朗读音量 +50%
+key left
+wait-re ▌ 朗读音量 +40%
+key left
+wait-re ▌ 朗读音量 +30%
+key left
+wait-re ▌ 朗读音量 +20%
+audio-volume speech 0.2
+key left
+wait-re ▌ 朗读音量 +20%
+audio-volume speech 0.2
+key f4
+at sys.idle
+type /
+type 设置 · 声音与振动
+key enter
+wait ▌ 声音与振动
+key enter
+wait 铃声与闹钟
+key down
+key down
+key down
+wait-re ▌ 朗读音量 +20%
+key right
+wait-re ▌ 朗读音量 +30%
+key right
+wait-re ▌ 朗读音量 +40%
+key right
+wait-re ▌ 朗读音量 +50%
+key right
+wait-re ▌ 朗读音量 +60%
+key right
+wait-re ▌ 朗读音量 +70%
+audio-volume speech 0.7
 key f4
 at sys.idle
 
@@ -10862,18 +11051,23 @@ require-linux 5.10 5.13
 kernel missing landlock
 kernel fallback cgroup-kill
 
-== 内核加固底线（模拟器）：内核带 phone-hardening.cfg，systemd-conf 装了 phone-hardening.conf：dmesg_restrict、kptr_restrict、unprivileged_bpf_disabled、yama.ptrace_scope 四个 sysctl 都是 1，没有 /proc/kcore，没有用户命名空间（没有 /proc/self/ns/user），这次开机的内核日志里有 KASLR enabled，分配时清零开着（heap alloc:on）（只在模拟器的 linux-yocto 上：手机的内核等负责人定，24-sku-framework.md §8.10.8；设备上执行）
+== 内核加固底线（模拟器）：内核带 phone-hardening.cfg：没有 /proc/kcore，没有用户命名空间（没有 /proc/self/ns/user），这次开机的内核日志里有 KASLR enabled，分配时清零开着（heap alloc:on）（四个 sysctl 在下一个用例；只在模拟器上跑：QCM6490 参考机的 linux-yocto 也带这个片段，还没有板子，6T 的内核还没带，24-sku-framework.md §8.10.8；设备上执行）
 require-usb-host
 require-own-kernel
+require-linux 6.12
+kernel absent /proc/kcore
+kernel absent /proc/self/ns/user
+kernel log KASLR enabled
+kernel log heap alloc:on
+
+== 内核加固的 sysctl（每部手机）：每个镜像的 systemd-conf 都装了 phone-hardening.conf，开机时 systemd-sysctl 把 dmesg_restrict、kptr_restrict、unprivileged_bpf_disabled、yama.ptrace_scope 四个都设成 1（模拟器、6T、QCM6490 参考机的镜像上；6T 的 chroot 不是本系统的 systemd，跳过；GKI 的模拟器的 5.10 没有 Yama，跳过，24-sku-framework.md §8.10.8；设备上执行）
+require-device
+require-systemd
 require-linux 6.12
 kernel sysctl kernel.dmesg_restrict 1
 kernel sysctl kernel.kptr_restrict 1
 kernel sysctl kernel.unprivileged_bpf_disabled 1
 kernel sysctl kernel.yama.ptrace_scope 1
-kernel absent /proc/kcore
-kernel absent /proc/self/ns/user
-kernel log KASLR enabled
-kernel log heap alloc:on
 
 == Python 应用：协议与语言无关
 require-app com.phone.hellopy
@@ -14486,6 +14680,43 @@ usb-cable off
 wait 已停止与电脑共享 10000
 setting developer_mode 0
 
+== 开发者模式要锁屏 PIN 码：设了锁屏 PIN 码时，在设置里打开开发者模式先要它（系统的 PIN 码界面，设置应用拿不到）；按返回离开后开关还关着，输错不打开，在九键上输对后打开；关掉不用 PIN 码
+key f4
+appstop com.phone.settings
+lock-pin 2468
+type /
+type 设置 · 开发者模式
+key enter
+at g.more
+key enter
+wait 切换开发者模式
+key enter
+wait 输入锁屏 PIN 码，打开开发者模式
+key esc
+gone 输入锁屏 PIN 码，打开开发者模式
+wait-re 开发者模式 +\[● \]
+key enter
+wait 切换开发者模式
+key enter
+wait 输入锁屏 PIN 码，打开开发者模式
+type 1111
+key enter
+wait PIN 码不对
+keypad t9
+type 2468
+key enter
+keypad qwerty
+gone 输入锁屏 PIN 码，打开开发者模式
+wait-re 开发者模式 +\[ ●\]
+key enter
+wait 切换开发者模式
+key enter
+wait-re 开发者模式 +\[● \]
+gone 输入锁屏 PIN 码
+key f4
+at sys.idle
+appstop com.phone.settings
+
 == 开发者模式：电脑经数据线推送、拉取文件（kario device push、pull，在 SSH 命令的输入输出里传）：只到开发者目录和开发者模式装的应用的数据里，别处一律拒绝
 require-usb
 require-example karioui-notes
@@ -15298,10 +15529,11 @@ button power
 screen on
 at sys.idle
 
-== 电源键连按：待机时把电源键一口气按十下（40 毫秒一下），每一下 Shell 都照常处理，屏幕最后亮着，面板一次只换一回、最后跟着最后一下，没有打开电源菜单，也没有打开快速选卡；再按五下，屏幕和面板最后都关着；再按一下又亮，按键照常
+== 电源键连按：待机时把电源键一口气按十下（40 毫秒一下），每一下 Shell 都照常处理，屏幕最后亮着，面板一次只换一回、最后跟着最后一下，没有打开电源菜单，也没有打开快速选卡；再按五下，屏幕和面板最后都关着；再按一下又亮，按键照常。按五下会触发 SOS，这条里先关掉它，最后再打开
 key f4
 at sys.idle
 screen on
+setting sos 0
 key power 10
 screen on 5000
 sleep 600
@@ -15316,12 +15548,14 @@ key up
 at sys.notifs
 key f4
 at sys.idle
+setting sos 1
 
-== 电源键连按（实体电源键）：模拟器上主机从 QEMU 的监视器 150 毫秒一下连按十下 virt 机器的电源按钮，每一下都是短按（不出电源菜单），屏幕最后亮着；再连按五下，屏幕最后关着；再按一下亮屏，按键照常
+== 电源键连按（实体电源键）：模拟器上主机从 QEMU 的监视器 150 毫秒一下连按十下 virt 机器的电源按钮，每一下都是短按（不出电源菜单），屏幕最后亮着；再连按五下，屏幕最后关着；再按一下亮屏，按键照常。按五下会触发 SOS，这条里先关掉它，最后再打开
 require-button power
 key f4
 at sys.idle
 screen on
+setting sos 0
 button-burst power 10 150
 screen on 5000
 gone 重启
@@ -15334,6 +15568,7 @@ key up
 at sys.notifs
 key f4
 at sys.idle
+setting sos 1
 
 == 电源菜单：按住电源键打开电源菜单，「取消」在最前、选着；短按一下电源键只关掉菜单，屏幕还亮着，紧接着再按一下才熄屏；菜单开着时屏幕到时间熄灭，菜单随之关掉，亮屏后不在了
 key f4
@@ -20922,6 +21157,10 @@ wait 已设置锁屏 PIN 码
 key f4
 appstop com.phone.settings
 setting developer_mode 1
+wait 输入锁屏 PIN 码，打开开发者模式
+type 2468
+key enter
+gone 输入锁屏 PIN 码，打开开发者模式
 type /
 type 设置
 key enter

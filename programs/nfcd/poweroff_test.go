@@ -44,7 +44,7 @@ func TestPowerOffSwitch(t *testing.T) {
 	}
 	check := func(when string, can, on bool, powers nfc.Powers) {
 		t.Helper()
-		for _, c := range w.must(svc.NFCState, nil).(ui.NFCState).Cards {
+		for _, c := range w.must(svc.NFCState, nil).(svc.NFCStateRes).Cards {
 			if c.CanPowerOff != (can && c.ID == id) || c.PowerOff != (on && c.ID == id) {
 				t.Fatalf("%s: %s offered %v, on %v", when, c.ID, c.CanPowerOff, c.PowerOff)
 			}

@@ -19,7 +19,7 @@
   },
   "es": {
     "kind": "auth",
-    "title": "Verificación de seguridad del sistema",
+    "title": "Seguridad del sistema",
     "lines": ["App: Pay sample (com.example.pay)", "Pagar a “Café Luz de la Mañana”: ¥18.00"],
     "choice": 0,
     "pin": [2, 6],

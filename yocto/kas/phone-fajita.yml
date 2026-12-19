@@ -42,8 +42,8 @@ repos:
   # quotes: YAML reads a commit of digits alone as a number.
   kario-bsp:
     url: https://github.com/kario-os/kario-bsp
-    tag: pin-ba7192f
-    commit: "ba7192f1aded80aec66336629e0aff6d19ea301d"
+    tag: pin-4d202cb
+    commit: "4d202cbaee14aa62b35736da7074a3598ebf8b45"
     layers:
       meta-kario-qcom:
       meta-kario-sdm845:
@@ -64,14 +64,29 @@ local_conf_header:
     PACKAGECONFIG:append:pn-modemmanager = " qrtr"
     PACKAGECONFIG:append:pn-libqmi = " qrtr"
     # The Adreno 630 through Mesa's freedreno (phone-paint's GPU path,
-    # 42-gpu-rendering.md); its firmware comes with firmware-oneplus-sdm845.
+    # 42-gpu-rendering.md); its microcode from linux-firmware, its zap
+    # shader the phone's own (below).
     PACKAGECONFIG:append:pn-mesa = " freedreno"
-    # And in the initramfs too: msm is built in and binds at 5.5 s, before
-    # the root is mounted, and without the firmware there it failed to load
-    # a630_sqe.fw (-2) and loaded it at phone-paint's first open. The zap
-    # shader is the one the device tree names (firmware-name).
-    PHONE_INITRAMFS_FIRMWARE = "qcom/a630_sqe.fw qcom/a630_gmu.bin qcom/sdm845/OnePlus/enchilada/a630_zap.mbn"
-    PHONE_INITRAMFS_FIRMWARE_PACKAGES = "linux-firmware-qcom-adreno-a630 firmware-oneplus-sdm845"
+    # The microcode in the initramfs too: msm is built in and binds at
+    # 5.5 s, before the root is mounted, and without the firmware there it
+    # failed to load a630_sqe.fw (-2) and loaded it at phone-paint's first
+    # open, where it loads the zap shader (the device tree's firmware-name)
+    # in any case.
+    PHONE_INITRAMFS_FIRMWARE = "qcom/a630_sqe.fw qcom/a630_gmu.bin"
+    PHONE_INITRAMFS_FIRMWARE_PACKAGES = "linux-firmware-qcom-adreno-a630"
+    # The coprocessors' firmware, OnePlus's and Qualcomm's under terms that
+    # do not let it be handed on (kario-bsp's firmware-oneplus-sdm845,
+    # LICENSE = "CLOSED", which the machine makes essential), is not in the
+    # image: phone-initramfs links the phone's own from its vendor, modem
+    # and bluetooth partitions at boot (fw-parts, the board's [partitions]
+    # firmware; 39-oneplus-6t.md §10). The open firmware that package
+    # brings stays: Wi-Fi's, Bluetooth's ROM patch and the GPU's microcode
+    # (linux-firmware's). yocto/kas/fajita-closedfw.yml puts the package
+    # back, for a development image.
+    PHONE_FIRMWARE_PARTS = "1"
+    PHONE_FAJITA_CLOSED = "firmware-oneplus-sdm845"
+    MACHINE_ESSENTIAL_EXTRA_RDEPENDS:remove = "${PHONE_FAJITA_CLOSED}"
+    PHONE_IMAGE_PACKAGES:append = " linux-firmware-ath10k-wcn3990 linux-firmware-qca-wcn399x linux-firmware-qcom-adreno-a630"
     # The previous boots' kernel logs out of pstore into
     # /var/lib/systemd/pstore at each boot (phone-bringup), and the journal
     # on userdata, so that a boot that went wrong can be read after the next.

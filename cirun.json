@@ -1,11 +1,11 @@
 {
-  "agent": "wt-webvideodecode",
-  "n": 3,
+  "agent": "kario",
+  "n": 189,
   "commands": [
     {
       "id": 1,
-      "name": "1: f=$(gofmt -l shell/webdecode_test.go web/videopages/videopages_test.go shell/web...",
-      "run": "f=$(gofmt -l shell/webdecode_test.go web/videopages/videopages_test.go shell/webdebug_test.go); [ -z \"$f\" ] || { echo \"gofmt: $f\"; gofmt -d $f; exit 1; }; go vet -composites=false ./shell ./web/videopages && go test -count=1 -v ./web/videopages && go test -count=1 ./cmd/phone-chatsrv ./sandbox ./programs/sandboxcmd ./factory ./boardprobe && go test -count=1 -race ./web/videopages ./cmd/phone-chatsrv",
+      "name": "1: python3 -m unittest scripts/ci_plan_test.py scripts/ai_review_test.py scripts/yo...",
+      "run": "python3 -m unittest scripts/ci_plan_test.py scripts/ai_review_test.py scripts/yocto_check_test.py scripts/yocto_jobs_test.py scripts/doctor_test.py scripts/coverage_test.py scripts/binary_check_test.py scripts/docs_links_test.py scripts/docs_en_check_test.py scripts/docs_busybox_check_test.py scripts/kario_bsp_test.py scripts/i18n_check_test.py scripts/statefile_check_test.py scripts/statedir_check_test.py scripts/release_test.py tools/gomodinc_test.py tools/kernel_contract_test.py tools/ucm_from_mixer_test.py scripts/fuzz_go_test.py scripts/review_cgroup_test.py > /tmp/u.log 2>&1; rc=$?; grep -B2 -A40 -E '^(FAIL|ERROR):' /tmp/u.log | head -n 150; tail -n 4 /tmp/u.log; exit $rc",
       "timeout": 45,
       "step_timeout": 50,
       "job_timeout": 95,
@@ -22,39 +22,25 @@
     },
     {
       "id": 2,
-      "name": "2: make jsrt native-example telephonyd capi && go test -count=1 -v -run \"^TestWeb(M...",
-      "run": "make jsrt native-example telephonyd capi && go test -count=1 -v -run \"^TestWeb(MP4Steps|MP4State|EndedStep|Decoder|Debug)\" ./shell 2>&1 | grep -E \"^(=== RUN|--- |PASS|FAIL|ok )|_test\\.go:[0-9]+:\"",
+      "name": "2: cd paint && cargo fetch --locked >/dev/null 2>&1 && cd .. && rc=0; F=$(git ls-fi...",
+      "run": "cd paint && cargo fetch --locked >/dev/null 2>&1 && cd .. && rc=0; F=$(git ls-files \"*.go\" | grep -v \"^vendor/\"); echo \"gofmt: [$(gofmt -l $F | tr \"\\n\" \" \")]\"; [ -z \"$(gofmt -l $F)\" ] || rc=1; for c in \"no-chinese.py\" \"i18n-check.py --strict zh-Hant --strict es\" \"const-check.py\" \"license-check.py\" \"docs-links.py docs\" \"docs-en-check.py\" \"docs-busybox-check.py\" \"binary-check.py\" \"statefile-check.py\" \"statedir-check.py\" \"yocto-check.py\"; do if python3 scripts/$c >/tmp/c.txt 2>&1; then echo \"$c ok\"; else echo \"$c FAIL\"; tail -8 /tmp/c.txt; rc=1; fi; done; python3 tools/gomodinc.py --check yocto/meta-phone/recipes-phone/phone-fw phone-fw || rc=1; go run ./tools/tsgen -check && echo \"tsgen ok\" || rc=1; python3 -m unittest scripts/ci_plan_test.py scripts/ai_review_test.py scripts/yocto_check_test.py scripts/yocto_jobs_test.py scripts/doctor_test.py scripts/coverage_test.py scripts/binary_check_test.py scripts/docs_links_test.py scripts/docs_en_check_test.py scripts/docs_busybox_check_test.py scripts/kario_bsp_test.py scripts/i18n_check_test.py scripts/statefile_check_test.py scripts/statedir_check_test.py scripts/release_test.py tools/gomodinc_test.py tools/kernel_contract_test.py tools/ucm_from_mixer_test.py scripts/fuzz_go_test.py scripts/review_cgroup_test.py 2>&1 | tail -4 || rc=1; exit $rc",
       "timeout": 45,
       "step_timeout": 50,
       "job_timeout": 95,
       "apt": [
         "cmake",
         "ffmpeg",
+        "fonts-noto-cjk",
         "g++-14",
         "libcurl4-openssl-dev",
+        "libegl-mesa0",
+        "libegl1",
+        "libgles2",
         "libsystemd-dev",
         "ninja-build",
         "pkg-config"
       ],
-      "apt_key": "cirun-apt-ubuntu-24.04-abba89229f84b42b"
-    },
-    {
-      "id": 3,
-      "name": "3: python3 scripts/docs-links.py docs && python3 scripts/docs-en-check.py && python...",
-      "run": "python3 scripts/docs-links.py docs && python3 scripts/docs-en-check.py && python3 scripts/no-chinese.py && python3 scripts/binary-check.py && python3 -m unittest scripts/ci_plan_test.py",
-      "timeout": 45,
-      "step_timeout": 50,
-      "job_timeout": 95,
-      "apt": [
-        "cmake",
-        "ffmpeg",
-        "g++-14",
-        "libcurl4-openssl-dev",
-        "libsystemd-dev",
-        "ninja-build",
-        "pkg-config"
-      ],
-      "apt_key": "cirun-apt-ubuntu-24.04-abba89229f84b42b"
+      "apt_key": "cirun-apt-ubuntu-24.04-9709fac55aef1914"
     }
   ],
   "setup": {

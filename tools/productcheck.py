@@ -45,7 +45,13 @@ once:
   build's; for a board whose coprocessors' firmware the image holds (its
   [firmware], which phone-fwcheck checks), no pass of phone-fwcheck in
   the do_image_qa log: its warning (a missing file let through), a file
-  missing, or no listing (it did not run);
+  missing, or no listing (it did not run); for a board that keeps its
+  coprocessors' firmware in its own partitions ([partitions] firmware,
+  the 6T's), a package under a CLOSED or Proprietary licence in the image
+  or its initramfs (Yocto's license.manifest of each): the image is handed
+  on without it, and phone-initramfs links the phone's own at boot
+  (39-oneplus-6t.md §10; yocto/kas/fajita-closedfw.yml's development
+  images hold it);
 - for a board whose bootloader checks vbmeta (Kario's ABL), an AVB key
   built into the build's LinuxLoader.efi other than --key (kario-bsp's
   scripts/abl_check.py --built, with the package's abl-unsigned.elf).
@@ -689,9 +695,33 @@ def coprocessor_firmware(b):
     raise Fail(f"phone-fwcheck {why} in {b.shown(log)}: {said}")
 
 
+def closed_firmware(b):
+    """For a board that keeps its coprocessors' firmware in its own
+    partitions ([partitions] firmware): no package under a CLOSED or
+    Proprietary licence in the image or its initramfs, by Yocto's licence
+    manifest of each. None for another board."""
+    if not (b.board.get("partitions") or {}).get("firmware"):
+        return None
+    import sourcepkg  # it imports this module, which may run as __main__: its Fail is another class
+    try:
+        images = sourcepkg.images_of(sourcepkg.Build(b.ident, b.work))
+    except sourcepkg.Fail as e:
+        raise Fail(str(e))
+    held = []
+    for image in images:
+        bad = [f"{e.get('PACKAGE NAME', '?')} ({e['LICENSE']})" for e in image.entries
+               if sourcepkg.closed(e.get("LICENSE", ""))]
+        if bad:
+            held.append(f"{b.shown(image.manifest)} has {', '.join(bad)}")
+    own = "the coprocessors' firmware is the phone's own, linked from its partitions at boot ([partitions] firmware)"
+    if held:
+        raise Fail(f"{'; '.join(held)}: {own}, not the image's")
+    return f"no package under {' or '.join(sourcepkg.CLOSED)} in {', '.join(b.shown(i.manifest) for i in images)}: {own}"
+
+
 def check_firmware(b):
     said, bad = [], []
-    for part in (firmware_package, coprocessor_firmware):
+    for part in (firmware_package, coprocessor_firmware, closed_firmware):
         try:
             got = part(b)
         except Fail as e:

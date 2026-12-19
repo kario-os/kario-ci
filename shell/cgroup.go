@@ -276,11 +276,23 @@ func (g *cgroups) prepareLimits(id string, l limits) (*os.File, error) {
 
 var errNoFreezer = errors.New("no cgroup freezer (Linux 5.2)")
 
+// freeze opens the swap (zram, 17-app-sandbox.md §5.1) to the group once it
+// is frozen and closes it before it thaws: only memory nobody touches until
+// the app is back goes there. A running app stays without swap, so it
+// cannot stall on its own swapped pages nor grow past memory.max into it.
 func (g *cgroups) freeze(id string, on bool) error {
 	if !g.feat.Freezer {
 		return errNoFreezer
 	}
-	return cgWrite(filepath.Join(g.dir(id), "cgroup.freeze"), map[bool]string{true: "1", false: "0"}[on])
+	d := g.dir(id)
+	if !on {
+		_ = cgWrite(filepath.Join(d, "memory.swap.max"), "0")
+	}
+	err := cgWrite(filepath.Join(d, "cgroup.freeze"), map[bool]string{true: "1", false: "0"}[on])
+	if on && err == nil {
+		_ = cgWrite(filepath.Join(d, "memory.swap.max"), "max")
+	}
+	return err
 }
 
 func (g *cgroups) frozen(id string) bool {

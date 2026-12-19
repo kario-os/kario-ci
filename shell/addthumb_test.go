@@ -136,7 +136,7 @@ func TestPhotoAddChecksTheHeaderOnTheCall(t *testing.T) {
 		{"a baseline JPEG of 30000 × 30000", sofAt(t, jpg, 0xc0, 30000, 30000)},
 		{"a progressive JPEG 4097 wide", sofAt(t, jpg, 0xc2, 4097, 3000)},
 		{"a PNG 4097 wide", pngHeader(4097, 10)},
-		{"a GIF", []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;")},
+		{"a GIF 4097 wide", []byte("GIF89a\x01\x10\x0a\x00\x00\x00\x00;")},
 		{"no picture", []byte("not a picture")},
 		{"a JPEG without a frame header", []byte("\xff\xd8\xff\xd9")},
 		{"over 32 MB", big},

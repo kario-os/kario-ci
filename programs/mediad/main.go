@@ -65,10 +65,14 @@ type server struct {
 	noDmabuf error
 }
 
-// serve takes files only for player.* (the shell's video and audio ring).
+// serve takes files only for player.* (the shell's video and audio ring)
+// and picture.decode (the photo).
 func (s *server) serve(method string, params json.RawMessage, files []*os.File) (any, error) {
 	if strings.HasPrefix(method, "player.") {
 		return s.handlePlayer(method, params, files)
+	}
+	if method == svc.MediaPictureDecode {
+		return s.decodePicture(params, files)
 	}
 	for _, f := range files {
 		f.Close()

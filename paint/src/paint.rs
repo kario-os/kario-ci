@@ -916,8 +916,7 @@ fn draw_frame(cv: &mut Canvas, f: &Frame, st: &mut State) {
             // A page still to come, or one waiting for a service, turns its
             // spinner where the title ends.
             let spinning = f.skeleton || f.busy;
-            let spin = if spinning { 2.0 * SPIN_R + PAD } else { 0.0 };
-            let t = cv.fit(Face::Bold, TITLE, &f.title, cv.w - 2.0 * PAD - spin);
+            let t = title_text(cv, &f.title, spinning);
             crate::morph::text(cv, crate::morph::key(&("title", &f.screen)), How::Digits, Face::Bold, TITLE, PAD, 0.0, STATUS_H + 3.5, &t, pal().fg);
             if spinning {
                 spinner(cv, st, cv.w - PAD - SPIN_R, STATUS_H + TITLE_H / 2.0, pal().title);
@@ -1451,6 +1450,13 @@ fn silent(cv: &mut Canvas, cx: f32, c: Rgb) {
     let slash = |w: f32| [(cx - 5.5, 2.0 - w), (cx - 5.5 + w, 2.0 - w), (cx + 5.5, 13.0 + w), (cx + 5.5 - w, 13.0 + w)];
     cv.polygon(&slash(1.6), pal().bar, pal().bar, 0.2);
     cv.polygon(&slash(0.8), c, c, 0.2);
+}
+
+/// The page's title as its bar shows it, cut to the room a spinner at its
+/// end leaves.
+fn title_text<'a>(cv: &Canvas, title: &'a str, spinning: bool) -> std::borrow::Cow<'a, str> {
+    let spin = if spinning { 2.0 * SPIN_R + PAD } else { 0.0 };
+    cv.fit(Face::Bold, TITLE, title, cv.w - 2.0 * PAD - spin)
 }
 
 /// Soft key i's face and label, cut to its third of the screen (0 the
@@ -2846,21 +2852,35 @@ fn at_most(cv: &Canvas, face: Face, size: f32, mut lines: Vec<String>, n: usize,
     lines
 }
 
-/// An item's title and subtitle in lines, where it wraps (Node::wrap):
-/// beside what ends its row, as item() draws it, the title measured bold
-/// (as it is drawn focused) so that its lines stay as the focus moves.
-fn item_lines(cv: &Canvas, n: &Node, title: &str, x: f32, w: f32, tx: f32) -> (Vec<String>, Vec<String>) {
+/// Where the title and subtitle of an item in a row at x, w wide start
+/// (beside its icon or picture), where its title ends (beside what ends
+/// the row: its switch, badge and trailing text) and its subtitle (beside
+/// its switch), as item() draws them.
+fn item_room(cv: &Canvas, n: &Node, x: f32, w: f32) -> (f32, f32, f32) {
+    let photo = n.image.as_ref().filter(|i| i.w > 0 && i.h > 0);
+    let has_icon = photo.is_some() || !n.icon.is_empty() || !n.icon_image.is_empty() || n.wifi.is_some();
     let mut right = x + w - 4.0;
     if n.switch.is_some() {
-        right -= SWITCH_W + 6.0;
+        right -= SWITCH_W;
+        right -= 6.0;
     }
     let end = right;
     if !n.badge.is_empty() {
-        right -= cv.measure(Face::Bold, MICRO, &n.badge) + 12.0;
+        right -= cv.measure(Face::Bold, MICRO, &n.badge) + 8.0;
+        right -= 4.0;
     }
     if !n.trailing.is_empty() {
-        right -= cv.measure(Face::Sans, CAPTION, &cv.fit(Face::Sans, CAPTION, &n.trailing, w * 0.4)) + 6.0;
+        right -= cv.measure(Face::Sans, CAPTION, &cv.fit(Face::Sans, CAPTION, &n.trailing, w * 0.4));
+        right -= 6.0;
     }
+    (if has_icon { x + 31.0 } else { x + 6.0 }, right, end)
+}
+
+/// An item's title and subtitle in lines, where it wraps (Node::wrap):
+/// beside what ends its row (item_room), the title measured bold (as it
+/// is drawn focused) so that its lines stay as the focus moves.
+fn item_lines(cv: &Canvas, n: &Node, title: &str, x: f32, w: f32) -> (Vec<String>, Vec<String>) {
+    let (tx, right, end) = item_room(cv, n, x, w);
     let sub = if n.subtitle.is_empty() { Vec::new() } else { cv.wrap(Face::Sans, CAPTION, &n.subtitle, end - tx) };
     let title = cv.wrap(Face::Bold, TITLE, title, right - tx);
     (at_most(cv, Face::Bold, TITLE, title, ITEM_TITLE_LINES, right - tx), at_most(cv, Face::Sans, CAPTION, sub, ITEM_SUB_LINES, end - tx))
@@ -2871,7 +2891,7 @@ fn item(cv: &mut Canvas, n: &Node, x: f32, y: f32, w: f32, draw: bool) -> f32 {
     // A picture of the item's (a contact's photo) takes the icon's place.
     let photo = n.image.as_ref().filter(|i| i.w > 0 && i.h > 0);
     let has_icon = photo.is_some() || !n.icon.is_empty() || !n.icon_image.is_empty() || n.wifi.is_some();
-    let wrapped = n.wrap.then(|| item_lines(cv, n, title, x, w, if has_icon { x + 31.0 } else { x + 6.0 }));
+    let wrapped = n.wrap.then(|| item_lines(cv, n, title, x, w));
     let more = wrapped.as_ref().map_or(0.0, |(tl, sl)| ITEM_TITLE_LINE * tl.len().saturating_sub(1) as f32 + ITEM_SUB_LINE * sl.len().saturating_sub(1) as f32);
     let h = (if n.subtitle.is_empty() { 26.0 } else { 36.0 }) + more;
     if !draw {
@@ -2916,6 +2936,7 @@ fn item(cv: &mut Canvas, n: &Node, x: f32, y: f32, w: f32, draw: bool) -> f32 {
         node_text(cv, n, "trailing", How::Digits, Face::Sans, CAPTION, right, 1.0, y + if n.subtitle.is_empty() { 6.5 } else { 4.0 }, &t, pal().dim);
         right -= 6.0;
     }
+    debug_assert_eq!((tx, right, end), item_room(cv, n, x, w));
     let face = if n.focused { Face::Bold } else { Face::Sans };
     let (ty, tw, sw) = (y + if n.subtitle.is_empty() { 5.0 } else { 3.0 }, right - tx, end - tx);
     if let Some((tl, sl)) = &wrapped {
@@ -4077,12 +4098,10 @@ fn pin_dots(cv: &mut Canvas, o: &Overlay, sx: f32, cy: f32) {
     }
 }
 
-fn dialog(cv: &mut Canvas, o: &Overlay, picks: &mut Vec<Spot>) -> (f32, f32, f32, f32) {
-    scrim(cv, DIALOG_SCRIM);
-    let system = matches!(o.kind.as_str(), "perm" | "auth");
-    // Where its body's lines do not all fit (large text on a short
-    // screen), the dialog is as wide as the screen, then has less space
-    // round them, before they give way.
+/// Dialog o laid out as it is drawn: where its body's lines do not all
+/// fit (large text on a short screen), as wide as the screen, then with
+/// less space round them, before they give way.
+fn fit_dialog(cv: &Canvas, o: &Overlay) -> LaidDialog {
     let mut laid = lay_dialog(cv, o, (cv.w - 4.0 * PAD).min(300.0), ROOMY);
     for (w, pads) in [(cv.w - 2.0 * PAD, ROOMY), (cv.w - 2.0 * PAD, TIGHT)] {
         if laid.lines.len() <= dialog_room(cv, &laid) {
@@ -4090,6 +4109,13 @@ fn dialog(cv: &mut Canvas, o: &Overlay, picks: &mut Vec<Spot>) -> (f32, f32, f32
         }
         laid = lay_dialog(cv, o, w, pads);
     }
+    laid
+}
+
+fn dialog(cv: &mut Canvas, o: &Overlay, picks: &mut Vec<Spot>) -> (f32, f32, f32, f32) {
+    scrim(cv, DIALOG_SCRIM);
+    let system = matches!(o.kind.as_str(), "perm" | "auth");
+    let laid = fit_dialog(cv, o);
     let room = dialog_room(cv, &laid);
     let LaidDialog { w, mut lines, pads, title, title_h, cell, size, digits_h, pin_h, dots_beside, note, note_h, side, stacked, choice_h, footer, rest } = laid;
     let x = (cv.w - w) / 2.0;
@@ -6239,117 +6265,279 @@ mod tests {
         }
     }
 
-    // Soft key labels cut on the 2.8" screen because their English, the
-    // source, is wider than a third of it ("<catalog's directory>: <label>").
-    const CUT_IN_ENGLISH: &[&str] = &[
-        "apps/calendar/src: Add the attendee",
-        "apps/calendar/src: Send the invitation",
-        "apps/contacts: Add an address",
-        "apps/contacts: Copy e-mail address",
-        "apps/contacts: Copy web address",
-        "apps/contacts: Photo from Gallery",
-        "apps/contacts: Undo this import",
-        "apps/messages: Add to Contacts",
-        "apps/messages: Remove the pictures",
-        "apps/settings: Agree and make the account",
-        "apps/settings: Back up this phone",
-        "apps/settings: Erase everything",
-        "apps/settings: Move from this phone",
-        "apps/settings: Move over Bluetooth",
-        "apps/settings: Only while in use",
-        "apps/settings: Receive over the hotspot",
-        "apps/settings: Restore default",
-        "apps/settings: Send a new code",
-        "apps/settings: Towards the right",
-        "apps/settings: Turn off, keep its contacts",
-        "apps/settings: Undo this import",
-        "apps/store: Cancel renewal",
-        "apps/store: Resume renewal",
-        "cts/probe: Crash record check",
-        "cts/probe: Fake system screen check",
-        "cts/probe: File reading check",
-        "cts/probe: Memory limit check",
-        "cts/probe: Not responding check",
-        "cts/probe: Save image check",
-        "cts/probe: Start the checks",
-        "cts/probe: Storage full check",
-        "examples/chat-sample: Show earlier messages",
-        "examples/imgproc/src: Blur in TypeScript",
-        "examples/imgproc/src: Blur on a worker thread",
-        "examples/imgproc/src: Blur with native code",
-        "examples/pay-sample: Confirm payment",
-        "examples/pay-sample: Get the SMS code",
-        "examples/studio-tour/src: Delete every book",
-        "examples/videofeed: Download and play",
-        "shell: 15 more minutes",
-        "shell: Back to the call",
-        "shell: End downtime for now",
-        "shell: No limit for the rest of today",
-    ];
+    // The bar phones' screens (pixels and scale): the 2.8" bar-t9 SKU's 240
+    // logical pixels across, the narrowest, and bar-qwerty's 320.
+    const BAR_PHONES: [(&str, u32, u32, f32); 2] = [("bar-t9", 480, 640, 2.0), ("bar-qwerty", 640, 480, 2.0)];
+
+    // What scripts/i18n-check.py finds beside each catalog (--soft-keys,
+    // --titles): each text with how each language offered shows it.
+    fn i18n_report(flag: &str) -> serde_json::Value {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let out = std::process::Command::new("python3").arg(root.join("scripts/i18n-check.py")).arg(flag).arg(root).output().expect("python3");
+        assert!(out.status.success(), "i18n-check.py {flag}: {}", String::from_utf8_lossy(&out.stderr));
+        serde_json::from_slice(&out.stdout).unwrap()
+    }
+
+    // Each of texts (its name, and its text by language) measured on each
+    // bar phone in each language: "<phone>: <name>: <language> “<text>”
+    // shows as “<cut>”" for each one cut.
+    fn cut_on_bar_phones<'a>(
+        fonts: &'static crate::canvas::Fonts,
+        texts: impl Iterator<Item = (String, &'a serde_json::Value)> + Clone,
+        shown: impl Fn(&Canvas, &'a serde_json::Value, &'a str) -> std::borrow::Cow<'a, str>,
+    ) -> Vec<String> {
+        let mut cut = Vec::new();
+        for (phone, w, h, s) in BAR_PHONES {
+            let cv = Canvas::new(w, h, s, fonts);
+            for (name, t) in texts.clone() {
+                for lang in ["en", "zh-Hans", "zh-Hant", "es"] {
+                    crate::canvas::set_han(Han::of(lang));
+                    let text = t["text"][lang].as_str().unwrap();
+                    if let std::borrow::Cow::Owned(s) = shown(&cv, t, text) {
+                        cut.push(format!("{phone}: {name}: {lang} “{text}” shows as “{s}”"));
+                    }
+                }
+            }
+        }
+        crate::canvas::set_han(Han::default());
+        cut
+    }
+
+    // What a report of scripts/i18n-check.py says it cannot follow against
+    // what a test lists: those not listed, and those listed it follows now
+    // (or that are gone).
+    fn against<'a>(report: &'a serde_json::Value, listed: &[&'a str]) -> (Vec<&'a str>, Vec<&'a str>) {
+        let missed: Vec<&str> = report["missed"].as_array().unwrap().iter().map(|m| m.as_str().unwrap()).collect();
+        (missed.iter().copied().filter(|m| !listed.contains(m)).collect(), listed.iter().copied().filter(|m| !missed.contains(m)).collect())
+    }
 
     // Soft key labels scripts/i18n-check.py --soft-keys cannot follow to a
     // message, so not measured ("<file>: <expression>").
-    const NOT_FOLLOWED: &[&str] = &[
-        "apps/calc/src/main.ts: act(\"press\", SAID[k]?.() ?? k, () => key(k))",
-        "apps/calendar/src/main.ts: actions[0]",
-        "examples/chat-sample/main.go: peer.name",
-        "shell/setup.go: n.Actions[0].Label",
+    const NOT_FOLLOWED: &[&str] = &["examples/chat-sample/main.go: peer.name"];
+
+    // Page titles scripts/i18n-check.py --titles cannot follow to a
+    // message: data (a contact's name, a photo's), not measured.
+    const TITLES_NOT_FOLLOWED: &[&str] = &[
+        "apps/browser/read.go: firstOf(page.Title, host(u))",
+        "apps/contacts/main.go: c.Name",
+        "apps/contacts/main.go: g.Name",
+        "apps/gallery/main.go: fmt.Sprintf(\"%s · %d/%d\", p.Title, i+1, len(g.photos))",
+        "apps/gallery/main.go: title",
+        "apps/messages/main.go: who",
+        "apps/miniapp/runtime.go: in.Title",
+        "apps/settings/datausage.go: firstOf(ap.Name, id)",
+        "apps/settings/licenses.go: e.Files[n].Name",
+        "apps/settings/licenses.go: e.Name",
+        "apps/settings/location.go: key",
+        "apps/settings/main.go: st.Title",
+        "apps/settings/main.go: x.Name",
+        "apps/settings/reports.go: r.Title",
+        "apps/settings/vpn.go: pr.Name",
+        "apps/store/main.go: e.Name",
+        "examples/chat-sample/shop.go: bot.ShopName",
+        "shell/system.go: in.Operator",
+        "shell/system.go: n.app.M.Name + \" · \" + a.Label",
     ];
 
     // Every label a soft key can show (scripts/i18n-check.py --soft-keys
-    // finds them beside each catalog) fits its key on the narrowest screen,
-    // the 2.8" bar-t9 SKU's 240 logical pixels, in each language offered
-    // whose English fits; CUT_IN_ENGLISH lists exactly those whose English
-    // does not, NOT_FOLLOWED exactly those the script cannot follow.
+    // finds them beside each catalog) is shown whole on its key on both bar
+    // phones in each language offered; NOT_FOLLOWED lists exactly those the
+    // script cannot follow.
     #[test]
     fn every_soft_key_label_fits_the_narrowest_screen() {
+        let _heavy = crate::tests::heavy();
         let Ok(fonts) = crate::canvas::Fonts::load() else {
             eprintln!("no fonts: skipped");
             return;
         };
         let fonts: &'static crate::canvas::Fonts = Box::leak(Box::new(fonts));
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let out = std::process::Command::new("python3").arg(root.join("scripts/i18n-check.py")).arg("--soft-keys").arg(root).output().expect("python3");
-        assert!(out.status.success(), "i18n-check.py --soft-keys: {}", String::from_utf8_lossy(&out.stderr));
-        let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let report = i18n_report("--soft-keys");
         let labels = report["labels"].as_array().unwrap();
-        let missed: Vec<&str> = report["missed"].as_array().unwrap().iter().map(|m| m.as_str().unwrap()).collect();
         assert!(labels.len() > 100, "{} soft key labels found", labels.len());
-        let cv = Canvas::new(480, 640, 2.0, fonts);
-        let (mut cut, mut en_cut) = (Vec::new(), Vec::new());
-        for l in labels {
-            let slot = l["slot"].as_u64().unwrap() as usize;
-            let name = format!("{}: {}", l["where"].as_str().unwrap(), l["msg"].as_str().unwrap());
-            let shown = |lang: &str| {
-                crate::canvas::set_han(Han::of(lang));
-                let text = l["text"][lang].as_str().unwrap();
-                match soft_label(&cv, slot, text).1 {
-                    std::borrow::Cow::Owned(s) => Some(format!("{name}: {lang} “{text}” shows as “{s}”")),
-                    std::borrow::Cow::Borrowed(_) => None,
-                }
-            };
-            if shown("en").is_some() {
-                en_cut.push(name.clone());
-            } else {
-                cut.extend(["zh-Hans", "zh-Hant", "es"].into_iter().filter_map(shown));
-            }
-        }
-        crate::canvas::set_han(Han::default());
-        en_cut.sort();
-        en_cut.dedup();
-        let new: Vec<&str> = en_cut.iter().map(String::as_str).filter(|n| !CUT_IN_ENGLISH.contains(n)).collect();
-        let fit: Vec<&str> = CUT_IN_ENGLISH.iter().copied().filter(|n| !en_cut.iter().any(|c| c == n)).collect();
-        let lost: Vec<&str> = missed.iter().copied().filter(|m| !NOT_FOLLOWED.contains(m)).collect();
-        let followed: Vec<&str> = NOT_FOLLOWED.iter().copied().filter(|m| !missed.contains(m)).collect();
+        let named = labels.iter().map(|l| (format!("{}: {}", l["where"].as_str().unwrap(), l["msg"].as_str().unwrap()), l));
+        let cut = cut_on_bar_phones(fonts, named, |cv, l, text| soft_label(cv, l["slot"].as_u64().unwrap() as usize, text).1);
+        let (lost, followed) = against(&report, NOT_FOLLOWED);
         assert!(
-            cut.is_empty() && new.is_empty() && fit.is_empty() && lost.is_empty() && followed.is_empty(),
-            "soft keys on the 2.8\" screen:\ncut in a translation:\n{}\ncut in English, not in CUT_IN_ENGLISH:\n{}\nin CUT_IN_ENGLISH, not cut or not a soft key:\n{}\nnot followed, not in NOT_FOLLOWED:\n{}\nin NOT_FOLLOWED, followed or gone:\n{}",
+            cut.is_empty() && lost.is_empty() && followed.is_empty(),
+            "soft keys on the bar phones:\ncut:\n{}\nnot followed, not in NOT_FOLLOWED:\n{}\nin NOT_FOLLOWED, followed or gone:\n{}",
             cut.join("\n"),
-            new.join("\n"),
-            fit.join("\n"),
             lost.join("\n"),
             followed.join("\n")
         );
+    }
+
+    // Every page title scripts/i18n-check.py --titles finds (the screens'
+    // beside each catalog, the system apps' names) is shown whole in the
+    // title bar of both bar phones in each language offered, beside the
+    // spinner where one turns; TITLES_NOT_FOLLOWED lists exactly those the
+    // script cannot follow.
+    #[test]
+    fn every_title_fits_the_bar_phones() {
+        let _heavy = crate::tests::heavy();
+        let Ok(fonts) = crate::canvas::Fonts::load() else {
+            eprintln!("no fonts: skipped");
+            return;
+        };
+        let fonts: &'static crate::canvas::Fonts = Box::leak(Box::new(fonts));
+        let report = i18n_report("--titles");
+        let titles = report["titles"].as_array().unwrap();
+        assert!(titles.len() > 200, "{} titles found", titles.len());
+        let named = titles.iter().map(|t| (format!("{}: {}", t["where"].as_str().unwrap(), t["msg"].as_str().unwrap()), t));
+        let cut = cut_on_bar_phones(fonts, named, |cv, t, text| title_text(cv, text, t["spin"].as_bool().unwrap()));
+        let (lost, followed) = against(&report, TITLES_NOT_FOLLOWED);
+        assert!(
+            cut.is_empty() && lost.is_empty() && followed.is_empty(),
+            "titles on the bar phones:\ncut:\n{}\nnot followed, not in TITLES_NOT_FOLLOWED:\n{}\nin TITLES_NOT_FOLLOWED, followed or gone:\n{}",
+            cut.join("\n"),
+            lost.join("\n"),
+            followed.join("\n")
+        );
+    }
+
+    // Each of rows (scripts/i18n-check.py --rows) on each bar phone in each
+    // language offered, checked by check, which says what does not fit:
+    // "<phone>: <where>: <msg>: <language>: <what>" for each.
+    fn rows_on_bar_phones(fonts: &'static crate::canvas::Fonts, rows: &[serde_json::Value], check: impl Fn(&Canvas, &serde_json::Value, &str) -> Option<String>) -> Vec<String> {
+        let mut out = Vec::new();
+        for (phone, w, h, s) in BAR_PHONES {
+            let cv = Canvas::new(w, h, s, fonts);
+            for r in rows {
+                for lang in ["en", "zh-Hans", "zh-Hant", "es"] {
+                    crate::canvas::set_han(Han::of(lang));
+                    if let Some(what) = check(&cv, r, lang) {
+                        out.push(format!("{phone}: {}: {}: {lang}: {what}", r["where"].as_str().unwrap(), r["msg"].as_str().unwrap()));
+                    }
+                }
+            }
+        }
+        crate::canvas::set_han(Han::default());
+        out
+    }
+
+    // Of the texts a part of a row can be ([{language: text}]), the widest
+    // in lang, face and size; "" for none.
+    fn widest(cv: &Canvas, texts: &serde_json::Value, lang: &str, face: Face, size: f32) -> String {
+        let all = texts.as_array().unwrap().iter().map(|t| t[lang].as_str().unwrap());
+        all.max_by(|a, b| cv.measure(face, size, a).total_cmp(&cv.measure(face, size, b))).unwrap_or("").to_string()
+    }
+
+    // Every entry an Options menu can list (scripts/i18n-check.py --rows)
+    // is shown whole on both bar phones in each language offered: on one
+    // line beside its key or wrapped on at most ENTRY_LINES (entry_lines),
+    // not cut to one; a group's header within the menu.
+    #[test]
+    fn every_menu_entry_fits_the_bar_phones() {
+        let _heavy = crate::tests::heavy();
+        let Ok(fonts) = crate::canvas::Fonts::load() else {
+            eprintln!("no fonts: skipped");
+            return;
+        };
+        let fonts: &'static crate::canvas::Fonts = Box::leak(Box::new(fonts));
+        let report = i18n_report("--rows");
+        let menus = report["menus"].as_array().unwrap();
+        assert!(menus.len() > 300, "{} menu entries found", menus.len());
+        let cut = rows_on_bar_phones(fonts, menus, menu_cut);
+        assert!(cut.is_empty(), "menus on the bar phones:\n{}", cut.join("\n"));
+    }
+
+    fn menu_cut(cv: &Canvas, m: &serde_json::Value, lang: &str) -> Option<String> {
+        let (text, w) = (m["text"][lang].as_str().unwrap(), cv.w - 2.0 * PAD);
+        if m["header"].as_bool().unwrap() {
+            return (cv.measure(Face::Bold, CAPTION, text) > w - 16.0).then(|| format!("the header “{text}” is wider than the menu"));
+        }
+        let it = crate::frame::MenuItem { text: text.into(), key: m["key"].as_str().unwrap().into(), ..Default::default() };
+        let tw = w - 22.0 - entry_key_width(cv, &it);
+        (entry_lines(cv, &it, w).len() == 1 && cv.measure(Face::Sans, BODY, text) > tw).then(|| format!("“{text}” shows as “{}”", cv.fit(Face::Sans, BODY, text, tw)))
+    }
+
+    // Every list row's title (scripts/i18n-check.py --rows) is shown whole
+    // on both bar phones in each language offered, as the row drawn without
+    // the focus has it beside what ends the row (item_room), the widest its
+    // trailing text and badge can be: on its line, or wrapped on at most
+    // ITEM_TITLE_LINES where the row wraps. A trailing text or a badge the
+    // script cannot follow (data) is measured as absent.
+    #[test]
+    fn every_list_row_title_fits_the_bar_phones() {
+        let _heavy = crate::tests::heavy();
+        let Ok(fonts) = crate::canvas::Fonts::load() else {
+            eprintln!("no fonts: skipped");
+            return;
+        };
+        let fonts: &'static crate::canvas::Fonts = Box::leak(Box::new(fonts));
+        let report = i18n_report("--rows");
+        let items = report["items"].as_array().unwrap();
+        assert!(items.len() > 300, "{} list rows found", items.len());
+        let cut = rows_on_bar_phones(fonts, items, item_cut);
+        assert!(cut.is_empty(), "list rows on the bar phones:\n{}", cut.join("\n"));
+    }
+
+    fn item_cut(cv: &Canvas, r: &serde_json::Value, lang: &str) -> Option<String> {
+        let text = r["text"][lang].as_str().unwrap();
+        let n = Node {
+            kind: "item".into(),
+            title: text.into(),
+            icon: if r["icon"].as_bool().unwrap() { "i".into() } else { String::new() },
+            switch: r["switch"].as_bool().unwrap().then_some(false),
+            badge: widest(cv, &r["badge"], lang, Face::Bold, MICRO),
+            trailing: widest(cv, &r["trailing"], lang, Face::Sans, CAPTION),
+            wrap: r["wrap"].as_bool().unwrap(),
+            ..Default::default()
+        };
+        let (tx, right, _) = item_room(cv, &n, PAD, cv.w - 2.0 * PAD);
+        if n.wrap {
+            let lines = cv.wrap(Face::Bold, TITLE, text, right - tx).len();
+            return (lines > ITEM_TITLE_LINES).then(|| format!("“{text}” takes {lines} lines, {ITEM_TITLE_LINES} show"));
+        }
+        match cv.fit(Face::Sans, TITLE, text, right - tx) {
+            std::borrow::Cow::Owned(s) => Some(format!("“{text}” shows as “{s}”")),
+            std::borrow::Cow::Borrowed(_) => None,
+        }
+    }
+
+    // Every dialog scripts/i18n-check.py --rows finds, each part the widest
+    // it can be, laid out on both bar phones in each language offered as
+    // dialog() lays it out (fit_dialog): all its body's lines show (they
+    // wrap by design, and give way where there is no room), its title is
+    // within it and no choice is cut.
+    #[test]
+    fn every_dialog_fits_the_bar_phones() {
+        let _heavy = crate::tests::heavy();
+        let Ok(fonts) = crate::canvas::Fonts::load() else {
+            eprintln!("no fonts: skipped");
+            return;
+        };
+        let fonts: &'static crate::canvas::Fonts = Box::leak(Box::new(fonts));
+        let report = i18n_report("--rows");
+        let dialogs = report["dialogs"].as_array().unwrap();
+        assert!(dialogs.len() > 80, "{} dialogs found", dialogs.len());
+        let wrong = rows_on_bar_phones(fonts, dialogs, dialog_wrong);
+        assert!(wrong.is_empty(), "dialogs on the bar phones:\n{}", wrong.join("\n"));
+    }
+
+    fn dialog_wrong(cv: &Canvas, d: &serde_json::Value, lang: &str) -> Option<String> {
+        let each = |part: &str, face: Face, size: f32| -> Vec<String> { d[part].as_array().unwrap().iter().map(|t| widest(cv, t, lang, face, size)).collect() };
+        let o = Overlay {
+            kind: d["kind"].as_str().unwrap().into(),
+            title: widest(cv, &d["title"], lang, Face::Bold, BODY),
+            lines: each("lines", Face::Sans, BODY).iter().flat_map(|l| l.split('\n').map(String::from).collect::<Vec<_>>()).collect(),
+            choices: each("choices", Face::Bold, BODY),
+            footer: each("footer", Face::Sans, CAPTION),
+            note: widest(cv, &d["note"], lang, Face::Sans, SMALL),
+            pin: [0, if d["pin"].as_bool().unwrap() { 6 } else { 0 }],
+            ..Default::default()
+        };
+        let laid = fit_dialog(cv, &o);
+        let (room, inner) = (dialog_room(cv, &laid), laid.w - 20.0);
+        let mut what = Vec::new();
+        if laid.lines.len() > room {
+            what.push(format!("{} lines, room for {room}", laid.lines.len()));
+        }
+        if laid.title_h > 0.0 && cv.measure(Face::Bold, BODY, &laid.title) > inner {
+            what.push(format!("the title “{}” is wider than the dialog", laid.title));
+        }
+        let choice = (if laid.stacked { inner } else { laid.side }) - 8.0;
+        what.extend(o.choices.iter().filter(|c| cv.measure(Face::Bold, BODY, c) > choice).map(|c| format!("“{c}” shows as “{}”", cv.fit(Face::Bold, BODY, c, choice))));
+        (!what.is_empty()).then(|| what.join("; "))
     }
 
     // The on-screen keypad sits right above the soft keys, the candidate

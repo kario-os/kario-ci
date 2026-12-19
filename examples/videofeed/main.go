@@ -240,7 +240,7 @@ func (f *feed) screen() ui.Screen {
 		Actions: []ui.Action{{ID: "net", Label: tr.T("Network on or off"), Key: "n"}}}
 	st := f.st
 	if st.Player == "" && st.State != ui.PlayFailed {
-		label := tr.T("Download and play")
+		label := tr.T("Download")
 		if f.opening {
 			label = tr.T("Opening…")
 		}

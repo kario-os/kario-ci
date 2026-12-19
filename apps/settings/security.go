@@ -75,7 +75,7 @@ func (p *app) securityScreen() ui.Screen {
 			fingers = tr.T("No fingerprint sensor")
 		}
 		s.Body = append(s.Body,
-			ui.Node{Kind: ui.KindItem, ID: "grace", Title: tr.T("Lock after the screen goes off"), Trailing: graceLabel(sec.Grace),
+			ui.Node{Kind: ui.KindItem, ID: "grace", Title: tr.T("Lock after screen off"), Trailing: graceLabel(sec.Grace),
 				Actions: []ui.Action{{ID: "next", Label: tr.T("Next option"), Primary: true}}},
 			ui.Node{Kind: ui.KindItem, ID: "content", Title: tr.T("Notification contents when locked"),
 				Subtitle: tr.T("Off: the lock screen shows only which apps have notifications and how many"),

@@ -120,17 +120,17 @@ func main() {
 	status := tr.T("Press OK to start the checks")
 	screen := func() ui.Screen {
 		s := ui.Screen{ID: "main", Title: tr.T("Compatibility test"), Focus: "run", Body: []ui.Node{
-			sdk.Button("run", tr.T("Start the checks"), "run"),
-			sdk.Button("hog", tr.T("Memory limit check"), "hog"),
-			sdk.Button("hang", tr.T("Not responding check"), "hang"),
-			sdk.Button("crash", tr.T("Crash record check"), "crash"),
-			sdk.Button("fake", tr.T("Fake system screen check"), "fake"),
-			sdk.Button("save", tr.T("Save image check"), "save"),
+			sdk.Button("run", tr.T("Start checks"), "run"),
+			sdk.Button("hog", tr.T("Memory limit"), "hog"),
+			sdk.Button("hang", tr.T("No response"), "hang"),
+			sdk.Button("crash", tr.T("Crash records"), "crash"),
+			sdk.Button("fake", tr.T("Fake screen"), "fake"),
+			sdk.Button("save", tr.T("Save image"), "save"),
 			sdk.Button("file", tr.T("File check"), "file"),
 			sdk.Button("sharelink", tr.T("Share check"), "sharelink"),
 			sdk.Button("contact", tr.T("Contact check"), "contact"),
-			sdk.Button("storagefull", tr.T("Storage full check"), "storagefull"),
-			sdk.Button("readfiles", tr.T("File reading check"), "readfiles"),
+			sdk.Button("storagefull", tr.T("Storage full"), "storagefull"),
+			sdk.Button("readfiles", tr.T("Read files"), "readfiles"),
 			sdk.Styled(ui.StyleAccent, status),
 		}}
 		for _, r := range results {

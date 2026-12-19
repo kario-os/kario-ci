@@ -80,7 +80,7 @@ CAPI_TAR := yocto/meta-phone/recipes-phone/phone-capi/files/phone-capi-src.tar.g
 HAL_TAR := yocto/meta-phone/recipes-phone/phone-halhost/files/phone-halhost-src.tar.gz
 TEE_TAR := yocto/meta-phone/dynamic-layers/meta-arm/recipes-security/phone-tee/files/phone-tee-src.tar.gz
 
-.PHONY: all build telephonyd capi halhost radio-selftest lsp run preview selftest selftest-baselines pixel-baselines test license-check vendor doctor gomods src-conf paint gui gui-selftest skins renderer cts pixel-selftest webview-dev web-selftest web-sandbox-test yocto-src yocto-build yocto-selftest yocto-gki-test yocto-gui yocto-gui-gpu yocto-web-test yocto-web-build yocto-bench yocto-stress yocto-run yocto-vnc sku-check bsp-fetch kernel-fetch sku-gen sku ota-keys yocto-bundle yocto-ota-test yocto-ota-cut-test yocto-ota-stall-test yocto-userdata-test yocto-super-test yocto-uboot-test yocto-tee-test yocto-radio-test yocto-fajita-uboot yocto-charger-test yocto-lastboot-test yocto-statecut-test yocto-fulldata-test yocto-statepart-test yocto-wiperepair-test yocto-rescueerase-test yocto-shellwatchdog-test yocto-stoptimeout-test yocto-servicepaths-test yocto-rescue-test yocto-ota-base yocto-ota-delta yocto-ota-release yocto-cloud-test mm-selftest publish clean
+.PHONY: all build telephonyd capi halhost radio-selftest lsp run preview selftest selftest-baselines pixel-baselines test license-check vendor doctor gomods src-conf paint gui gui-selftest skins renderer cts pixel-selftest webview-dev web-selftest web-sandbox-test yocto-src yocto-build yocto-selftest yocto-gki-test yocto-gui yocto-gui-gpu yocto-web-test yocto-web-build yocto-bench yocto-stress yocto-run yocto-vnc sku-check bsp-fetch kernel-fetch sku-gen sku ota-keys yocto-bundle yocto-ota-test yocto-ota-cut-test yocto-ota-stall-test yocto-userdata-test yocto-fwparts-test yocto-super-test yocto-uboot-test yocto-tee-test yocto-radio-test yocto-fajita-uboot yocto-charger-test yocto-lastboot-test yocto-statecut-test yocto-fulldata-test yocto-statepart-test yocto-wiperepair-test yocto-rescueerase-test yocto-shellwatchdog-test yocto-stoptimeout-test yocto-servicepaths-test yocto-rescue-test yocto-ota-base yocto-ota-delta yocto-ota-release yocto-cloud-test mm-selftest publish clean
 
 all: build
 
@@ -91,6 +91,7 @@ CC14 ?= $(firstword $(wildcard /opt/rh/gcc-toolset-14/root/usr/bin/gcc) gcc)
 build: telephonyd capi $(if $(wildcard vendor),vendor/modules.txt)
 	$(GO) build -o build/bin/ ./cmd/... ./apps/... ./cts/... ./examples/...
 	sh scripts/stage.sh build/bin $(PREFIX)
+	python3 yocto/meta-phone/files/phone-licenses.py dev . $(PREFIX)/share/phone/licenses.zip >/dev/null
 
 # CMake writes the compile commands of every C and C++ file; the link next
 # to the sources is where clangd looks for them (make lsp).
@@ -356,6 +357,7 @@ test: telephonyd capi sku-check bootpolicy-test vendor/modules.txt
 	$(BSPENV) python3 yocto/svcusers-test.py
 	python3 yocto/gpu-check-test.py
 	python3 yocto/fw-check-test.py
+	python3 yocto/licenses-test.py
 	python3 yocto/cpu-check-test.py
 	$(BSPENV) python3 yocto/initramfs-firmware-test.py
 	python3 yocto/verity-pad-test.py
@@ -464,6 +466,7 @@ FUZZ_TARGETS := \
 	./audio/musicfile:FuzzProbe ./audio/tags:FuzzID3v2 ./audio/tags:FuzzVorbisComment ./audio/tags:FuzzTail \
 	./audio/flac:FuzzDecoder ./audio/cue:FuzzParse ./audio/dsd:FuzzFile ./audio:FuzzPlay \
 	./audio/voice:FuzzDecode ./audio/internal/textenc:FuzzDecode ./media/qrscan:FuzzDecode ./media/jpegscale:FuzzDecode \
+	./media/imgfmt:FuzzParseHEIF ./media/imgfmt:FuzzHeaders \
 	./programs/smsd:FuzzRPC ./programs/smsd:FuzzTelEvents ./programs/imed:FuzzRPC ./programs/displayd:FuzzRPC ./programs/pushd:FuzzRPC \
 	./programs/nfcd:FuzzRPC ./programs/keystored:FuzzRPC ./programs/audiod:FuzzRPC ./programs/mediad:FuzzRPC \
 	./tools/cfuzz:FuzzTelephonydRPC ./shell:FuzzAppMsg ./tools/cfuzz:FuzzWebSocketAnswer ./tools/cfuzz:FuzzFetchHead \
@@ -800,7 +803,8 @@ web-sandbox-test: webview-dev
 # (shell/websmooth_test.go, 14-tui-route-and-app-framework.md §5),
 # measured, not judged:
 # SMOOTH_PAGES local, local pages by name and/or addresses, SMOOTH_PHONE 6t
-# or ref, SMOOTH_IMAGE the 6T's Mesa (softpipe) or
+# or ref, SMOOTH_IMAGE the phones' Mesa (llvmpipe; softpipe with
+# GALLIUM_DRIVER=softpipe in SMOOTH_ENV) or
 # localhost/phone-webview-llvmpipe (Debian's Mesa), both with the same
 # GStreamer, SMOOTH_ENV variables for the web view (the phone's GStreamer
 # plugins alone: GST_PLUGIN_SYSTEM_PATH_1_0=/usr/lib/kario-gst-phone,
@@ -812,7 +816,7 @@ SMOOTH_PAGES ?= local
 SMOOTH_PHONE ?= 6t
 SMOOTH_IMAGE ?= localhost/phone-webview-sandbox
 SMOOTH_CPUS ?= 2-9
-SMOOTH_ENV ?= WEBKIT_SKIA_CPU_PAINTING_THREADS=4 LP_NUM_THREADS=8
+SMOOTH_ENV ?= WEBKIT_SKIA_CPU_PAINTING_THREADS=4
 SMOOTH_VIDEO ?=
 SMOOTH_HZ ?=
 SMOOTH_LOG ?=
@@ -826,6 +830,28 @@ web-smooth: webview-dev
 	    -e PHONE_WEB_SANDBOX=/w -e PHONE_WEB_SMOOTH='$(SMOOTH_PAGES)' -e PHONE_WEB_SMOOTH_PHONE=$(SMOOTH_PHONE) -e PHONE_WEB_SMOOTH_ENV='$(SMOOTH_ENV)' \
 	    -e PHONE_WEB_SMOOTH_VIDEO='$(SMOOTH_VIDEO)' -e PHONE_WEB_SMOOTH_LOG='$(SMOOTH_LOG)' $(if $(SMOOTH_HZ),-e PHONE_WEB_SMOOTH_HZ=$(SMOOTH_HZ)) \
 	    -v $(CURDIR)/build/webview:/w:ro $(SMOOTH_IMAGE) /w/shell.test -test.run '^TestWebSandboxSmooth$$' -test.v -test.timeout 2h
+
+# The web view's GPU path without a GPU (shell/webgpu_test.go,
+# webview/gpu.Containerfile): the tests in a QEMU guest (TCG) on the web
+# view's image whose GPU is virtio-gpu with virgl. WEB_GPU_RUN the tests
+# (a -test.run expression), WEB_GPU_ENV PHONE_WEB_* settings for them
+# (PHONE_WEB_SMOOTH=local PHONE_WEB_SMOOTH_GPU=1 with
+# WEB_GPU_RUN='^TestWebSandboxSmooth$$', say); results in build/webview-gpu.
+WEB_GPU_RUN ?= ^TestWebGPU
+WEB_GPU_ENV ?=
+.PHONY: web-gpu-test
+web-gpu-test: webview-dev
+	podman build -q -t localhost/phone-webview-sandbox -f webview/sandbox.Containerfile webview >/dev/null
+	podman build -q --target llvmpipe -t localhost/phone-webview-llvmpipe -f webview/sandbox.Containerfile webview >/dev/null
+	podman build -q --build-context fdo=yocto/meta-phone/dynamic-layers/webkit/recipes-browser/wpebackend-fdo/files \
+	    -t localhost/phone-webview-gpu -f webview/gpu.Containerfile webview >/dev/null
+	CGO_ENABLED=0 $(GO) build -o build/webview/phone-sandbox ./cmd/phone-sandbox
+	CGO_ENABLED=0 $(GO) test -c -o build/webview/shell.test ./shell
+	mkdir -p build/webview-gpu
+	podman run --rm --security-opt label=disable --mount type=image,source=localhost/phone-webview-sandbox,destination=/guest \
+	    -v $(CURDIR)/build/webview:/w:ro -v $(CURDIR)/build/webview-gpu:/out -e PHONE_WEB_SANDBOX=/srv \
+	    -e PHONE_WEB_GPU_OUT=/mnt -e PHONE_WEB_GPU_RUN='$(WEB_GPU_RUN)' $(foreach e,$(WEB_GPU_ENV),-e '$(e)') \
+	    localhost/phone-webview-gpu sh /usr/lib/kario-gpu/gpu-vm.sh
 
 yocto-build: version-conf yocto-src
 	$(KASCMD) build $(KASCONF)$(VERSIONCONF)
@@ -921,12 +947,14 @@ yocto-bench: yocto-web-build
 # chat, photos, a video and an app's web pages over it with music in the
 # background; every step in its time, the renderer and the system services
 # never lost, the kernel's OOM killer never needed (stress-boot.sh).
+# STRESS_MEM= the machine's memory in MB, the SKU's tier kept; ZRAM=0
+# boots without zram (here and in yocto-soak).
 STRESS_SKU ?= qemu-t9-1g
 STRESS_ROUNDS ?= 5
 yocto-stress:
 	$(MAKE) yocto-build SKU=$(STRESS_SKU) KASEXTRA=$(KAS_WEB)
 	$(KASCMD) shell $(KASFILE)$(if $(SKUYML),:$(SKUYML))$(SRCCONF):$(KAS_WEB) \
-	    -c 'PHONE_STRESS_ROUNDS=$(STRESS_ROUNDS) sh $(KAS_KARIO)/yocto/qemu-stress.sh'
+	    -c '$(if $(STRESS_MEM),PHONE_STRESS_MEM=$(STRESS_MEM) )$(if $(ZRAM),PHONE_ZRAM=$(ZRAM) )PHONE_STRESS_ROUNDS=$(STRESS_ROUNDS) sh $(KAS_KARIO)/yocto/qemu-stress.sh'
 
 # The soak run on the device: SOAK_ROUNDS rounds of shell/soak.script in
 # one Shell with the pixel renderer, the Shell's, its services' and the
@@ -939,7 +967,7 @@ SOAK_EVERY ?= 60
 .PHONY: yocto-soak
 yocto-soak:
 	$(MAKE) yocto-build
-	$(KASCMD) shell $(KASCONF) -c '$(if $(SOAK_MEM),PHONE_SOAK_MEM=$(SOAK_MEM) )PHONE_SOAK_ROUNDS=$(SOAK_ROUNDS) PHONE_SOAK_EVERY=$(SOAK_EVERY) sh $(KAS_KARIO)/yocto/qemu-soak.sh'
+	$(KASCMD) shell $(KASCONF) -c '$(if $(SOAK_MEM),PHONE_SOAK_MEM=$(SOAK_MEM) )$(if $(ZRAM),PHONE_ZRAM=$(ZRAM) )PHONE_SOAK_ROUNDS=$(SOAK_ROUNDS) PHONE_SOAK_EVERY=$(SOAK_EVERY) sh $(KAS_KARIO)/yocto/qemu-soak.sh'
 
 yocto-run: sku-gen src-conf
 	$(KASCMD) shell $(KASCONF) -c 'runqemu qemuarm64 nographic slirp snapshot'
@@ -949,7 +977,7 @@ yocto-run: sku-gen src-conf
 # build/sku/<sku>/firmware/ with a manifest.
 sku-check: bsp-fetch kernel-fetch
 	$(BSPENV) PHONE_KERNEL_SRC=$(KERNEL_DIR) python3 tools/sku.py check
-	$(BSPENV) PHONE_KERNEL_SRC=$(KERNEL_DIR) python3 -m unittest -q tools/sku_test.py tools/kernel_src_test.py tools/factorypkg_test.py tools/productcheck_test.py tools/sourcepkg_test.py tools/version_conf_test.py tools/slots_test.py tools/slot_avb_test.py tools/rescue_test.py tools/rescuefont_test.py tools/phone_chroot_test.py tools/android_compare_test.py tools/perf_apps_test.py tools/perf_gc_test.py tools/perf_idle_test.py
+	$(BSPENV) PHONE_KERNEL_SRC=$(KERNEL_DIR) python3 -m unittest -q tools/sku_test.py tools/kernel_src_test.py tools/factorypkg_test.py tools/productcheck_test.py tools/sourcepkg_test.py tools/version_conf_test.py tools/slots_test.py tools/slot_avb_test.py tools/fwparts_test.py tools/rescue_test.py tools/rescuefont_test.py tools/phone_chroot_test.py tools/android_compare_test.py tools/perf_apps_test.py tools/perf_gc_test.py tools/perf_idle_test.py
 
 # The kernel tree sku-check checks the boards' device trees, wake GPIOs and
 # part drivers against: linux-yocto at the commit QEMU's image builds, only
@@ -1056,6 +1084,13 @@ yocto-ota-stall-test: build sku-gen src-conf
 # command line, and without an initramfs, as the 6T's boot image was.
 yocto-userdata-test: sku-gen src-conf
 	$(KASCMD) shell $(KASCONF) -c 'sh $(KAS_KARIO)/yocto/qemu-userdata.sh'
+
+# The 6T's coprocessor firmware read from its own partitions at boot
+# (39-oneplus-6t.md §10): the userdata layout's disk with fakes of its
+# modem, bluetooth and vendor partitions, slot b's linked before
+# switch_root and found by the started system, the partitions untouched.
+yocto-fwparts-test: sku-gen src-conf
+	$(KASCMD) shell $(KASCONF) -c 'sh $(KAS_KARIO)/yocto/qemu-fwparts.sh'
 
 # Dynamic partitions on QEMU (43-phone-partitions.md §7.2): the A/B disk's
 # root pair as logical partitions of a super partition, mapped by

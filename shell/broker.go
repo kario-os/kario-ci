@@ -369,6 +369,8 @@ var svcDeadlines = map[string]time.Duration{
 	// still's ffmpeg up to 30 s each; a probe given up sooner goes on
 	// there, holding a decoder from the next try.
 	svc.Mediad + "/" + svc.MediaPlayerProbe: time.Minute,
+	// The same for a HEIC or AVIF photo's decoder.
+	svc.Mediad + "/" + svc.MediaPictureDecode: time.Minute,
 }
 
 func svcDeadline(service, method string) time.Duration {
@@ -623,6 +625,7 @@ var capPerms = map[string][]string{
 	ui.CapNetKeepalive:   {ui.PermNet, ui.PermKeepalive},
 	ui.CapSettingsSet:    {ui.PermSystem},
 	ui.CapSystemUpdate:   {ui.PermSystem},
+	ui.CapSystemLicenses: {ui.PermSystem},
 	ui.CapWebControl:     {},
 	ui.CapWallpaperSet:   {},
 	ui.CapVideoOpen:      {},
@@ -1340,6 +1343,9 @@ func (b *broker) dispatch(a *App, m ui.Msg, reply func(any, error)) {
 		if c.minorSetting(args, func(err error) { reply(c.settingsGet(), err) }) || c.screenTimeSetting(args, func(err error) { reply(c.settingsGet(), err) }) {
 			return
 		}
+		if c.devModeSetting(args, func(err error) { reply(c.settingsGet(), err) }) || c.sosSetting(args, func(err error) { reply(c.settingsGet(), err) }) {
+			return
+		}
 		if ok, err := c.locationSetting(args); ok {
 			reply(c.settingsGet(), err)
 			return
@@ -1387,6 +1393,10 @@ func (b *broker) dispatch(a *App, m ui.Msg, reply func(any, error)) {
 		default:
 			reply(nil, errors.New("action must be status, check, install, pause, reboot, tonight or cancel_tonight"))
 		}
+	case ui.CapSystemLicenses:
+		var args ui.LicensesArgs
+		_ = json.Unmarshal(m.Args, &args)
+		c.licenses(args, reply)
 	case ui.CapPushRegister:
 		var tok ui.PushToken
 		b.call(svc.Pushd, svc.PushRegister, map[string]string{"app": a.M.ID}, &tok, func(err error) { reply(tok, err) })

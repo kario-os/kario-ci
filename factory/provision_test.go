@@ -16,7 +16,7 @@ type storeUnit struct{ ks *keystore.Store }
 
 func (u storeUnit) CSR() (keystore.CSR, error) {
 	id, pub, pubSM2 := u.ks.CSR()
-	return keystore.CSR{DeviceID: id, DevicePub: pub, DevicePubSM2: pubSM2}, nil
+	return keystore.CSR{DeviceID: id, DevicePub: pub, DevicePubSM2: pubSM2, DevicePubP256: u.ks.DevicePubP256()}, nil
 }
 
 func (u storeUnit) Attest(nonce string) (*ui.Attestation, error) {
@@ -27,12 +27,16 @@ func (u storeUnit) AttestSM2(nonce string) (*ui.Attestation, error) {
 	return u.ks.Attest(keystore.ProvisionApp, nonce, keystore.AlgSM2)
 }
 
+func (u storeUnit) AttestP256(nonce string) (*ui.Attestation, error) {
+	return u.ks.Attest(keystore.ProvisionApp, nonce, keystore.AlgP256)
+}
+
 func (u storeUnit) TEEEvidence(nonce string) (*keystore.TEEEvidence, error) {
 	return u.ks.TEEEvidence(nonce)
 }
 
 func (u storeUnit) InstallCerts(c keystore.DeviceCerts) error {
-	return u.ks.InstallCert(c.Cert, c.CertSM2, c.Root)
+	return u.ks.InstallDeviceCerts(c)
 }
 
 // The station certifies a unit that booted green, or whose boot state is
@@ -119,6 +123,57 @@ func TestProvisionProvesSM2Key(t *testing.T) {
 	}
 	if _, err := Provision(storeUnit{ks}, ca, "station-1:n"); err != nil || !ks.Provisioned() {
 		t.Fatalf("the unit's own keys: %v", err)
+	}
+}
+
+// claimsP256 is a unit whose CSR names a P-256 key its keystore does not
+// hold, and which keeps the certificates it is handed.
+type claimsP256 struct {
+	storeUnit
+	key    string
+	issued *keystore.DeviceCerts
+}
+
+func (u *claimsP256) CSR() (keystore.CSR, error) {
+	csr, err := u.storeUnit.CSR()
+	csr.DevicePubP256 = u.key
+	return csr, err
+}
+
+func (u *claimsP256) InstallCerts(c keystore.DeviceCerts) error {
+	u.issued = &c
+	return nil
+}
+
+// The station has a unit whose CSR names a P-256 key attest on the P-256
+// chain too, and certifies nothing unless that key signed; the unit's own
+// P-256 key gets a certificate stating software, under the Ed25519 root,
+// and the unit attests with it after.
+func TestProvisionProvesP256Key(t *testing.T) {
+	ca, err := keystore.LoadCA(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ks, err := keystore.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _ := keystore.Open(t.TempDir())
+	u := &claimsP256{storeUnit: storeUnit{ks}, key: other.DevicePubP256()}
+	if _, err := Provision(u, ca, "station-1:n"); err == nil || u.issued != nil {
+		t.Errorf("the CA certified P-256 key %s, which the unit never used, under its ID: %v", u.key, err)
+	}
+	id, lv, err := ProvisionLevels(storeUnit{ks}, ca, "station-1:n", false)
+	if err != nil || !ks.Provisioned() || lv.P256 != ui.SecuritySoftware {
+		t.Fatalf("the unit's own keys: %v %+v", err, lv)
+	}
+	roots, err := keystore.ParseRoots(ca.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := ks.Attest("com.example.pay", "n", keystore.AlgP256)
+	if err != nil || a.DeviceID != id || keystore.VerifyAttestation(roots, a, "com.example.pay", "n") != nil || a.Security != ui.SecuritySoftware {
+		t.Fatalf("a P-256 attestation after the station: %v %+v", err, a)
 	}
 }
 

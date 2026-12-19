@@ -28,17 +28,37 @@ conf: the image's qemuboot.conf for the disk, which runqemu attaches as a
 SCSI disk (as the 6T's UFS is) with 4096-byte sectors; its paths made
 absolute, as it is kept beside the disk.
 
+fwparts: fakes of the partitions the 6T keeps its coprocessors' firmware
+in (FIRMWARE, qemu-fwparts.sh), both slots', <dir>/<name>.img: each
+file says whose it is ("modem_b image/modem.mdt"); the modem's and
+bluetooth's vfat with upper-case short names, as OxygenOS writes them,
+the vendor's ext4 (mke2fs -d).
+
+fwdisk: the userdata layout's disk with those partitions after userdata.
+
+fwramdisk: the ramdisk with the board's firmware.conf too, as an image
+built without the coprocessors' firmware has it (phone-sku).
+
+same: whether each of those partitions on the disk still holds its
+image, byte for byte.
+
     qemu-userdata.py disk <out> <rootfs.ext4> <extra MiB>
     qemu-userdata.py abdisk <out> <rootfs.ext4.verity>
     qemu-userdata.py ramdisk <out> <phone-initramfs.cpio.gz> [<verity descriptor>]
     qemu-userdata.py flip <file> <offset>
     qemu-userdata.py conf <out> <qemuboot.conf>
+    qemu-userdata.py fwparts <dir> <mke2fs>
+    qemu-userdata.py fwdisk <out> <rootfs.ext4> <extra MiB> <dir>
+    qemu-userdata.py fwramdisk <out> <phone-initramfs.cpio.gz>
+    qemu-userdata.py same <disk> <dir>
 """
 import configparser
 import os
 import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 import uuid
 import zlib
 
@@ -53,6 +73,19 @@ ENTRY = 128
 LINUX_DATA = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
 # The 6T's names (sku/boards/oneplus-fajita.toml), in MiB.
 PARTS = [("boot_a", 4), ("boot_b", 4), ("system_a", 16), ("system_b", 16), ("userdata", 64)]
+# Where the 6T's coprocessors' firmware is ([partitions] firmware): the
+# file system and the files of each, a few of OxygenOS's names (split
+# images, a directory, one the board does not read).
+FIRMWARE = {
+    "modem": ("vfat", ["IMAGE/MODEM.MDT", "IMAGE/MODEM.B00", "IMAGE/MODEM.B01", "IMAGE/MBA.MBN", "IMAGE/ADSP.MDT",
+                       "IMAGE/ADSP.B00", "IMAGE/CDSP.MDT", "IMAGE/CDSP.B00", "IMAGE/WLANMDSP.MBN",
+                       "IMAGE/MODEM_PR/MCFG.TXT", "VERINFO/VER_INFO.TXT"]),
+    "bluetooth": ("vfat", ["IMAGE/CRBTFW21.TLV", "IMAGE/CRNV21.BIN"]),
+    "vendor": ("ext4", ["firmware/a630_zap.mdt", "firmware/a630_zap.b00", "firmware/a630_zap.b01",
+                        "firmware/ipa_fws.mdt", "firmware/ipa_fws.b00", "firmware/venus.mdt", "firmware/venus.b00",
+                        "firmware/tfa98xx.cnt", "lib/modules.txt"]),
+}
+FIRMWARE_MIB = 20
 
 
 def gpt(out, parts):
@@ -132,12 +165,15 @@ def cpio(files):
     return bytes(out) + b"\0" * (-len(out) % 512)
 
 
-def ramdisk(out, initramfs, desc=None):
-    conf = sku.partitions_conf(sku.load("boards", "oneplus-fajita")).encode()
+def ramdisk(out, initramfs, desc=None, firmware=False):
+    board = sku.load("boards", "oneplus-fajita")
+    conf = sku.partitions_conf(board).encode()
     files = [("etc", 0o40755, b""), ("etc/phone", 0o40755, b"")]
     if not desc:
         files.append(("etc/phone/layout", 0o100644, b"layout=userdata\n"))
     files.append(("etc/phone/partitions.conf", 0o100644, conf))
+    if firmware:
+        files.append(("etc/phone/firmware.conf", 0o100644, sku.firmware_conf(board).encode()))
     for name, src in (("rootfs.verity", desc), ("rootfs.verity.sig", f"{desc}.sig")) if desc else ():
         with open(src, "rb") as f:
             files.append(("etc/phone/" + name, 0o100644, f.read()))
@@ -169,6 +205,133 @@ def conf(out, src):
         cf.write(f)
 
 
+def fat16(out, files, mib):
+    """A FAT16 file system of mib MiB holding files, {path: bytes}, their
+    names upper-case 8.3 ones without long names. Its sectors are 4096
+    bytes, a UFS's logical block, below which Linux mounts no FAT there."""
+    sectors, roots = mib * MIB // SECTOR, 512
+    rootsecs, fatsecs = roots * 32 // SECTOR, 1
+    while (sectors - 1 - 2 * fatsecs - rootsecs + 2) * 2 > fatsecs * SECTOR:
+        fatsecs += 1
+    clusters = sectors - 1 - 2 * fatsecs - rootsecs
+    if not 4085 <= clusters < 65525:
+        raise SystemExit(f"{out}: {clusters} clusters is no FAT16")
+    date = (2020 - 1980) << 9 | 1 << 5 | 1
+
+    def short(n):
+        base, _, ext = n.partition(".")
+        if n != n.upper() or not 1 <= len(base) <= 8 or len(ext) > 3 or "." in ext:
+            raise SystemExit(f"{out}: {n!r} is no upper-case 8.3 name")
+        return base.ljust(8).encode() + ext.ljust(3).encode()
+
+    def entry(name, attr, cluster, size):
+        return struct.pack("<11sBBBHHHHHHHI", name, attr, 0, 0, 0, date, date, 0, 0, date, cluster, size)
+
+    tree = {"": []}
+    for path in sorted(files):
+        names = path.split("/")
+        for i in range(1, len(names)):
+            d, sub = "/".join(names[:i - 1]), "/".join(names[:i])
+            if sub not in tree:
+                tree[sub] = []
+                tree[d].append((names[i - 1], sub))
+        tree["/".join(names[:-1])].append((names[-1], path))
+    fat, at, free = [0xfff8, 0xffff] + [0] * clusters, {"": 0}, [2]
+
+    def alloc(count):
+        start = free[0]
+        free[0] += count
+        if free[0] > clusters + 2:
+            raise SystemExit(f"{out}: full")
+        for c in range(start, start + count):
+            fat[c] = c + 1 if c + 1 < start + count else 0xffff
+        return start
+    for d in sorted(tree):
+        if d:
+            at[d] = alloc(1)
+    for path, data in sorted(files.items()):
+        at[path] = alloc((len(data) + SECTOR - 1) // SECTOR) if data else 0
+
+    def listing(d):
+        ents = b""
+        if d:
+            ents += entry(b".".ljust(11), 0x10, at[d], 0) + entry(b"..".ljust(11), 0x10, at[d.rpartition("/")[0]], 0)
+        for name, path in tree[d]:
+            ents += entry(short(name), 0x10, at[path], 0) if path in tree else \
+                entry(short(name), 0x20, at[path], len(files[path]))
+        if len(ents) > (rootsecs if not d else 1) * SECTOR:
+            raise SystemExit(f"{out}: {d or 'the root'} holds too many")
+        return ents
+
+    first = 1 + 2 * fatsecs + rootsecs
+    with open(out, "wb") as f:
+        f.truncate(sectors * SECTOR)
+        boot = bytearray(512)
+        boot[0:11] = b"\xeb\x3c\x90MSWIN4.1"
+        struct.pack_into("<HBHBHHBHHHII", boot, 11, SECTOR, 1, 1, 2, roots, sectors, 0xf8, fatsecs, 32, 64, 0, 0)
+        struct.pack_into("<BBBI11s8s", boot, 36, 0x80, 0, 0x29, 0x6b617269, b"NO NAME    ", b"FAT16   ")
+        boot[510:512] = b"\x55\xaa"
+        f.write(boot)
+        for i in range(2):
+            f.seek((1 + i * fatsecs) * SECTOR)
+            f.write(struct.pack(f"<{len(fat)}H", *fat))
+        f.seek((1 + 2 * fatsecs) * SECTOR)
+        f.write(listing(""))
+        for path, cluster in at.items():
+            if cluster:
+                f.seek((first + cluster - 2) * SECTOR)
+                f.write(listing(path) if path in tree else files[path])
+
+
+def fwparts(d, mke2fs):
+    for part, (kind, paths) in FIRMWARE.items():
+        for slot in "ab":
+            name, out = f"{part}_{slot}", os.path.join(d, f"{part}_{slot}.img")
+            files = {p: f"{name} {p.lower()}\n".encode() for p in paths}
+            if kind == "vfat":
+                fat16(out, files, FIRMWARE_MIB)
+            else:
+                with tempfile.TemporaryDirectory(dir=d) as tree:
+                    for p, data in files.items():
+                        os.makedirs(os.path.dirname(os.path.join(tree, p)), exist_ok=True)
+                        with open(os.path.join(tree, p), "wb") as f:
+                            f.write(data)
+                    subprocess.run([mke2fs, "-q", "-F", "-t", "ext4", "-b", str(SECTOR), "-L", name, "-d", tree,
+                                    out, f"{FIRMWARE_MIB}M"], check=True)
+            print(f"{name}: {kind}, {len(paths)} files")
+
+
+def fwnames():
+    return [f"{part}_{slot}" for part in FIRMWARE for slot in "ab"]
+
+
+def fwdisk(out, rootfs, extra_mib, d):
+    gpt(out, [(n, extra_mib, rootfs) if n == "userdata" else (n, mib, None) for n, mib in PARTS] +
+        [(n, 0, os.path.join(d, n + ".img")) for n in fwnames()])
+
+
+def same(disk, d):
+    with open(disk, "rb") as f:
+        f.seek(2 * SECTOR)
+        ents = f.read(ENTRIES * ENTRY)
+        starts = {}
+        for i in range(ENTRIES):
+            e = ents[i * ENTRY:(i + 1) * ENTRY]
+            name = e[56:].decode("utf-16-le").rstrip("\0")
+            if name:
+                starts[name] = struct.unpack_from("<Q", e, 32)[0]
+        changed = []
+        for name in fwnames():
+            with open(os.path.join(d, name + ".img"), "rb") as i:
+                img = i.read()
+            f.seek(starts[name] * SECTOR)
+            ok = f.read(len(img)) == img
+            print(f"{name}: {'as it was' if ok else 'changed'}")
+            changed += [] if ok else [name]
+    if changed:
+        sys.exit(1)
+
+
 def main(argv):
     if len(argv) == 4 and argv[0] == "disk":
         disk(argv[1], argv[2], int(argv[3]))
@@ -180,6 +343,14 @@ def main(argv):
         flip(argv[1], int(argv[2]))
     elif len(argv) == 3 and argv[0] == "conf":
         conf(argv[1], argv[2])
+    elif len(argv) == 3 and argv[0] == "fwparts":
+        fwparts(argv[1], argv[2])
+    elif len(argv) == 5 and argv[0] == "fwdisk":
+        fwdisk(argv[1], argv[2], int(argv[3]), argv[4])
+    elif len(argv) == 3 and argv[0] == "fwramdisk":
+        ramdisk(argv[1], argv[2], firmware=True)
+    elif len(argv) == 3 and argv[0] == "same":
+        same(argv[1], argv[2])
     else:
         sys.exit(__doc__)
 

@@ -15,11 +15,16 @@
 // "<kind> <what>", within the 31 characters the selftest's title row shows:
 // kind is MP4, MSE or HLS; what is "ready" (the DASH page's "loading"
 // until MSE has its files), the seconds played, "played:
-// <video>+AAC" once half a second played with its picture, "cannot play"
+// <video>+AAC" once half a second played with its picture from where it
+// started, "cannot play"
 // when the browser takes none of its videos (then what it has of the MP4
 // pages without a video decoder, "; AAC MSE HLS" or less), "error <code>"
 // for another media error, "refused <name>" for a play() refused, "page
-// error <message>" for a script's error.
+// error <message>" for a script's error. A page asks the browser for its
+// video's codecs before it offers to play (canPlayType, MediaSource's
+// isTypeSupported): WebKit plays a file it was not asked about anyway,
+// by a type guessed from its name, and without a decoder for its picture
+// plays its sound alone.
 package videopages
 
 import (
@@ -92,8 +97,10 @@ const index = `<!doctype html><html><head><meta charset="utf-8"><meta name="view
 
 // player is a page's start: its title (kind page, until its script says
 // more), the player (a video with the Play button over it) and what
-// follows it in the page.
-func player(kind, video, rest string) string {
+// follows it in the page. src is the type and codecs of the video's
+// source, which the page asks the browser about; "" for a page that asks
+// itself (the DASH page, each representation's).
+func player(kind, src, video, rest string) string {
 	return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>` + kind + ` page</title>
 <style>
@@ -106,7 +113,7 @@ body { margin: 0; font-family: sans-serif; background: #fff }
 <body>
 <div class="player">` + video + `<button type="button" onclick="play()">Play</button></div>
 ` + rest + `
-<script>` + strings.ReplaceAll(harness, "{{KIND}}", kind)
+<script>` + strings.NewReplacer("{{KIND}}", kind, "{{SRC}}", src).Replace(harness)
 }
 
 // harness is every page's script: the title, the Play button, and what
@@ -117,12 +124,14 @@ body { margin: 0; font-family: sans-serif; background: #fff }
 // container): there the video has no canPlayType, and nothing plays.
 const harness = `
 const v = document.querySelector("video"), aac = 'audio/mp4; codecs="mp4a.40.2"', media = typeof v.canPlayType == "function";
-let said = "ready", what = "H.264+AAC";
+let said = "ready", what = "H.264+AAC", from = -1;
 const has = () => media ? [v.canPlayType(aac) ? "AAC" : "", window.MediaSource && MediaSource.isTypeSupported(aac) ? "MSE" : "",
   v.canPlayType("application/vnd.apple.mpegurl") ? "HLS" : ""].filter(s => s).join(" ") : "";
 const cannot = () => { const h = has(); said = "cannot play" + (h ? "; " + h : "") };
-if (!media) cannot();
+const src = '{{SRC}}';
+if (!media || src && !v.canPlayType(src)) cannot();
 v.addEventListener("error", () => { if (v.error.code == 4) cannot(); else said = "error " + v.error.code });
+v.addEventListener("playing", () => { if (from < 0) from = v.currentTime }); // const-check: ok (the video element's event, not ui.PlayPlaying)
 addEventListener("error", e => { said = "page error " + e.message });
 addEventListener("unhandledrejection", e => { said = "page error " + e.reason });
 function play() {
@@ -131,19 +140,19 @@ function play() {
   v.play().catch(e => { if (said == "starting") said = "refused " + e.name });
 }
 setInterval(() => {
-  if (said == "starting" && v.currentTime > 0.5 && v.readyState >= 2) said = "played: " + what;
+  if (said == "starting" && from >= 0 && v.currentTime - from > 0.5 && v.readyState >= 2) said = "played: " + what;
   document.title = "{{KIND}} " + (said == "starting" ? v.currentTime.toFixed(1) + " s" : said);
 }, 200);
 `
 
-var bilibili = player("MP4",
+var bilibili = player("MP4", `video/mp4; codecs="avc1.64001E, mp4a.40.2"`,
 	`<video class="mplayer-video" src="../clip/bilibili-1-16.mp4" preload="metadata" playsinline webkit-playsinline x5-playsinline></video>`,
 	`<div class="info"><h1 style="font-size:18px">bilibili's mobile video page, as it plays a video</h1>
 <p>A progressive MP4 in the page's video element: H.264 High and AAC-LC, the 360p file (-16.mp4).</p></div>`) + `
 </script>
 </body></html>`
 
-var dash = player("MSE", `<video playsinline></video>`,
+var dash = player("MSE", "", `<video playsinline></video>`,
 	`<div class="info"><h1 style="font-size:18px">A DASH player over MSE</h1>
 <p>HEVC or H.264, the first the browser takes, and AAC-LC, each a file read by byte ranges.</p></div>`) + `
 const names = {hvc1: "HEVC", hev1: "HEVC", avc1: "H.264", avc3: "H.264"};
@@ -180,7 +189,8 @@ load();
 </script>
 </body></html>`
 
-var hls = player("HLS", `<video src="../clip/hls.m3u8" preload="metadata" playsinline></video>`,
+var hls = player("HLS", `application/vnd.apple.mpegurl; codecs="avc1.4D401E, mp4a.40.2"`,
+	`<video src="../clip/hls.m3u8" preload="metadata" playsinline></video>`,
 	`<div class="info"><h1 style="font-size:18px">AcFun's mobile page, as it plays HLS</h1>
 <p>MPEG-TS segments of a second, H.264 Main and AAC-LC, in the browser's own player.</p></div>`) + `
 </script>

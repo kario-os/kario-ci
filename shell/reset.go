@@ -72,7 +72,7 @@ func (c *Core) resetAuth(done func(error)) {
 // computer cannot answer it.
 func (c *Core) confirmReset(why string, keep bool, done func(error)) {
 	lock := keep || why == wipe.FromLockScreen
-	c.pushOverlay(&confirmOverlay{text: c.resetText(why, lock), trust: true, yes: tr.T("Erase everything"),
+	c.pushOverlay(&confirmOverlay{text: c.resetText(why, lock), trust: true, yes: tr.T("Erase all"),
 		onYes: func() {
 			done(nil)
 			c.factoryReset(why, lock)

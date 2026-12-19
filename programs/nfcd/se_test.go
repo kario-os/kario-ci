@@ -69,7 +69,7 @@ func TestRoutingFollowsTheCard(t *testing.T) {
 	if n, b := w.commands(), w.purse(t); n != 3 || w.balance != 1800 || b != 300 {
 		t.Fatalf("the card in the element: the app got %d more commands, the element's purse %d", n-3, b)
 	}
-	if st := w.must(svc.NFCState, nil).(ui.NFCState); len(st.Cards) != 1 || !st.Cards[0].SE {
+	if st := w.must(svc.NFCState, nil).(svc.NFCStateRes); len(st.Cards) != 1 || !st.Cards[0].SE {
 		t.Fatalf("the card pack does not see the card is in the element: %+v", st.Cards)
 	}
 	w.policy(false, true, hce)
@@ -592,7 +592,7 @@ func TestRoutingTableFull(t *testing.T) {
 	w.policy(false, true, seCard, simCard, city)
 	noRoom := func() []string {
 		var out []string
-		for _, c := range w.must(svc.NFCState, nil).(ui.NFCState).Cards {
+		for _, c := range w.must(svc.NFCState, nil).(svc.NFCStateRes).Cards {
 			if c.NoRoom {
 				out = append(out, c.ID)
 			}

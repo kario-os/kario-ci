@@ -147,6 +147,80 @@ func TestBrowserNoWebProcessBelowFourGB(t *testing.T) {
 	}
 }
 
+// A browser case skips on a phone whose own memory holds the browser back
+// and says so, as QEMU booted with 3 GB is (a 4 GB reference phone booted
+// so); before, its skip said nothing, and a run whose browser cases all
+// skipped looked like one that had none.
+func TestRequireBrowserSaysWhy(t *testing.T) {
+	c, _, _ := browserCore(t, 2_700)
+	var out strings.Builder
+	r := &Runner{C: c, Out: &out}
+	r.Run("== browser\nrequire-browser\n")
+	want := "no browser: " + c.browserHeldText()
+	if got := caseLine(r.Cases); got != "browser SKIP" || r.Cases[0].Message != want {
+		t.Fatalf("got %s, want SKIP: %q\n%s", got, want, out.String())
+	}
+	if !strings.Contains(out.String(), "  "+want+"\n") {
+		t.Errorf("the skip's reason is not in the output:\n%s", out.String())
+	}
+	c2, _, _ := browserCore(t, 3_400)
+	r = &Runner{C: c2, Out: &out}
+	r.Run("== browser\nrequire-browser\n")
+	if len(r.Cases) != 1 || r.Cases[0].Status == "SKIP" {
+		t.Fatalf("4 GB: %s\n%s", caseLine(r.Cases), out.String())
+	}
+}
+
+// A case that opens the browser's pages carries require-browser, or sets the
+// phone's memory itself (phone-memory): below 4 GB the browser reads links
+// only, and five cases without it waited for a page that never came instead
+// of skipping (the layout width case failed on QEMU booted with 3 GB,
+// 2026-12-19).
+func TestScriptBrowserCasesRequireTheBrowser(t *testing.T) {
+	for _, e := range browserCaseLint(SelftestScript + "\n" + CTSScript) {
+		t.Error(e)
+	}
+}
+
+func browserCaseLint(script string) []string {
+	var errs []string
+	name, opens, held := "", false, false
+	end := func() {
+		if opens && !held {
+			errs = append(errs, name+": opens the browser's pages without require-browser or phone-memory")
+		}
+	}
+	for _, l := range strings.Split(script, "\n") {
+		switch {
+		case strings.HasPrefix(l, "== ") || strings.HasPrefix(l, "#part"):
+			end()
+			name, opens, held = strings.TrimPrefix(l, "== "), false, false
+		case l == "require-browser" || strings.HasPrefix(l, "phone-memory "):
+			held = true
+		case strings.HasPrefix(l, "at "+appBrowser+"/"):
+			opens = true
+		}
+	}
+	end()
+	return errs
+}
+
+func TestBrowserCaseLint(t *testing.T) {
+	for _, c := range []struct {
+		script string
+		want   int
+	}{
+		{"== a\nrequire-webview\nat com.phone.browser/home\n== b\nat com.phone.settings/appdata:com.phone.browser\n", 1},
+		{"== a\nrequire-webview\nrequire-browser\nat com.phone.browser/home\n", 0},
+		{"== a\nphone-memory 2048\nat com.phone.browser/home\nphone-memory real\n", 0},
+		{"#part a\n== a\nat com.phone.browser/home\n#part b\n== b\nrequire-browser\n", 1},
+	} {
+		if got := browserCaseLint(c.script); len(got) != c.want {
+			t.Errorf("%q: %q, want %d", c.script, got, c.want)
+		}
+	}
+}
+
 // A shared link still offers the browser below 4 GB: it reads the link.
 func TestBrowserShareTargetBelowFourGB(t *testing.T) {
 	c, browser, other := browserCore(t, 1_850)

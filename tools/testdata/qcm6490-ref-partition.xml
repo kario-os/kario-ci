@@ -32,6 +32,7 @@
     <partition label="vbmeta_system_b" size_in_kb="64" readonly="true" filename="vbmeta_system.img" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
     <partition label="super" size_in_kb="8388608" readonly="true" filename="super.img" sparse="true" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
     <partition label="state" size_in_kb="16384" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="metadata" size_in_kb="16384" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
     <partition label="userdata" size_in_kb="0" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
   </physical_partition>
   <!-- LUN 1 -->

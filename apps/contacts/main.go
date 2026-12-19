@@ -389,7 +389,7 @@ func (b *book) listBefore() {
 func (b *book) viewScreen(c ui.Contact) ui.Screen {
 	s := ui.Screen{ID: "view", Title: c.Name, Actions: []ui.Action{
 		{ID: "edit", Label: tr.T("Edit"), Key: "e"},
-		{ID: "photo_set", Label: tr.T("Photo from Gallery"), Key: "p"},
+		{ID: "photo_set", Label: tr.T("Choose photo"), Key: "p"},
 		{ID: "delete", Label: tr.T("Delete"), Key: "d", Group: ui.GroupDanger, Confirm: tr.T("Delete the contact “%s”?", c.Name)},
 	}}
 	switch {
@@ -436,7 +436,7 @@ func (b *book) viewScreen(c ui.Contact) ui.Screen {
 	}
 	for i, e := range c.Emails {
 		s.Body = append(s.Body, ui.Node{Kind: ui.KindItem, ID: fmt.Sprintf("e:%d", i), Icon: "@", Title: e.Address, Subtitle: placeName(e.Label),
-			Actions: []ui.Action{{ID: "copy_text", Label: tr.T("Copy e-mail address"), Primary: true}}})
+			Actions: []ui.Action{{ID: "copy_text", Label: tr.T("Copy e-mail"), Primary: true}}})
 	}
 	if len(c.Addresses) > 0 {
 		s.Body = append(s.Body, sdk.Section(tr.T("Address")))
@@ -458,7 +458,7 @@ func (b *book) viewScreen(c ui.Contact) ui.Screen {
 	}
 	for i, u := range c.URLs {
 		s.Body = append(s.Body, ui.Node{Kind: ui.KindItem, ID: fmt.Sprintf("u:%d", i), Icon: "↗", Title: u,
-			Actions: []ui.Action{{ID: "copy_text", Label: tr.T("Copy web address"), Primary: true}}})
+			Actions: []ui.Action{{ID: "copy_text", Label: tr.T("Copy link"), Primary: true}}})
 	}
 	if c.Notes != "" {
 		s.Body = append(s.Body, sdk.Section(tr.T("Notes")))
@@ -610,14 +610,14 @@ func (b *book) dupsScreen() ui.Screen {
 
 // importedScreen is what an import did, and its undo.
 func importedScreen(res ui.ContactsFile) ui.Screen {
-	undo := ui.Action{ID: "imp_undo", Label: tr.T("Undo this import"), Key: "u"}
+	undo := ui.Action{ID: "imp_undo", Label: tr.T("Undo import"), Key: "u"}
 	s := ui.Screen{ID: "imported", Title: tr.T("Imported from “%s”", res.File), Actions: []ui.Action{undo}}
 	row := func(id, title string, n int) {
 		s.Body = append(s.Body, ui.Node{Kind: ui.KindItem, ID: id, Title: title, Trailing: fmt.Sprint(n)})
 	}
 	row("imp_added", tr.T("New contacts"), res.Count)
 	if res.Merged > 0 {
-		row("imp_merged", tr.T("Merged into contacts of the same person"), res.Merged)
+		row("imp_merged", tr.T("Merged into existing contacts"), res.Merged)
 	}
 	if res.Same > 0 {
 		row("imp_same", tr.T("Already in Contacts"), res.Same)
@@ -750,7 +750,7 @@ func (b *book) editScreen() ui.Screen {
 				{ID: "adr_delete", Label: tr.T("Delete"), Group: ui.GroupDanger}}})
 	}
 	if len(e.Addresses) < maxAddresses {
-		s.Body = append(s.Body, sdk.Button("adr_add", tr.T("Add an address"), "adr_add"))
+		s.Body = append(s.Body, sdk.Button("adr_add", tr.T("Add address"), "adr_add"))
 	}
 	s.Body = append(s.Body, sdk.Section(tr.T("Organization")),
 		ui.Node{Kind: ui.KindInput, ID: "org", Placeholder: tr.T("Organization"), Value: e.Org},
@@ -776,7 +776,7 @@ func (b *book) editScreen() ui.Screen {
 			Value: e.URLs[i], Live: true})
 	}
 	photo := ui.Node{Kind: ui.KindItem, ID: "photo", Icon: initial(e.Name), Title: tr.T("Photo"), Subtitle: tr.T("None"),
-		Actions: []ui.Action{{ID: "photo_pick", Label: tr.T("Photo from Gallery"), Primary: true}}}
+		Actions: []ui.Action{{ID: "photo_pick", Label: tr.T("Choose photo"), Primary: true}}}
 	if e.Photo != "" {
 		photo.Src, photo.Subtitle = ui.ContactPhotoPrefix+e.Photo, tr.T("Set")
 		photo.Actions = append(photo.Actions, ui.Action{ID: "photo_clear", Label: tr.T("Remove photo"), Group: ui.GroupDanger})

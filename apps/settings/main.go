@@ -25,6 +25,7 @@ type settings struct {
 		RingVolume    float64 `json:"ring_volume"`
 		MediaVolume   float64 `json:"media_volume"`
 		NotifyVolume  float64 `json:"notify_volume"`
+		SpeechVolume  float64 `json:"speech_volume"`
 		DeveloperMode bool    `json:"developer_mode"`
 		Silent        bool    `json:"silent"`
 		LargeText     bool    `json:"large_text"`
@@ -227,6 +228,8 @@ type app struct {
 	// The refreshes of the Mobile network and APN pages, the VPN pages and
 	// the accounts pages.
 	mobileTick, vpnTick, acctTick refresher
+	// About phone › Open-source licences (licenses.go).
+	lic licenses
 }
 
 // update is system.update's answer (the shell's UpdateStatus).
@@ -562,6 +565,7 @@ func (p *app) soundScreen() ui.Screen {
 				{ID: "up", Label: tr.T("Louder"), Primary: true, Key: "right"}, {ID: "down", Label: tr.T("Quieter"), Key: "left"}}},
 			sdk.Progress("", v.val, ""))
 	}
+	s.Body = append(s.Body, p.speechVolumeRow(), sdk.Progress("", st.SpeechVolume, ""))
 	s.Body = append(s.Body, sdk.Styled(ui.StyleDim, tr.T("← quieter · → louder, in steps of 10%")))
 	if p.s.Sound.Switch {
 		return p.soundSwitchRows(s)
@@ -612,11 +616,11 @@ func (p *app) wallpaperScreen() ui.Screen {
 	}{{"wp:1", tr.T("Idle screen"), tr.T("The idle screen while unlocked"), st.WallpaperIdle}, {"wp:2", tr.T("Lock screen"), tr.T("While the keypad is locked; without one, the idle wallpaper"), st.WallpaperLock}} {
 		n := ui.Node{Kind: ui.KindItem, ID: w.id, Title: w.title, Subtitle: w.sub, Trailing: setLabel(w.path)}
 		if w.path != "" {
-			n.Actions = []ui.Action{{ID: "clear", Label: tr.T("Restore default"), Primary: true}}
+			n.Actions = []ui.Action{{ID: "clear", Label: tr.T("Use default"), Primary: true}}
 		}
 		s.Body = append(s.Body, n)
 	}
-	s.Body = append(s.Body, sdk.Styled(ui.StyleDim, tr.T("While viewing a photo in “Gallery”, press Options and choose “Set as wallpaper”")))
+	s.Body = append(s.Body, sdk.Styled(ui.StyleDim, tr.T("While viewing a photo in “Pictures”, press Options and choose “Set as wallpaper”")))
 	return s
 }
 
@@ -659,7 +663,9 @@ func (p *app) aboutScreen() ui.Screen {
 	// The crash list is the page's action (OK), not a row's: a row that
 	// takes the focus is scrolled to as the page opens, which hides the
 	// page's top on a small screen.
-	s := ui.Screen{ID: "about", Title: tr.T("About phone"), Center: "crashes", Actions: []ui.Action{{ID: "crashes", Label: tr.T("Crashes")}}, Body: []ui.Node{
+	s := ui.Screen{ID: "about", Title: tr.T("About phone"), Center: "crashes", Actions: []ui.Action{
+		{ID: "crashes", Label: tr.T("Crashes")}, {ID: licensesPage, Label: tr.T("Open-source licences"), Key: "l"},
+	}, Body: []ui.Node{
 		sdk.Styled(ui.StyleBig, fmt.Sprint(a["system"])),
 		row(tr.T("Version"), "version"), row(tr.T("UI protocol"), "proto"), row(tr.T("Screen"), "screen"), row(tr.T("Keypad"), "keypad"),
 		row(tr.T("Kernel"), "kernel"), row(tr.T("Installed apps"), "apps"), row(tr.T("Uptime"), "uptime"),
@@ -1034,6 +1040,9 @@ func (p *app) screenByID(id string) (ui.Screen, bool) {
 	if s, ok := p.reportsScreenByID(id); ok {
 		return s, true
 	}
+	if s, ok := p.licensesScreenByID(id); ok {
+		return s, true
+	}
 	if key, ok := strings.CutPrefix(id, "locuse:"); ok {
 		return p.locUsesScreen(key), true
 	}
@@ -1153,7 +1162,7 @@ func (p *app) action(e sdk.ActionEvent) {
 	a := p.a
 	if p.radioAction(e) || p.localeAction(e) || p.batteryAction(e) || p.securityAction(e) || p.nfcAction(e) || p.usbAction(e) || p.alertsAction(e) || p.locationAction(e) || p.hotspotAction(e) || p.switchAction(e) || p.backupAction(e) || p.vpnAction(e) || p.apnAction(e) || p.accountsAction(e) ||
 		p.defaultsAction(e) || p.blockingAction(e) || p.wellbeingAction(e) || p.dataAction(e) || p.resetAction(e) || p.refreshAction(e) || p.a11yAction(e) || p.devOptionsAction(e) || p.reportsAction(e) ||
-		p.helpAction(e) || p.storageAction(e) || p.appearanceAction(e) {
+		p.helpAction(e) || p.storageAction(e) || p.appearanceAction(e) || p.licensesAction(e) {
 		return
 	}
 	st := p.s.Settings
@@ -1285,6 +1294,8 @@ func (p *app) action(e sdk.ActionEvent) {
 		}
 	case e.Action == "refresh":
 		p.load(func(ui.Screen) { p.refresh() }, p.root)
+	case e.Screen == "sound" && e.Node == ui.SettingSpeechVolume:
+		p.stepSpeechVolume(e.Action == "up")
 	case e.Screen == "sound":
 		cur := map[string]float64{ui.SettingRingVolume: st.RingVolume, ui.SettingMediaVolume: st.MediaVolume, ui.SettingNotifyVolume: st.NotifyVolume}[e.Node]
 		step := 0.1

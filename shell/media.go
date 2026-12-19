@@ -10,6 +10,7 @@ import (
 	"hash/fnv"
 	"image"
 	"image/draw"
+	"image/gif"
 	_ "image/jpeg"
 	"image/png"
 	"io"
@@ -22,8 +23,12 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/image/bmp"
+	"golang.org/x/image/webp"
+
 	cv "github.com/kario-os/kario/canvas"
 	"github.com/kario-os/kario/media"
+	"github.com/kario-os/kario/media/imgfmt"
 	"github.com/kario-os/kario/media/jpegscale"
 	"github.com/kario-os/kario/statefile"
 	"github.com/kario-os/kario/svc"
@@ -42,9 +47,10 @@ type mediaItem struct {
 	H      int      `json:"h"`
 	At     int64    `json:"at"`
 	Size   int64    `json:"size"`
-	Ext    string   `json:"ext,omitempty"`    // png | jpg | webm | mp4 ("" from before JPEG support: png)
+	Ext    string   `json:"ext,omitempty"`    // png | jpg | gif | webp | bmp | heic | avif | webm | mp4 ("" from before JPEG support: png)
 	DurMS  int64    `json:"dur_ms,omitempty"` // videos
 	Grants []string `json:"grants,omitempty"` // apps the user handed it to
+	From   string   `json:"from,omitempty"`   // the HEIC or AVIF photo this is the JPEG copy of (shareJPEG)
 	probes int      // a video's tries of probeVideos while one is out or to be made again
 	// A video's probes: when the tries under way began, when the last
 	// tries ended without its size or still, and their last failure.
@@ -216,35 +222,55 @@ func readPhoto(r io.Reader) (image.Image, error) {
 }
 
 var (
-	errAlbumPhoto = errors.New("not a PNG or JPEG the album takes")
+	errAlbumPhoto = errors.New("not a picture the album takes")
 	errHeaderSeen = errors.New("the header checked")
+	// errNoPictureDecoder: a HEIC or AVIF photo, which phone-mediad
+	// decodes (photoFails.remote), decoded where it is not asked.
+	errNoPictureDecoder = errors.New("a HEIC or AVIF photo is decoded by phone-mediad, not asked here")
 )
 
-// decodeAlbum decodes a photo of the album, a PNG or a JPEG whose header
-// (format, sides) is checked against what the album takes before anything
-// is allocated for its pixels; a JPEG is decoded reduced by its DCT, no
-// smaller than w × h (0 × 0: whole), so a 48-megapixel photo drawn in a
-// frame takes the memory of a picture a little larger than what is drawn.
-// The config is the photo's own size. The callers bound what r holds.
+// pictureDecoder decodes a HEIC or AVIF photo's file outside the Shell
+// (phone-mediad's picture.decode, Core.mediadPicture): upright, no
+// smaller than w × h.
+type pictureDecoder func(f *os.File, w, h int) (image.Image, error)
+
+// albumExt is the file extension of each format the album takes.
+var albumExt = map[string]string{"png": "png", "jpeg": "jpg", "gif": "gif", "webp": "webp", "bmp": "bmp", "heic": "heic", "avif": "avif"}
+
+// albumMime is the type of each extension of the library's files.
+var albumMime = map[string]string{"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp",
+	"heic": "image/heic", "avif": "image/avif", "webm": "video/webm", "mp4": "video/mp4"}
+
+// decodeAlbum decodes a photo of the album whose header (format, sides)
+// is checked against what the album takes before anything is allocated
+// for its pixels, upright as its EXIF orientation says; a JPEG is decoded
+// reduced by its DCT, no smaller than w × h (0 × 0: whole), so a
+// 48-megapixel photo drawn in a frame takes the memory of a picture a
+// little larger than what is drawn. The config is the photo's own size,
+// upright. A HEIC or AVIF photo is not decoded here (photoFails.decode
+// has phone-mediad decode it). The callers bound what r holds.
 func decodeAlbum(r io.Reader, w, h int) (image.Image, image.Config, string, error) {
-	return readAlbum(r, w, h, true)
+	return readAlbum(r, w, h, true, nil)
 }
 
 // albumHeader is decodeAlbum's check of raw's header alone: no pixel is
 // decoded.
 func albumHeader(raw []byte) (image.Config, string, error) {
-	_, cfg, format, err := readAlbum(bytes.NewReader(raw), 0, 0, false)
+	_, cfg, format, err := readAlbum(bytes.NewReader(raw), 0, 0, false, nil)
 	return cfg, format, err
 }
 
-func readAlbum(r io.Reader, w, h int, decode bool) (image.Image, image.Config, string, error) {
+func readAlbum(r io.Reader, w, h int, decode bool, remote pictureDecoder) (image.Image, image.Config, string, error) {
 	br := bufio.NewReaderSize(r, 64<<10)
-	head, _ := br.Peek(24)
+	head, _ := br.Peek(64)
 	var cfg image.Config
-	switch {
-	case bytes.HasPrefix(head, []byte("\xff\xd8")):
-		img, err := jpegscale.Decode(br, jpegscale.Options{W: w, H: h, Check: func(hd jpegscale.Header) error {
-			cfg.Width, cfg.Height = hd.W, hd.H
+	switch imgfmt.Sniff(head) {
+	case imgfmt.JPEG:
+		exif, _ := br.Peek(64 << 10)
+		o := imgfmt.EXIF(imgfmt.JPEGOrientation(exif))
+		sw, sh := o.Size(w, h)
+		img, err := jpegscale.Decode(br, jpegscale.Options{W: sw, H: sh, Check: func(hd jpegscale.Header) error {
+			cfg.Width, cfg.Height = o.Size(hd.W, hd.H)
 			side := maxAlbumSide
 			if hd.Progressive {
 				side = maxPhotoSide
@@ -260,8 +286,17 @@ func readAlbum(r io.Reader, w, h int, decode bool) (image.Image, image.Config, s
 		if errors.Is(err, errHeaderSeen) {
 			err = nil
 		}
+		if err == nil {
+			img = upright(img, o)
+		}
 		return img, cfg, "jpeg", err
-	case len(head) == 24 && bytes.HasPrefix(head, []byte("\x89PNG\r\n\x1a\n")) && string(head[12:16]) == "IHDR":
+	case imgfmt.GIF, imgfmt.BMP, imgfmt.WebP:
+		return readStill(br, imgfmt.Sniff(head), decode)
+	case imgfmt.HEIF:
+		return readHEIF(r, br, w, h, decode, remote)
+	}
+	switch {
+	case len(head) >= 24 && bytes.HasPrefix(head, []byte("\x89PNG\r\n\x1a\n")) && string(head[12:16]) == "IHDR":
 		cfg.Width, cfg.Height = int(binary.BigEndian.Uint32(head[16:])), int(binary.BigEndian.Uint32(head[20:]))
 		if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxPhotoSide || cfg.Height > maxPhotoSide {
 			return nil, cfg, "png", errAlbumPhoto
@@ -275,7 +310,137 @@ func readAlbum(r io.Reader, w, h int, decode bool) (image.Image, image.Config, s
 	return nil, cfg, "", errAlbumPhoto
 }
 
-// add stores a PNG or JPEG: its size and header (format, sides) are
+// upright is img turned as o says.
+func upright(img image.Image, o imgfmt.Orient) image.Image {
+	if img == nil || o == (imgfmt.Orient{}) {
+		return img
+	}
+	rgba, ok := img.(*image.RGBA)
+	if !ok {
+		rgba = image.NewRGBA(img.Bounds())
+		draw.Draw(rgba, rgba.Rect, img, img.Bounds().Min, draw.Src)
+	}
+	return o.Apply(rgba)
+}
+
+// readStill reads a GIF (its first frame), a BMP or a WebP (an animated
+// one's first frame) whole in Go (image/gif, golang.org/x/image's bmp and
+// webp), which holds the picture whole: each keeps maxPhotoSide. A frame
+// smaller than its canvas is drawn where it goes on it.
+func readStill(br *bufio.Reader, format imgfmt.Format, decode bool) (image.Image, image.Config, string, error) {
+	name := string(format)
+	raw, err := io.ReadAll(br)
+	if err != nil {
+		return nil, image.Config{}, name, err
+	}
+	var cfg image.Config
+	animated := false
+	switch format {
+	case imgfmt.GIF:
+		cfg, err = gif.DecodeConfig(bytes.NewReader(raw))
+	case imgfmt.BMP:
+		cfg, err = bmp.DecodeConfig(bytes.NewReader(raw))
+	case imgfmt.WebP:
+		cfg.Width, cfg.Height, animated, err = imgfmt.WebPHeader(raw)
+	}
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxPhotoSide || cfg.Height > maxPhotoSide {
+		return nil, cfg, name, errAlbumPhoto
+	}
+	if !decode {
+		return nil, cfg, name, nil
+	}
+	var img image.Image
+	var at image.Point
+	switch {
+	case format == imgfmt.GIF:
+		img, err = gif.Decode(bytes.NewReader(raw))
+	case format == imgfmt.BMP:
+		img, err = bmp.Decode(bytes.NewReader(raw))
+	case animated:
+		var still []byte
+		if still, at.X, at.Y, err = imgfmt.WebPFirstFrame(raw); err == nil {
+			img, err = webp.Decode(bytes.NewReader(still))
+		}
+	default:
+		img, err = webp.Decode(bytes.NewReader(raw))
+	}
+	if err != nil {
+		return nil, cfg, name, err
+	}
+	if b := img.Bounds(); b.Add(at) != image.Rect(0, 0, cfg.Width, cfg.Height) {
+		canvas := image.NewRGBA(image.Rect(0, 0, cfg.Width, cfg.Height))
+		draw.Draw(canvas, b.Add(at), img, b.Min, draw.Over)
+		img = canvas
+	}
+	return img, cfg, name, nil
+}
+
+// readHEIF reads a HEIC or AVIF photo's container here (media/imgfmt) and
+// has remote decode it, from its file (r): no decoder of HEVC or AV1 runs
+// in the Shell. Decoded reduced to what is drawn, it may be as large as
+// a baseline JPEG.
+func readHEIF(r io.Reader, br *bufio.Reader, w, h int, decode bool, remote pictureDecoder) (image.Image, image.Config, string, error) {
+	var cfg image.Config
+	var ra io.ReaderAt
+	var size int64
+	f, _ := r.(*os.File)
+	if f != nil {
+		st, err := f.Stat()
+		if err != nil {
+			return nil, cfg, "heif", err
+		}
+		ra, size = f, st.Size()
+	} else {
+		raw, err := io.ReadAll(br)
+		if err != nil {
+			return nil, cfg, "heif", err
+		}
+		ra, size = bytes.NewReader(raw), int64(len(raw))
+	}
+	im, err := imgfmt.ParseHEIF(ra, size)
+	if err != nil {
+		return nil, cfg, "heif", errAlbumPhoto
+	}
+	name := map[imgfmt.Codec]string{imgfmt.HEVC: "heic", imgfmt.AV1: "avif"}[im.Codec]
+	cfg.Width, cfg.Height = im.Orient.Size(im.W, im.H)
+	if cfg.Width > maxAlbumSide || cfg.Height > maxAlbumSide {
+		return nil, cfg, name, errAlbumPhoto
+	}
+	if !decode {
+		return nil, cfg, name, nil
+	}
+	if f == nil || remote == nil {
+		return nil, cfg, name, errNoPictureDecoder
+	}
+	if w <= 0 || h <= 0 {
+		s := math.Min(1, float64(maxPhotoSide)/float64(max(cfg.Width, cfg.Height)))
+		w, h = max(1, int(float64(cfg.Width)*s)), max(1, int(float64(cfg.Height)*s))
+	}
+	img, err := remote(f, w, h)
+	return img, cfg, name, err
+}
+
+// maxDecodedBytes bounds the PNG a picture decoded elsewhere comes back as.
+const maxDecodedBytes = 64 << 20
+
+// readDecoded is the PNG phone-mediad decoded a picture to, its header
+// checked first.
+func readDecoded(r io.Reader) (image.Image, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, maxDecodedBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > maxDecodedBytes {
+		return nil, errors.New("decoded picture too large")
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxAlbumSide || cfg.Height > maxAlbumSide {
+		return nil, fmt.Errorf("no usable picture back: %v", err)
+	}
+	return png.Decode(bytes.NewReader(raw))
+}
+
+// add stores a picture the album takes: its size and header (format, sides) are
 // checked and its file written before it returns; its thumbnail is made
 // off the loop (addedThumbs). One whose data past the header is damaged is
 // taken, a damaged photo of the library (photoFails).
@@ -302,7 +467,7 @@ func (m *mediaStore) storePhoto(raw []byte, name string, at time.Time) (*mediaIt
 	}
 	m.seq++
 	it := &mediaItem{ID: fmt.Sprintf("p%d", m.seq), Name: name, W: cfg.Width, H: cfg.Height, At: at.Unix(), Size: int64(len(raw)),
-		Ext: map[string]string{"png": "png", "jpeg": "jpg"}[format]}
+		Ext: albumExt[format]}
 	if err := statefile.Write(m.path(it), raw, 0o600); err != nil {
 		return nil, addedThumb{}, err
 	}
@@ -440,15 +605,42 @@ const maxPhotoFails = 128
 type photoFails struct {
 	mu    sync.Mutex
 	files map[string]os.FileInfo
+	// remote decodes the HEIC and AVIF photos (Core.mediadPicture); nil
+	// where the library has no phone-mediad. A photo it failed to decode
+	// is asked again after remoteRetry, phone-mediad perhaps just started.
+	remote pictureDecoder
+	retry  map[string]time.Time
 }
+
+// remoteRetry: how long a photo remote failed to decode is not asked again.
+const remoteRetry = time.Minute
 
 var errPhotoFailed = errors.New("no picture, the same file as before")
 
 // decode is the picture in the file at path, decodeAlbum's no smaller
-// than w × h, remembered in p when it is none (p nil: not).
+// than w × h (a HEIC or AVIF photo's from remote), remembered in p when it
+// is none (p nil: not).
 func (p *photoFails) decode(path string, w, h int) (image.Image, error) {
 	if p.known(path) {
 		return nil, errPhotoFailed
+	}
+	var remote pictureDecoder
+	if p != nil {
+		p.mu.Lock()
+		remote = p.remote
+		again := p.retry[path]
+		p.mu.Unlock()
+		if time.Now().Before(again) {
+			return nil, errPhotoFailed
+		}
+	}
+	var remoteErr error
+	if next := remote; next != nil {
+		remote = func(f *os.File, w, h int) (image.Image, error) {
+			img, err := next(f, w, h)
+			remoteErr = err
+			return img, err
+		}
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -463,7 +655,7 @@ func (p *photoFails) decode(path string, w, h int) (image.Image, error) {
 	if st.Size() > maxAlbumBytes {
 		err = errAlbumPhoto
 	} else {
-		img, _, _, err = decodeAlbum(f, w, h)
+		img, _, _, err = readAlbum(f, w, h, true, remote)
 	}
 	if p == nil {
 		return img, err
@@ -473,6 +665,12 @@ func (p *photoFails) decode(path string, w, h int) (image.Image, error) {
 	switch {
 	case err == nil:
 		delete(p.files, path)
+		delete(p.retry, path)
+	case remoteErr != nil || errors.Is(err, errNoPictureDecoder):
+		if p.retry == nil || len(p.retry) >= maxPhotoFails {
+			p.retry = map[string]time.Time{}
+		}
+		p.retry[path] = time.Now().Add(remoteRetry)
 	case p.files == nil || len(p.files) >= maxPhotoFails:
 		p.files = map[string]os.FileInfo{path: st}
 	default:
@@ -499,6 +697,7 @@ func (p *photoFails) known(path string) bool {
 func (p *photoFails) forget(path string) {
 	p.mu.Lock()
 	delete(p.files, path)
+	delete(p.retry, path)
 	p.mu.Unlock()
 }
 
@@ -534,7 +733,7 @@ func (it *mediaItem) ui() ui.MediaItem {
 		kind = "video"
 	}
 	return ui.MediaItem{ID: ui.MediaPrefix + it.ID, Kind: kind, Title: it.Name, W: it.W, H: it.H, Size: it.Size, At: it.At, LenMS: int(it.DurMS),
-		Mime: map[string]string{"png": "image/png", "jpg": "image/jpeg", "webm": "video/webm", "mp4": "video/mp4"}[it.ext()]}
+		Mime: albumMime[it.ext()]}
 }
 
 // mediaAllowed: system screens see every photo; an app the photos it was

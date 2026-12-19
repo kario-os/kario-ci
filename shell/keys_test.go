@@ -94,6 +94,8 @@ func TestPowerKeyBurst(t *testing.T) {
 		presses int
 	}{{false, 6}, {false, 5}, {true, 3}, {true, 4}, {false, 3}} {
 		c := powerCore(t)
+		// The fifth press would start the SOS (sos_test.go).
+		c.settings.SOSOff = true
 		if x.off {
 			c.screenOff("test")
 		}

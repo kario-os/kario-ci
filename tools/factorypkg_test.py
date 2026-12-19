@@ -351,9 +351,9 @@ class FactoryPackageTest(unittest.TestCase):
         lba, entries, _ = factorypkg.gpt_header(gpt, 4096)
         parts = factorypkg.gpt_parts(gpt[lba * 4096:lba * 4096 + entries * factorypkg.GPT_ENTRY.size])
         self.assertEqual(list(parts), ["ssd", "persist", "misc", "frp", "boot_a", "boot_b", "vbmeta_a", "vbmeta_b",
-                                       "vbmeta_system_a", "vbmeta_system_b", "super", "state", "userdata"])
-        self.assertEqual((parts["boot_a"], parts["super"], parts["state"], parts["userdata"][0][0]),
-                         ([(8584, 24967)], [(41416, 2138567)], [(2138568, 2142663)], 2142664))
+                                       "vbmeta_system_a", "vbmeta_system_b", "super", "state", "metadata", "userdata"])
+        self.assertEqual((parts["boot_a"], parts["super"], parts["state"], parts["metadata"], parts["userdata"][0][0]),
+                         ([(8584, 24967)], [(41416, 2138567)], [(2138568, 2142663)], [(2142664, 2146759)], 2146760))
         # Without the option nothing of ptool's.
         self.make(raw=(raw,), out=os.path.join(self.dir, "plain"))
         self.assertEqual(sorted(os.listdir(os.path.join(self.dir, "plain"))),

@@ -390,7 +390,7 @@ The userdata layout has no Kario A/B system slots, dm-verity or RAUC ([39](39-on
 ### 14.15 Factory reset and the anti-theft lock (whole phone, done last)
 
 - Run: first note `sha256sum /var/lib/phone/keystore/device.key` on the phone (only to compare before and after, never written into a document); set a lock-screen PIN, Settings › More settings › Factory reset, enter the PIN, confirm at the end; the phone restarts. Then `journalctl -b -u phone-wipe`, `dmesg | grep phone-wipe`, `ls -A /var/lib/phone /var/lib/iwd /var/lib/bluetooth`, `ls /var/lib/slots`, and the SHA-256 of `device.key` again. The selftest `--only '^恢复出厂设置（设备）'` (it runs the image's `data-wipe` in a temporary directory, leaving the real data alone).
-- Expect: `phone-wipe.service` ran before `sysinit.target`: `phone-wipe: factory reset: emptying the data in /var/lib`, then a line `phone-wipe: fstrim: /var/lib: … trimmed` (the storage discarded the free blocks) or `phone-wipe: fstrim failed (exit …; storage without discard?), the wipe stands: …` (either passes; note which, and how much longer than usual this boot took: discarding the free blocks of the whole userdata may take a while, [43](43-phone-partitions.md) §11.6), and last `phone-wipe: factory reset: done`; the shell's data, the Wi-Fi networks and the Bluetooth pairings are gone, `keystore/device.key`, `device-sm2.key` and `factory/` are still there with the same SHA-256, there is a new `keystore/data.salt`, and `/var/lib/slots/wipe` is gone; the phone starts like a new one ([31](31-lock-and-biometrics.md) §11.1). The Bluetooth keyboard has to be paired again (§14.7).
+- Expect: `phone-wipe.service` ran before `sysinit.target`: `phone-wipe: factory reset: emptying the data in /var/lib`, then a line `phone-wipe: fstrim: /var/lib: … trimmed` (the storage discarded the free blocks) or `phone-wipe: fstrim failed (exit …; storage without discard?), the wipe stands: …` (either passes; note which, and how much longer than usual this boot took: discarding the free blocks of the whole userdata may take a while, [43](43-phone-partitions.md) §11.6), and last `phone-wipe: factory reset: done`; the shell's data, the Wi-Fi networks and the Bluetooth pairings are gone, `keystore/device.key`, `device-sm2.key`, `device-p256.key` (images from 2026-12-19 on) and `factory/` are still there with the same SHA-256, there is a new `keystore/data.salt`, and `/var/lib/slots/wipe` is gone; the phone starts like a new one ([31](31-lock-and-biometrics.md) §11.1). The Bluetooth keyboard has to be paired again (§14.7).
 - The anti-theft lock: the account server has run on the trial's cloud host since 2026-11-25, only while a test runs. In report 011 (2026-11-29, the trial image, on mobile data) the phone signed in to a Kario account there with an emailed code (the mail arrived; asking for a code failed until the clock was right, "the clock" in §14.10), and the anti-theft lock armed (the Shell logged `anti-theft lock: armed for …`); a factory reset with the lock armed and the account unlock after it are **not tried on a phone**. The selftest's "防盗锁：…" (anti-theft lock) cases (the simulated account server inside the shell, headless) touch no hardware. The 6T's persistent area is on userdata (in the A/B layout too, [43](43-phone-partitions.md) §3.4), so flashing userdata again (`flash`, [39](39-oneplus-6t.md) §6) takes the anti-theft record with it ([31](31-lock-and-biometrics.md) §11.5, the end).
 - Record in: [31](31-lock-and-biometrics.md) §11's status line and the table in §11.5 (a row "OnePlus 6T"); "factory reset … **not tried on a phone**" in the Settings row of the table in [19](19-core-apps.md) §1.
 - Do not: create `/var/lib/slots/wipe/request` by hand, or run `/usr/lib/phone/data-wipe` by hand (with a request there it really empties `/var/lib/phone`); try it in the chroot (the boot step the wipe needs, `phone-wipe.service`, is not there; the selftest's case skips there by itself, `require-systemd`).
@@ -2091,7 +2091,7 @@ The dump Honor read on 2026-12-01 ([39](39-oneplus-6t.md) §8.5, §16.21): on th
   - Wi-Fi: WCN3990's firmware runs on the modem's processor. On a healthy boot (report 016) ath10k's `qmi chip_id` comes 0.09 s after the handover line, then `qmi fw_version`: in this window too. ath10k hands Wi-Fi only wlan-msa (0x8df00000, 1 MiB, right below mpss) and refuses anything outside it, so it cannot assign mpss pages; but WCN3990's copy engine is a DMA master itself.
   - The rest: rmtfs uses the region at 0xf5b00000 (not in mpss) and is what starts the modem (`rmtfs -r -P -s`); memshare is in neither the kernel nor user space. On a first boot ext4 grows and UFS is busy, but UFS, USB and QUP go through the SMMU, where a wrong address shows as an SMMU fault first. sdm845-mainline disables the crypto engine (`crypto@1dfa000`: using it traps into TrustZone and hard-resets).
 - Checked in 7.1-rc1: `qcom_q6v5_mss` (new SoCs; sdm845 does not set `need_pas_mem_setup`), `qcom_q6v5.c` (unchanged since 2025-09), `drivers/net/ipa` (the IMEM slice now comes from the device tree, on sdm845 still 0x146bd000, 0x2000 as before; the rest is IPA v5's) and ath10k's QMI: no regression that touches mpss. Kario uses sdm845-mainline's device tree unchanged, which matches upstream 7.1-rc1 in the modem, IPA, Wi-Fi and reserved-memory nodes.
-- Firmware: sdm845-mainline's firmware-oneplus-sdm845 has one directory, `enchilada`, shared by the 6 and the 6T (upstream's 6T device tree points there too); the 6T's MBA has authenticated and run it on every boot. Whether it is the same build as this 6T's own `modem` partition is step 5.
+- Firmware: sdm845-mainline's firmware-oneplus-sdm845 has one directory, `enchilada`, shared by the 6 and the 6T (upstream's 6T device tree points there too); the 6T's MBA has authenticated and run it on every boot. Whether it is the same build as this 6T's own `modem` partition is step 5 (since 2026-12-19 the default image uses the partition's own, [39](39-oneplus-6t.md) §10.1).
 
 So who did it cannot be said yet. The bisect switch is the kernel's `module_blacklist=` (module names separated by commas, refused when the kernel loads a module; all three are built as modules):
 
@@ -2121,7 +2121,7 @@ So who did it cannot be said yet. The bisect switch is the kernel's `module_blac
      umount /tmp/modem
      ```
 
-     Do `modem_a` as well. If it does not mount (no vfat in the kernel), `dd` the partition out and `mount -o loop,ro` it on the computer.
+     Do `modem_a` as well. If it does not mount (no vfat in the kernel), `dd` the partition out and `mount -o loop,ro` it on the computer. The default image from 2026-12-19 on has no `/lib/firmware/qcom/sdm845/OnePlus/enchilada/`: its modem firmware is this partition's (§14.135, [39](39-oneplus-6t.md) §10.1), so skip the second `strings`; to compare the two copies, use an image with `fajita-closedfw.yml`.
 - Expected (how to read it): if the crash comes with a module on and never in 10 boots with it off, it is that module's path: `ipa` the IPA handshake with the modem or IPA's DMA, `ath10k_snoc` Wi-Fi's MSA handshake or its copy engine; gone only with `qcom_q6v5_mss` off, something else after the modem is up (rmtfs's service, the modem itself). Still there with the modem off: not the modem's doing, and since mpss is not the modem's then, the dump's address will be elsewhere. The same address and route ID in every dump: one master, one buffer; a different one each time: something is writing at random. Step 5's two lines equal: the firmware is this phone's build; different: record both and do not swap yet (that takes merging `modem.mdt` and `modem.bNN` into one `.mbn`, not written).
 - Whether to change it: change the driver once step 3 names the path; nothing changes now.
 - Record in: this section and [39](39-oneplus-6t.md) §16.21 (one line per boot: date, image, which try, crashed or not, Last restart, the switch); Chinese and English together.
@@ -2302,7 +2302,7 @@ Once it is writable (from the code, **not tried on a phone**):
 - In the userdata layout every `flash` replaces all of userdata, the notes go with it, and `pdc-select` chooses again. A flash in the A/B layout leaves userdata alone, so notes left by read-only boots stay. After the first writable boot, `rm /var/lib/phone-qcom/pdc-*` so that it chooses again. It chooses only when it can read the SIM's home network, which at boot it mostly cannot.
 - The attach APN is set the first time only (one `LTE attach APN` line). At later boots the modem already stores it, and telephonyd does not set it again.
 - Power-off: at `systemctl poweroff` systemd stops rmtfs. rmtfs first has the remoteproc stop the modem, serving it until it is down (`-s`), so the modem's last writes reach the partitions. A forced power-off by holding the power key, or a watchdog reset after a hang, may catch the modem mid-write. Qualcomm's way is to write `modemst1` and `modemst2` in turn, so one spoiled copy leaves the other (as public sources say; **not verified** on the 6T).
-- Modem firmware: what Kario loads is `firmware-oneplus-sdm845`'s modem firmware (Nura's, [39](39-oneplus-6t.md) §10). Whether it is the same version as OxygenOS's in the phone's `modem` partition is **not verified** (§14.64 step 5). Once rmtfs is writable this firmware writes the EFS, and after a return to OxygenOS its modem reads an EFS this one has written. Modems of different versions usually take the same EFS (updating the modem leaves the EFS as it is), **not verified**; if not, write the backup back as in [39](39-oneplus-6t.md) §9.1.
+- Modem firmware: what Kario loads is `firmware-oneplus-sdm845`'s modem firmware (Nura's, [39](39-oneplus-6t.md) §10). Whether it is the same version as OxygenOS's in the phone's `modem` partition is **not verified** (§14.64 step 5); since 2026-12-19 the default image does not install it and loads the `modem` partition's own (§14.135, [39](39-oneplus-6t.md) §10.1), and only a development image with `fajita-closedfw.yml` still has Nura's. Once rmtfs is writable this firmware writes the EFS, and after a return to OxygenOS its modem reads an EFS this one has written. Modems of different versions usually take the same EFS (updating the modem leaves the EFS as it is), **not verified**; if not, write the backup back as in [39](39-oneplus-6t.md) §9.1.
 
 - Run (an image with a writable rmtfs, 018 or later; the userdata layout; a SIM that can make calls, without a PIN lock):
   1. Before flashing, with 017b (or 017) still on the phone: make a fresh backup as in [39](39-oneplus-6t.md) §3.5 and run `backup-check`; write down both modem firmware versions (§14.64 step 5's commands, read-only); `ssh root@172.16.42.1 "qmicli -d qrtr://0 --pdc-list-configs=software; mmcli -m any | grep -i 'initial bearer'; mmcli -m any -K | grep equipment-identifier | sha256sum | cut -c1-12" > rmtfs-017.txt` (the last line is a digest of the IMEI, not the number).
@@ -2326,7 +2326,7 @@ Once it is writable (from the code, **not tried on a phone**):
 On 017 the owner found that with the battery saver on a swipe sometimes freezes, the screen not reacting at all, and that locking with the power key and opening it again recovers it. The analysis is in [28](28-battery.md) §11 "Swipes stuck": the one place found is the panel turned off and on again with no frame of the Shell's meanwhile (lit within the same minute and not locked: the Shell sends no new frame where its picture did not change), after which the renderer took no touch until the Shell's next frame; the battery saver's 15-second timeout makes "it went off, I lit it at once and swiped" far more common. 018 has the change. Whether it was the owner's freeze is inferred: 017's logs do not show the renderer dropping touches (from 018 a dropped one gives a line, and the stats say so). The selftest on QEMU has a headless renderer and cannot show this.
 
 - Run (SSH over the USB console, [39](39-oneplus-6t.md) §7, `ssh root@172.16.42.1`; no Bluetooth keyboard; unplug the USB cable while swiping, as the battery saver is not in force on it):
-  1. First note: whether Settings › 安全性 (Security) has a PIN, and what 「息屏后多久锁定」 (Lock after the screen goes off) is set to; `ssh root@172.16.42.1 'journalctl -b -u phone-display -u phone-shell --no-pager | grep -e "battery saver" -e rate -e "a finger dropped" | tail -30' > before.txt` (any `rate` answer with an `err`).
+  1. First note: whether Settings › 安全性 (Security) has a PIN, and what 「息屏后多久锁定」 (Lock after screen off) is set to; `ssh root@172.16.42.1 'journalctl -b -u phone-display -u phone-shell --no-pager | grep -e "battery saver" -e rate -e "a finger dropped" | tail -30' > before.txt` (any `rate` answer with an `err`).
   2. Turn the battery saver on in Settings › Battery and unplug the cable.
   3. Swipe as usual, each kind ten times or so, fast and slow: up and down the Settings home page, a photo grid in Pictures, a long message, a flick then a finger held on it; sideways on an open photo; in from the left and the right edge for Back; the notification centre pulled down from the status bar and pushed back up; a swipe stopped halfway, held a few seconds, then let go. Then: on a page, touch nothing until the screen goes off after 15 seconds, light it at once with the power key and tap and swipe; ten times, some within 2 seconds of the screen going off, some after 30 seconds or more, some across a whole minute.
   4. When it sticks (neither a tap nor a swipe does anything): **do not press the power key yet**; plug the cable in and right away `ssh root@172.16.42.1 phone-shell --dump > dump.txt`, `ssh root@172.16.42.1 'sleep 1; cat /run/phone/paint-stats.json' > paint-stats.json`, `ssh root@172.16.42.1 'journalctl -b -u phone-display -u phone-shell --no-pager | tail -300' > journal.txt`, `ssh root@172.16.42.1 phone-dev bugreport > bugreport.zip`; note the time, the page on the screen, the last gesture, whether the screen had gone off before and how it was lit. Then press a volume key and see whether it comes back; if not, the power key to turn the screen off and again to light it, and note whether it comes back.
@@ -2858,7 +2858,7 @@ The messaging app's secret chats can be verified: 「核对安全码」 (verify 
      ```
 
   3. Once the phone has powered off, boot it normally and look at the certificates: `ssh root@172.16.42.1 'ls -l /var/lib/phone/factory/; grep -c "^sm2:" /var/lib/phone/factory/root.pub'`.
-- Expect: step 2 prints `provisioned PH-… under root …` and `exit=0`, and the phone says it has its certificate and powers off after 10 seconds; in step 3 there are `device.cert` and `device-sm2.cert`, and `grep -c` prints `1`. If step 2 ends with `exit=2`, the output says why, for example `this device has no SM2 certificate` (the key service has no development SM2 certificate), `the attestation is on the ed25519 chain, not the sm2 one` (the test program ignores `alg`: the image predates this change), or `a certificate request's device ID is not its Ed25519 key's` (the key service's device ID is not its key's): record it as printed.
+- Expect: step 2 prints `provisioned PH-… under root …` and `exit=0`, and the phone says it has its certificate and powers off after 10 seconds; in step 3 there are `device.cert` and `device-sm2.cert` (and `device-p256.cert` on images from 2026-12-19 on), and `grep -c` prints `1`. If step 2 ends with `exit=2`, the output says why, for example `this device has no SM2 certificate` (the key service has no development SM2 certificate), `the attestation is on the ed25519 chain, not the sm2 one` (the test program ignores `alg`: the image predates this change), or `a certificate request's device ID is not its Ed25519 key's` (the key service's device ID is not its key's): record it as printed.
 - Record in: this section (date, image, the output of steps 2 and 3); the phone's result after this sentence of [22](22-developer-api.md) §11; Chinese and English together.
 - Do not: provision with the product's CA; delete `/var/lib/phone/factory/` (to try again, move it aside as §14.24 step 5 says).
 
@@ -3517,7 +3517,7 @@ Report 018 §7.1's screenshots (`shot-bing2.png`, `shot-browser.png`, `shot-web-
 
 ### 14.128 Is the web smooth on the 6T with the GPU: the smoothness pages scrolled with softpipe, then on the Adreno 630, read from `webview.log` (2026-12-16, round 020; host tests ✓; **not tried on a phone**)
 
-[14](14-tui-route-and-app-framework.md) §5's "Smoothness": at the 6T's size with the 6T's Mesa (softpipe), every page scrolled at 0.5–1.8 frames a second on the development machine, with no gap between frames within 25 ms; by the owner's rule the browser on the 6T is made smooth or taken away. Without a new image the one way left is composing on the Adreno 630: with `PHONE_WEBVIEW_GPU=1` the Shell starts phone-webview with `--gpu` (Skia paints with GL, no `LIBGL_ALWAYS_SOFTWARE`) and lets the render node into its sandbox. That has never run on a 6T, and §5's "CPU or GPU" expects the web process to fall back to the software rasterizer all the same, since the shared-memory compositor names no device to it (inferred from Mesa's code, **not verified**). Since 2026-12-16 phone-webview writes a line into `/run/phone/webview.log` at the end of each burst of frames: how many came a second, the share of the gaps within 1.5 refresh periods (25 ms), the median, 95th percentile and worst gap, how long input waited for its frame, the copy, and whether a web process used the GPU (§5's "Measuring on a phone"); and phone-chatsrv serves the pages `make web-smooth` measures at `http://127.0.0.1:8791/web-test/smooth/`, without the network. What to see: the four long pages scrolled with the keys and flung with a finger, first as the image is (softpipe), then with the GPU; whether the GPU's lines say `composed on the GPU`; whether the flings on feed and search reach 95% of the gaps within 25 ms. If they do, the owner decides whether the 6T's SKU (`sku/skus/oneplus-fajita-t9.toml`) gets `web_gpu = true`; this item does not change it.
+[14](14-tui-route-and-app-framework.md) §5's "Smoothness": at the 6T's size with the 6T's Mesa (softpipe), every page scrolled at 0.5–1.8 frames a second on the development machine, with no gap between frames within 25 ms; by the owner's rule the browser on the 6T is made smooth or taken away. Without a new image the one way left is composing on the Adreno 630: with `PHONE_WEBVIEW_GPU=1` the Shell starts phone-webview with `--gpu` (Skia paints with GL, no `LIBGL_ALWAYS_SOFTWARE`) and lets the render node into its sandbox. That has never run on a 6T, and §5's "CPU or GPU" expects the web process to fall back to the software rasterizer all the same, since the shared-memory compositor names no device to it (inferred from Mesa's code, **not verified**). Since 2026-12-16 phone-webview writes a line into `/run/phone/webview.log` at the end of each burst of frames: how many came a second, the share of the gaps within 1.5 refresh periods (25 ms), the median, 95th percentile and worst gap, how long input waited for its frame, the copy, and whether a web process used the GPU (§5's "Measuring on a phone"); and phone-chatsrv serves the pages `make web-smooth` measures at `http://127.0.0.1:8791/web-test/smooth/`, without the network. What to see: the four long pages scrolled with the keys and flung with a finger, first as the image is (softpipe), then with the GPU; whether the GPU's lines say `composed on the GPU`; whether the flings on feed and search reach 95% of the gaps within 25 ms. If they do, the owner decides whether the 6T's SKU (`sku/skus/oneplus-fajita-t9.toml`) gets `web_gpu = true`; this item does not change it. Since 2026-12-19 phone-webview has a path that composes on the GPU and the 6T's SKU says `web_gpu = true`: images built after that do §14.134 instead of this item.
 
 - Ready: a 6T with this round's development image (§14.16), built after this change was merged: on the phone `curl -s http://127.0.0.1:8791/web-test/smooth/ | grep -c 'href=feed'` prints 1 (0: the image is older, its phone-webview writes no frame lines either, and this item cannot run on it). The Bluetooth keyboard paired (§14.7), and the touchscreen; `ssh root@172.16.42.1` from the computer (whole image, §14.1), the whole item in one login (later steps use step 1's `n`, `s` and `mark`); `ls /run/systemd/system/phone-display.service.d/` empty (§14.122's Ready); no other web page open in any app, and none opened during the item (its address would be in the logs sent); 45 minutes. Steps 4 and 7 restart the Shell cleanly, which ends every app: leave nothing unsaved. If the screen stays black after a restart: §14.122's Ready (`systemctl kill --kill-whom=all …`).
 - Run:
@@ -3666,7 +3666,200 @@ Report 018 §7.1's screenshots (`shot-bing2.png`, `shot-browser.png`, `shot-web-
 - Record in: this section (date, image, `report.txt`'s four tables and `answers of live fields` if there, each run's seconds); replace "6T (estimate)" in [37](37-motion.md) §9.2 with the measurements, rank §9.4's slowest ten by them and drop "**not tried on a phone**", changing the Chinese and the English together; hand the whole `build/perf-6t/` to the owner.
 - Do not: put the data in the user's own state directory (only `/tmp/kp/sim`); leave `phone-display` stopped afterwards; leave `/tmp/kp` (it is in memory); unplug the cable, press keys or touch the screen during a run (the played inputs mixed with a hand's make the figures wrong).
 
-### 14.131 Video in web pages on the 6T: H.264 and HEVC decoded by Venus, AAC on the CPU; bilibili's mobile page, DASH over MSE and HLS, then the real sites (2026-12-19; host tests ✓; **not tried on a phone**)
+### 14.131 The shortened soft keys and titles shown whole: Copiar correo, Crear copia, Terminar ya, 複製電子郵件 (2026-12-18; host tests ✓; **not tried on a phone**)
+
+[40](40-testing.md) §7 "Nothing cut on either bar phone, titles measured too": phone-paint's tests measure every soft key label and page title in the four languages on bar-t9 (240 logical pixels wide) and bar-qwerty (320); the 41 labels and the 1 title that were cut are shorter now, and the common words' translations are in `i18n/glossary.json`. The 6T's screen is 240 logical pixels wide like bar-t9 (1080 pixels at scale 4.5), so the narrower of the two bar phones can be seen on the 6T; bar-qwerty and the text UI cannot, and have only the host tests. To see: the phone's fonts measure as the tests' do, the shortened words are shown whole, and they make sense.
+
+- Before: the 6T with an image built after this item was merged (§14.16); bold text and large text off in Settings; a contact with an e-mail address in Contacts (if there is none, make one with any address); 15 minutes.
+- Run:
+  1. Settings › Language (Idioma): choose Español.
+  2. Contacts (Contactos): open that contact and move the focus to the e-mail row; photograph the soft keys.
+  3. Settings (Configuración) › My device (Mi dispositivo) › Backup and restore (Copia de seguridad): move the focus to the "Crear copia" button and photograph the soft keys; press it, photograph the title of the page it opens, and go back (no need to back up).
+  4. Settings › Digital wellbeing (Bienestar digital) › Screen time (Tiempo de uso) › Downtime (Tiempo de inactividad): choose "Empezar la inactividad ahora". Back on the idle screen, open Snake (Serpiente); the system's "Tiempo de uso" page comes up: move the focus to the rows "15 minutos más", "Terminar esta inactividad" and "Aceptar" in turn and photograph the soft keys at each; last, press the centre key on the row "Terminar esta inactividad".
+  5. Settings › Language (Idioma): choose 繁體中文, go back to Contacts and put the focus on the same contact's e-mail row; photograph the soft keys.
+  6. Afterwards switch the language back to what it was.
+- Expected: step 2's centre key "Copiar correo", which copies the address; step 3's centre key "Crear copia", and the page it opens titled "Copia de seguridad del teléfono", shown whole; step 4's centre keys "15 min más", "Terminar ya" and "Aceptar" on the three rows in turn, the rows still saying the long words, and after "Terminar ya" downtime ends and Snake opens; step 5's centre key "複製電子郵件". Every soft key and title shown whole, with **no** "…" at the end and not crowding the key beside it; the meanings fit. Write down any word that reads oddly, with a better one (in line with `i18n/glossary.json`, or saying why the glossary should change).
+- Record in: this section (date, image, each step's photos, which key or title has a "…"); replace "**not tried on a phone**" in that part of [40](40-testing.md) §7 with the result, changing the Chinese and the English together. Anything cut on the phone that the test says fits: write down which and in which language; it means the phone's fonts differ from CI's.
+- Do not: test with large text or bold text on (those two are not checked yet and cut, which is known); actually start a backup in step 3; leave downtime on after step 4 (check in Settings that "Tiempo de inactividad" is off); change other settings for this item.
+
+### 14.132 The shortened list rows and calculator keys shown whole: Respuesta de teclas, Tasa de refresco, Bloquear tras apagar, Abre ( (2026-12-19; host tests ✓; **not tried on a phone**)
+
+[40](40-testing.md) §7 "Menus, list rows and dialogs measured too, tables followed": phone-paint's tests measure every menu entry, list row's title and dialog in the four languages on bar-t9 (240 logical pixels wide) and bar-qwerty (320); the 7 soft key labels, 21 list rows and 1 dialog title that were cut have new wording (the store's price rise line wraps instead). The 6T's screen is 240 logical pixels wide like bar-t9's, so it shows them; bar-qwerty has host tests only. To check: the phone's fonts measure as the tests' do, the shortened rows and keys show whole, and the meaning comes across.
+
+- Before: the 6T with an image built after this item was merged (§14.16); bold text and large text off in Settings; 10 minutes.
+- Run:
+  1. Settings › Language (Idioma): choose Español.
+  2. Settings (Configuración) › Accessibility (Accesibilidad): photograph the rows "Respuesta de teclas", "Acceso directo" and "Balance de sonido" (without the focus on them, their values at the end of the row in the picture).
+  3. Settings › Display and brightness (Pantalla y brillo): photograph the row "Tasa de refresco"; Settings › Fingerprints and PIN (Huellas y PIN): photograph the row "Bloquear tras apagar".
+  4. Open the calculator (Calculadora), move the focus to the "(" and ")" keys in turn and photograph the soft keys for each.
+  5. Settings › Language (Idioma): choose English, go back to Settings › Fingerprints and PIN and photograph the row "Lock after screen off"; in the calculator put the focus on "(" and photograph the soft keys.
+  6. Afterwards switch the language back to what it was.
+- Expected: the rows' titles in steps 2, 3 and 5 shown whole, with **no** "…" at the end and not crowding the values at the end of their rows; step 4's centre keys "Abre (" and "Cierra )", step 5's "Left paren", shown whole; the meaning comes across. Any word that reads oddly: write it down with a better wording (in line with `i18n/glossary.json`, or saying why the glossary should change).
+- Record in: this section (date, image, each step's photos, which row or key has a "…"); replace "**not tried on a phone**" in that part of [40](40-testing.md) §7 with the result, changing the Chinese and the English together. Anything cut on the phone that the test says fits: write down which and in which language, as the phone's fonts then differ from CI's.
+- Do not: test with large text or bold text on (those two are not checked yet and cut, which is known); change other settings for this item.
+
+### 14.133 The fallback on the 6T: the smoothness pages composed by llvmpipe with the GPU path off, read from `webview.log` (2026-12-19; host tests ✓, QEMU ✓; **not tried on a phone**)
+
+[14](14-tui-route-and-app-framework.md) §5's "CPU or GPU": since 2026-12-19 the images with the web view have Mesa with LLVM, so where the GPU does not compose pages (`web_gpu` off, or the GPU path not starting) llvmpipe does, on a thread for each big core (the 6T's four Gold cores), where softpipe drew 0.5–1.8 frames a second at the 6T's size (§14.128). On the development machine at the 6T's size llvmpipe drew 27–47 frames a second while scrolling, with 18–84% of the gaps within 25 ms (§5's "Smoothness", an upper bound: the 6T's cores are slower). What to see: the same pages scrolled on the 6T with the GPU path off for certain, read from `webview.log`'s frame lines, and its line naming the rasterizer (llvmpipe, 4 threads). This item turns nothing on and leaves the SKU as it is; the GPU path is §14.128's.
+
+- Ready: a 6T with this round's development image (§14.16), built after this change was merged: on the phone `ls /usr/lib/libLLVM.so.*` lists one file (none: the image is older, its Mesa has no llvmpipe, and this item cannot run on it), and `curl -s http://127.0.0.1:8791/web-test/smooth/ | grep -c 'href=feed'` prints 1. The Bluetooth keyboard paired (§14.7), and the touchscreen; `ssh root@172.16.42.1` from the computer (whole image, §14.1), the whole item in one login (later steps use step 2's `n` and `mark`); no other web page open in any app, and none opened during the item; 30 minutes. Steps 2 and 5 restart the Shell cleanly, which ends every app: leave nothing unsaved. If the screen stays black after a restart: §14.122's Ready.
+- Run:
+  1. Note the time, the image, LLVM and the cores' capacities:
+
+     ```
+     date '+%F %T'; head -n 1 /usr/share/phone/source.txt; ls -l /usr/lib/libLLVM.so.*
+     cat /sys/devices/system/cpu/cpu*/cpu_capacity | tr '\n' ' '; echo
+     ```
+
+  2. The GPU path off for the Shell's web processes (§14.1's drop-in, gone at the next boot), and where the log is now:
+
+     ```
+     mkdir -p /run/systemd/system/phone-display.service.d
+     printf '[Service]\nEnvironment=PHONE_WEBVIEW_GPU=0\n' > /run/systemd/system/phone-display.service.d/webcpu.conf
+     systemctl daemon-reload && systemctl stop phone-display && systemctl start phone-display
+     mark() { echo "-- mark: $*" >> /run/phone/webview.log; }
+     n=$(cat /run/phone/webview.log 2>/dev/null | wc -l)
+     ```
+
+  3. §14.128's step 2 with `mark llvmpipe <page>`: in the browser `http://127.0.0.1:8791/web-test/smooth/`; for each of feed, comments, news and search the mark, the page opened and drawn (note the seconds), ten presses of the down key about two seconds apart, five flings up, 5 seconds untouched, Back; then `mark llvmpipe anim`, anim left 15 seconds untouched, Back.
+  4. Keep the lines, see what composed and how many threads the web processes have:
+
+     ```
+     tail -n +$((n+1)) /run/phone/webview.log > /tmp/smooth-llvmpipe.log; grep -c 'input, ' /tmp/smooth-llvmpipe.log
+     grep -e 'drawn on the' -e 'software rasterizer' /tmp/smooth-llvmpipe.log | sort | uniq -c
+     grep -o 'composed on[^:]*' /tmp/smooth-llvmpipe.log | sort | uniq -c
+     for p in $(pidof WPEWebProcess); do echo "$p: $(ls /proc/$p/task | wc -l) threads"; done
+     ```
+
+  5. Back to the image's default:
+
+     ```
+     rm /run/systemd/system/phone-display.service.d/webcpu.conf
+     systemctl daemon-reload && systemctl stop phone-display && systemctl start phone-display
+     ```
+
+  6. Fetch, on the computer: `scp root@172.16.42.1:/tmp/smooth-llvmpipe.log .`; the lines in short: `grep -h -e '^-- mark' -e 'input, ' smooth-llvmpipe.log | sed 's/^phone-webview: view [0-9]*: //'`.
+- Expect:
+  - Step 1: one `libLLVM.so.22.1` of about 55 MB (QEMU's web image's is 55 364 008 bytes; the 6T's has the same packages, [42](42-gpu-rendering.md) §5); the capacities about `385 385 385 385 1024 1024 1024 1024`.
+  - Step 4: a count above 0; `pages drawn on the CPU (composed by Mesa's software rasterizer)` and `phone-webview: Mesa's software rasterizer: llvmpipe (LLVM 22.1.8, 128 bits), OpenGL ES 3.2 Mesa 26.0.5, 4 threads (LP_NUM_THREADS)` (QEMU's web image says the same but for its threads); every frame line `composed on the CPU`; each web process under 100 threads. The fling lines' frames a second and share of gaps within 25 ms: by the development machine's numbers at most 27–47 and 18–84%, the key lines' waits 34–52 ms; the 6T's cores are slower, so likely less, though far above softpipe's 0.5–1.8 frames a second.
+- If not: `Mesa's software rasterizer: softpipe, …`: the image's Mesa has no LLVM (an image without `yocto/kas/webview.yml`'s change): note the image and stop. `… not known (…)`: send the line, what is in brackets says why. `the web process ended` lines, or a page that says 「这个网页崩溃了：正在重新加载…」 (This page crashed: Reloading it…): note the page, send step 4's thread counts and `grep -e 'the web process ended' -e 'thread' /tmp/smooth-llvmpipe.log` (llvmpipe's threads count against the web uid's 256 tasks, §5). Pages not drawn within 2 minutes: §14.29.
+- Record in: this section: date, image, step 1's lines, step 4's rasterizer line and thread counts, and a table of each page: the load's seconds; from the fling lines the frames a second, the share within 25 ms, the 95th and the worst gap (the worst of the five lines); from the key lines the waits' median and worst; anim's frames a second. `smooth-llvmpipe.log` to the owner. In [14](14-tui-route-and-app-framework.md) §5 the **not tried on a phone** of the fallback ("CPU or GPU" and "Smoothness") replaced with what the 6T showed; Chinese and English together. Whether the 6T keeps the browser where only the fallback composes is the owner's decision, not this item's.
+- Do not: leave `webcpu.conf` in place after the item, or use the phone with it; open other sites while the item runs (the log sent would have their addresses).
+
+### 14.134 Pages composed on the 6T's Adreno 630, frames handed over by DMA-BUF: the smoothness pages and bilibili's mobile home page, measured on the GPU and on the CPU (2026-12-19; QEMU's virgl ✓; **not tried on a phone**)
+
+[14](14-tui-route-and-app-framework.md) §5 "CPU or GPU": since 2026-12-19 phone-webview has a path that really composes on the GPU, WPEBackend-fdo's DMA-BUF pool: the web process draws pages with GLES on the render node into buffers phone-webview makes with GBM, and phone-webview copies each frame into the view's shared memory ([42](42-gpu-rendering.md) §4.9). The 6T's SKU says `web_gpu = true`, so images built after this change take that path by default; where it does not start, phone-webview writes a line saying why and takes frames through shared memory, composed on the CPU, as before. It has run in QEMU (virtio-gpu with virgl) only, never on a 6T. §14.128 is the round before this change; images built after it do this item instead of §14.128. To see: whether the GPU path starts on the Adreno (the first line); whether the picture is right; on the smoothness pages and bilibili's mobile home page, whether the GPU half's fling lines have 95% of their gaps within 25 ms and the key lines a frame within 100 ms; how long a frame's copy takes (at the 6T's size each frame reads 7.8 MB out of a GPU buffer; it decides whether the renderer should compose the DMA-BUFs itself, [42](42-gpu-rendering.md) §4.9); how much GPU time the web process takes; how much CPU each frame costs phone-webview, the web process and the renderer, phone-paint.
+
+- Prepare: a 6T with this round's development image (§14.16), built after this change: on the phone `grep -ac 'frames by DMA-BUF' /usr/lib/phone/bin/phone-webview` prints a number other than 0 (0: an older image, do §14.128). A paired Bluetooth keyboard (§14.7) and the touch screen; the phone on Wi-Fi (bilibili's page needs the network); on the computer `ssh root@172.16.42.1` (§14.1's whole image), the whole item in one login (later steps use step 1's `n`, `mark` and `cpu`); `ls /run/systemd/system/phone-display.service.d/` empty (§14.122 "Prepare"); no other web page open in any app, nor opened during the item (its address would go into the logs handed over); 50 minutes. Steps 4 and 7 restart the Shell properly, which ends every app: leave nothing unsaved anywhere. The screen stays black after a restart: as in §14.122 "Prepare".
+- Run:
+  1. Note the time, the image, the GPU's device nodes and the kernel's GPU lines, define two helpers, and note where the log is now:
+
+     ```
+     date '+%F %T'; head -n 1 /usr/share/phone/source.txt; ls -l /dev/dri/
+     dmesg | grep -i -e adreno -e a6xx -e zap | tail -n 5
+     mark() { echo "-- mark: $*" >> /run/phone/webview.log; }
+     cpu() { for p in /proc/[0-9]*; do c=$(cat $p/comm 2>/dev/null); case "$c" in phone-webview|WPEWebProcess|phone-paint) echo "-- cpu: $c ${p#/proc/} $(cut -d' ' -f14,15 $p/stat)";; esac; done >> /run/phone/webview.log; }
+     n=$(cat /run/phone/webview.log 2>/dev/null | wc -l)
+     ```
+
+  2. The GPU path (the image's default). In the browser type `http://127.0.0.1:8791/web-test/smooth/` (with `http://`, on the Bluetooth keyboard), wait for the list, then on the computer `tail -n +$((n+1)) /run/phone/webview.log | grep -e 'WPE WebKit' -e 'no GPU path'`. Then feed, comments, news and search one after the other:
+     1. On the computer `mark gpu <page>; cpu`; on the phone open the page, wait until it shows and note how many seconds that took.
+     2. Press the keyboard's down arrow ten times, about one press every two seconds.
+     3. Fling up five times: a finger low on the page, a quick swipe up a third of the screen, lifted while still moving; wait for the page to stop before the next fling.
+     4. Wait 5 seconds touching nothing; on the computer `cpu`; go back to the list.
+
+     Then `mark gpu anim`, open anim and leave it 15 seconds untouched (note `anim N` from its title), go back. Last bilibili: `mark gpu bilibili; cpu`, type `https://m.bilibili.com/` in the address bar, wait for the home page (note the seconds; close prompts to log in or open the app, do not log in), fling up five times, wait 5 seconds, `cpu`, go back.
+  3. Keep the lines: `tail -n +$((n+1)) /run/phone/webview.log > /tmp/gpu2-gpu.log; grep -c 'input, ' /tmp/gpu2-gpu.log`.
+  4. Compose pages on the CPU (§14.1's drop-in, gone with a reboot):
+
+     ```
+     mkdir -p /run/systemd/system/phone-display.service.d
+     printf '[Service]\nEnvironment=PHONE_WEBVIEW_GPU=0\n' > /run/systemd/system/phone-display.service.d/webgpu.conf
+     systemctl daemon-reload && systemctl stop phone-display && systemctl start phone-display
+     n=$(cat /run/phone/webview.log 2>/dev/null | wc -l)
+     ```
+
+  5. Step 2 again, with marks `mark cpu <page>` (composed by llvmpipe, §14.133; with an image from before the llvmpipe change it is softpipe, where a page may take a minute to show; if bilibili has not shown after 3 minutes, note it and go back).
+  6. Keep the lines: `tail -n +$((n+1)) /run/phone/webview.log > /tmp/gpu2-cpu.log; grep -c 'input, ' /tmp/gpu2-cpu.log`.
+  7. Back to the image's default:
+
+     ```
+     rm /run/systemd/system/phone-display.service.d/webgpu.conf
+     systemctl daemon-reload && systemctl stop phone-display && systemctl start phone-display
+     ```
+
+  8. Fetch onto the computer: `scp 'root@172.16.42.1:/tmp/gpu2-*.log' .`; the short lines for the record: `grep -h -e '^-- ' -e 'input, ' -e ' frames, ' -e 'WPE WebKit' -e 'no GPU path' gpu2-gpu.log gpu2-cpu.log | sed 's/^phone-webview: view [0-9]*: //'`.
+- Expected:
+  - Step 1: `/dev/dri/` has `card0` and `renderD128` (`crw-rw-rw-`); no zap shader failing to load or the like among the kernel's lines.
+  - Step 2's first line: `pages drawn on the GPU (composed by the GPU: msm on /dev/dri/renderD128, frames by DMA-BUF (XR24, linear))`, and no `no GPU path`. The picture is the same as the CPU half's: right colours, not upside down, sharp text, no garbage.
+  - `/tmp/gpu2-gpu.log`: fling lines end in `composed on the GPU (frames by DMA-BUF): WPEWebProcess N has /dev/dri/renderD128 open (msm, T ms of GPU time so far)`, T growing line by line; the view's 10th, 100th, 1000th … frames each have a line `view N: M frames, X ms a frame to copy, B buffers on the GPU`, B at most 3. With W (the share within 25 ms) at 95.0 or more on feed's and search's fling lines and the key lines' slowest wait for a frame at 100 ms, the web is smooth on the 6T by [14](14-tui-route-and-app-framework.md) §5's rule; read bilibili's lines the same way. The copy X means nothing in QEMU (virgl reads each frame back from the host, 11–12 ms for 456×512); this gives its first real figure.
+  - Step 6: the first line is `pages drawn on the CPU (composed by Mesa's software rasterizer)`, the fling lines say `composed on the CPU: no web process has a GPU device open`, there is a line `phone-webview: Mesa's software rasterizer: llvmpipe …`, and the figures are §14.133's llvmpipe ones (with an image from before the llvmpipe change it says `softpipe` and the figures are §14.128's, 0.5–2 frames a second).
+  - CPU per frame: of a page's two `-- cpu:` lines, for each process the difference of the sums of its two numbers (user and kernel time, in 10 ms), times 10 ms, divided by the frames of that page's key and fling lines together.
+- If not:
+  - No first line as above, but `phone-webview: no GPU path, frames through shared memory as without the GPU: <reason>`: the GPU path did not start, and both halves measured the CPU; copy the reason and step 1's kernel lines, and do only the feed page in step 2. `Mesa renders on no GPU here` is Mesa finding no GPU in the sandbox (copy `journalctl -k -b --no-pager | grep -i -e landlock -e msm | tail` too); `a test frame read back …` is the GPU having drawn but the read-back being wrong (`upside down`: on the Adreno this path would draw pages upside down, which is why it was not taken).
+  - A page turns black or white and stays so, or "this page crashed" shows in its place: photograph the screen, note the page, do step 3, then `grep -e 'the web process ended' -e EGL -e MESA -e drm -e 'not read' -e 'buffer on the GPU' /tmp/gpu2-gpu.log` and `journalctl -k -b --no-pager | grep -i -e msm -e adreno -e a6xx -e 'gpu fault' -e hangcheck | tail -30`, then go on from step 4.
+  - Wrong colours or upside down in the GPU half only: photograph the screen; phone-webview reads the buffers otherwise than the Adreno writes them ([42](42-gpu-rendering.md) §4.9), which is an answer too.
+  - `a frame not read (N times)`: phone-webview could not map a GPU buffer, and those frames did not reach the panel; hand over those lines.
+- Record in: this section: date, image, step 1's output, the two first lines, and a table with, for each page (bilibili included) and each half: seconds to load; the fling lines' frames a second, share within 25 ms, 95th percentile and longest gap (the worst of the five lines); the key lines' median and slowest wait for a frame; the copy in ms a frame; GPU time (the difference of T across the page); phone-webview's, the web process's and phone-paint's CPU per frame; anim's frames a second. Replace the 6T's "**not tried on a phone**" in [14](14-tui-route-and-app-framework.md) §5's "CPU or GPU" and "Measuring on a phone" with what was seen, and put the copy at the 6T's size in [42](42-gpu-rendering.md) §4.9, changing the Chinese and the English together. Hand `gpu2-gpu.log` and `gpu2-cpu.log` to the owner. Whether the 6T keeps `web_gpu = true` when the GPU path does not start or is not smooth is the owner's call.
+- Do not: leave `webgpu.conf` behind; open other sites during the item (their addresses go into the logs handed over); log in to bilibili; record the GPU half's figures as the GPU's when its log says `no GPU path`.
+
+### 14.135 An image without the closed firmware: the coprocessors' firmware read from the phone's own partitions, with signal, calls, the GPU, the speaker and Bluetooth all working (2026-12-19; host tests ✓, QEMU with fake partitions ✓; **not tried on a phone**)
+
+[39](39-oneplus-6t.md) §10.1: since 2026-12-19 the default 6T image does not install `firmware-oneplus-sdm845`; before `switch_root` the initramfs mounts the started slot's `vendor`, `modem` and `bluetooth` read-only and links OxygenOS's firmware into `/run/phone-firmware/lib`, where the kernel looks first. It has run only on QEMU's fake partitions, never on a phone. What to see: every file the device tree names is linked, Bluetooth's and the amplifier's too; the modem, the ADSP, the CDSP, Wi-Fi, the GPU, Bluetooth and the speaker come up as with the firmware package; not one byte of the three partitions is written; which files the partitions really hold (the **not verified** of [39](39-oneplus-6t.md) §10.1 item 4).
+
+- Prepare: a 6T with this round's development image, built after this change with the default kas files (no `fajita-closedfw.yml`): on the phone `cat /sys/module/firmware_class/parameters/path` prints `/run/phone-firmware/lib` (empty: the image is older or carries the firmware package; skip this item). OxygenOS 11.1.2.2 in both slots ([39](39-oneplus-6t.md) §3.2); a SIM card that can make calls; the paired Bluetooth keyboard (§14.7); a phone at hand to call in; a Wi-Fi network nearby; on the computer `ssh root@172.16.42.1` (§14.1's whole system), the whole item in one login (later steps use step 1's `s`); 30 minutes.
+- Run:
+  1. Note the time, the image, this boot's slot and the initramfs's lines (soon after the boot, before the kernel's log wraps):
+
+     ```
+     date '+%F %T'; head -n 1 /usr/share/phone/source.txt
+     s=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^androidboot.slot_suffix=//p'); echo "slot $s"
+     dmesg | grep 'phone-initramfs: firmware:'
+     grep phone-firmware /proc/mounts
+     ls -l /run/phone-firmware/lib /run/phone-firmware/lib/qca /run/phone-firmware/lib/qcom/sdm845/OnePlus/enchilada
+     ```
+
+  2. What the partitions hold (the file names only; `dsp` is not mounted, so it is mounted read-only here for a look):
+
+     ```
+     ls -l /run/phone-firmware/parts/*/
+     ls /run/phone-firmware/parts/modem$s/image/ /run/phone-firmware/parts/bluetooth$s/image/ /run/phone-firmware/parts/vendor$s/firmware/
+     head -n 20 /run/phone-firmware/parts/modem$s/verinfo/ver_info.txt
+     mkdir -p /tmp/dsp && { mount -t ext4 -o ro,noload /dev/disk/by-partlabel/dsp$s /tmp/dsp || mount -t vfat -o ro,shortname=lower /dev/disk/by-partlabel/dsp$s /tmp/dsp; } && find /tmp/dsp | head -n 60; umount /tmp/dsp
+     ```
+
+  3. Each coprocessor, and the kernel's lines about loading firmware:
+
+     ```
+     for r in /sys/class/remoteproc/remoteproc*; do echo "$r $(cat $r/name) $(cat $r/firmware) $(cat $r/state)"; done
+     dmesg | grep -i -e 'firmware' -e remoteproc -e zap -e qca -e ath10k -e tfa | tail -n 40
+     ```
+
+  4. Signal and calls: the status bar shows signal; `mmcli -m any | grep -e 'state' -e 'signal quality' -e 'operator name'`; make one call and take one, ten seconds of talk each, a few words on the speaker during a call; send one SMS and receive one.
+  5. The GPU: open a web page (the 6T composes pages on the GPU, §14.134), then `grep -e 'pages drawn on the' -e 'no GPU path' /run/phone/webview.log | tail -n 2; dmesg | grep -i -e zap -e 'gpu hw init' -e a630`.
+  6. Wi-Fi and Bluetooth: join a Wi-Fi network and open a page; type a line on the Bluetooth keyboard; `bluetoothctl show | head -n 5`.
+  7. The speaker: preview a ringtone in Settings, and play a sound with the speaker on.
+  8. The partitions not written: hash the three, reboot, log in and hash them again:
+
+     ```
+     for p in vendor modem bluetooth; do sha256sum /dev/disk/by-partlabel/$p$s; done
+     ```
+
+- Should:
+  - Step 1: three lines `firmware: vendor_<slot> (ext4, /dev/…) mounted read-only`, `modem_<slot> (vfat, …)` and `bluetooth_<slot> (vfat, …)`, the slot that of the `slot` line; `firmware: N linked; the kernel looks in /run/phone-firmware/lib first (firmware_class.path)`; no `the device tree names what is not there`. In `/proc/mounts` the three partitions are `ro,`. `enchilada/` has `a630_zap.mbn`, `mba.mbn`, `modem.mbn`, `adsp.mbn`, `cdsp.mbn`, `wlanmdsp.mbn`, `ipa_fws.mbn` and `venus.mbn`, `qca/` has `crbtfw21.tlv`, and `tfa98xx.cnt` is at the top.
+  - Step 3: the modem (`4080000.remoteproc`), adsp and cdsp are `running`; apart from the one zap shader line of step 5, no `Direct firmware load for … failed`, no `error -2`.
+  - Step 5: `pages drawn on the GPU (composed by the GPU: msm on /dev/dri/renderD128 …)`, no `no GPU path`. At most one line each of `a630_zap.mbn failed with error -2` and `gpu hw init failed: -2`, timed before the initramfs's `firmware:` lines (msm bound before the link was there, and the GPU came up at the next open of the card, [42](42-gpu-rendering.md) §5); any after them is wrong.
+  - Steps 4, 6 and 7 as good as with the firmware package.
+  - Step 8: the three hashes the same before and after the reboot.
+- If not:
+  - `the device tree names what is not there: <file>`: copy it and step 2's listing; where a partition names the file differently or keeps it in another directory, one more line in the board file's `[partitions] firmware` does it ([39](39-oneplus-6t.md) §10.1); hand it to the owner.
+  - No sound from the speaker, everything else fine: `ls -l /run/phone-firmware/lib/tfa98xx.cnt; find /run/phone-firmware/parts/ -iname '*tfa*'`, and copy the output.
+  - Bluetooth does not come up: `dmesg | grep -i -e qca -e bluetooth | tail -n 20; ls -l /run/phone-firmware/lib/qca/ /run/phone-firmware/lib/qca/OnePlus/enchilada/`, and copy the output.
+  - No `firmware:` line at all in step 1, or no boot: go back to an image with `fajita-closedfw.yml` ([39](39-oneplus-6t.md) §10.1 item 3) meanwhile, and hand in the serial console's log ([39](39-oneplus-6t.md) §7) or what `/sys/fs/pstore/` holds.
+- Record in: this section: date, image, the output of steps 1 and 2 (file names only, never the files' contents), step 3's remoteproc lines, ✓ or ✗ for each of steps 4–8. Replace the **not verified** of [39](39-oneplus-6t.md) §10.1 item 4 with what was seen (which file is in which partition, whether `tfa98xx.cnt` is in `vendor`'s `firmware/`, what `dsp` holds), and the "**not tried on a phone**" of §10.1, the two rows of [43](43-phone-partitions.md) §1 and [24](24-sku-framework.md) §8.1 with what was seen; change the Chinese and the English together.
+- Do not: copy the partitions' files off the phone, into the repository or to anyone (they are `CLOSED`); mount a partition without `ro`.
+
+### 14.136 Video in web pages on the 6T: H.264 and HEVC decoded by Venus, AAC on the CPU; bilibili's mobile page, DASH over MSE and HLS, then the real sites (2026-12-19; host tests ✓; **not tried on a phone**)
 
 [14](14-tui-route-and-app-framework.md) §5's "Video in web pages": an image with MP4 pages (the development image by default since 2026-12-19; not the 12-28 release, cut from the image-019 line without it) decodes a page's H.264 and HEVC on the SDM845's Venus through stateful V4L2 (GStreamer's `v4l2h264dec` and `v4l2h265dec`) and its AAC-LC with FFmpeg's `aac` on the CPU. The Shell gives the browser's web process the decoder's node (udev puts it in the group `phone-videodec`) and no other node in `/dev` but the GPU's render node. On the development machine the three pages below played in the web process's sandbox with a software stand-in for Venus; in QEMU, which has no decoder, they say they cannot play. Nothing has been decoded on Venus yet. The kernel (`linux-sdm845` 7.1) has built `CONFIG_VIDEO_QCOM_VENUS=m` all along, its device tree asks for `qcom/sdm845/OnePlus/enchilada/venus.mbn`, and firmware-oneplus-sdm845 puts that file in the image (898156 bytes); whether the driver starts with it is step 1.
 
@@ -3689,12 +3882,12 @@ Report 018 §7.1's screenshots (`shot-bing2.png`, `shot-browser.png`, `shot-web-
 
      ```
      tail -n +$((s+1)) /run/phone/shell.log | grep 'web process for com.phone.browser'
-     tail -n +$((n+1)) /run/phone/webview.log | grep -i -E 'v4l2|gst|venus|error|warn' | head -40
+     tail -n +$((n+1)) /run/phone/webview.log | grep -i -E 'v4l2|gst|venus|error|warn' | head -n 40
      ls -l /var/lib/phone/web/com.phone.browser/cache/gstreamer-1.0/
      ```
 
   5. The sound alone: `http://127.0.0.1:8791/web-test/sound/?aac` (a second of a 660 Hz tone in AAC-LC, MP4) and `http://127.0.0.1:8791/web-test/sound/` (the same in Ogg Vorbis), each with its Play button; note whether each is heard and the title's last words.
-  6. The real sites, without logging in: bilibili's mobile site (`https://m.bilibili.com/`), a video's page, play 30 seconds; AcFun's mobile site (`https://m.acfun.cn/`), a video, 30 seconds; haokan (`https://haokan.baidu.com/`), a video, 30 seconds. For each note: plays or not, the picture smooth or stuttering, the sound, what the page says if it does not play; while one plays, `top -b -n 1 | head -15` on the computer (WPEWebProcess's %CPU).
+  6. The real sites, without logging in: bilibili's mobile site (`https://m.bilibili.com/`), a video's page, play 30 seconds; AcFun's mobile site (`https://m.acfun.cn/`), a video, 30 seconds; haokan (`https://haokan.baidu.com/`), a video, 30 seconds. For each note: plays or not, the picture smooth or stuttering, the sound, what the page says if it does not play; while one plays, `top -b -n 1 | head -n 15` on the computer (WPEWebProcess's %CPU).
 - Expected:
   - Step 1: `venus_core`, `venus_dec` and `venus_enc` loaded; the firmware 898156 bytes; no `failed to load` or other error of venus in `dmesg`; two video4linux devices, `qcom-venus-decoder` and `qcom-venus-encoder`; the decoder's `/dev/videoN` is `crw-rw----` of `root phone-videodec`, the encoder's not in that group; `/etc/group` has `phone-videodec:x:9820:`.
   - Steps 2 and 3: each page as described, `played: …` a few seconds after the tap, the picture moving, its tone heard. Step 2's descriptors: one WPEWebProcess has the decoder's `/dev/videoN` open (and `/dev/dri/renderD128` if it has the GPU's), no other `/dev/video*`.

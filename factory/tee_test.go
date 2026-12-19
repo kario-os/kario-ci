@@ -175,11 +175,12 @@ func (u *statementUnit) TEEEvidence(nonce string) (*keystore.TEEEvidence, error)
 }
 
 // The station certifies a unit whose TA keeps its Ed25519 device key tee
-// on that chain and software on the SM2 one, when it is let to and the
-// TA's statement for its nonce verifies; software on both otherwise: by
-// default (Provision, which does not ask for the statement), for a
-// software unit, and for a statement of another nonce or TA, or none.
-// Each unit installs its pair, and attests at those levels.
+// on that chain and software on the SM2 and P-256 ones, when it is let to
+// and the TA's statement for its nonce verifies; software on every chain
+// otherwise: by default (Provision, which does not ask for the
+// statement), for a software unit, and for a statement of another nonce
+// or TA, or none. Each unit installs its certificates, and attests at
+// those levels.
 func TestProvisionLevels(t *testing.T) {
 	const app, nonce = "com.example.pay", "station-1:n"
 	ca, err := keystore.LoadCA(t.TempDir())
@@ -187,7 +188,7 @@ func TestProvisionLevels(t *testing.T) {
 		t.Fatal(err)
 	}
 	roots, _ := keystore.ParseRoots(ca.Root)
-	software := keystore.Levels{Ed25519: ui.SecuritySoftware, SM2: ui.SecuritySoftware}
+	software := keystore.Levels{Ed25519: ui.SecuritySoftware, SM2: ui.SecuritySoftware, P256: ui.SecuritySoftware}
 	for _, c := range []struct {
 		name     string
 		unit     func(*testing.T) *keystore.Store
@@ -196,7 +197,7 @@ func TestProvisionLevels(t *testing.T) {
 		want     keystore.Levels
 		asked    int
 	}{
-		{"a TEE unit", teeKeystore, true, nil, keystore.Levels{Ed25519: ui.SecurityTEE, SM2: ui.SecuritySoftware}, 1},
+		{"a TEE unit", teeKeystore, true, nil, keystore.Levels{Ed25519: ui.SecurityTEE, SM2: ui.SecuritySoftware, P256: ui.SecuritySoftware}, 1},
 		{"a TEE unit by default", teeKeystore, false, nil, software, 0},
 		{"a software unit", softwareKeystore, true, nil, software, 1},
 		{"another nonce's statement", teeKeystore, true, func(ks *keystore.Store, _ string) (*keystore.TEEEvidence, error) {
@@ -233,7 +234,7 @@ func TestProvisionLevels(t *testing.T) {
 			if u.asked != c.asked {
 				t.Errorf("asked for the TA's statement %d times, want %d", u.asked, c.asked)
 			}
-			for alg, want := range map[string]string{"": c.want.Ed25519, keystore.AlgSM2: c.want.SM2} {
+			for alg, want := range map[string]string{"": c.want.Ed25519, keystore.AlgSM2: c.want.SM2, keystore.AlgP256: c.want.P256} {
 				a, err := ks.AttestEnv(app, "n", alg, false, false)
 				if err != nil || a.Security != want {
 					t.Fatalf("%q attestation: %v %+v", alg, err, a)

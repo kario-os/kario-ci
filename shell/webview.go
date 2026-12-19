@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -380,7 +382,7 @@ const webPoll = time.Second
 // kernel's limit first.
 func (c *Core) webArgs(a *App, gpu bool) []string {
 	args := []string{"--memory-limit", fmt.Sprint(c.webMemory(a) * 7 / 8 >> 20), "--memory-poll", fmt.Sprint(webPoll.Seconds()),
-		"--cache-model", c.webCache()}
+		"--cache-model", c.webCache(), "--big-cores", fmt.Sprint(bigCores(cpuSysDir, runtime.NumCPU()))}
 	if gpu {
 		args = append(args, "--gpu")
 		if os.Getenv(webGPUEnv) == "soft" {
@@ -388,6 +390,34 @@ func (c *Core) webArgs(a *App, gpu bool) []string {
 		}
 	}
 	return args
+}
+
+// cpuSysDir is sysfs's directory of the processors.
+const cpuSysDir = "/sys/devices/system/cpu"
+
+// bigCores is how many of the processors under cpus are big, the threads
+// Mesa's llvmpipe composes pages on (phone-webview's --big-cores): those of
+// at least half the biggest capacity, the rule Mesa counts its own big
+// cores by; all n this process may run on where the kernel gives no
+// capacities. Never more than n.
+func bigCores(cpus string, n int) int {
+	files, _ := filepath.Glob(filepath.Join(cpus, "cpu[0-9]*", "cpu_capacity"))
+	var caps []int
+	for _, f := range files {
+		if v, err := strconv.Atoi(cgRead(f)); err == nil && v > 0 {
+			caps = append(caps, v)
+		}
+	}
+	most, big := slices.Max(append(caps, 0)), 0
+	for _, v := range caps {
+		if v >= most/2 {
+			big++
+		}
+	}
+	if big == 0 || big > n {
+		return n
+	}
+	return big
 }
 
 // webCache is WebKit's cache model by memory tier: none on the smallest

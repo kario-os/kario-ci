@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -159,17 +160,29 @@ func TestCodecs(t *testing.T) {
 			t.Errorf("%s: AAC object type %d, want 2 (LC)", name, ot)
 		}
 	}
+	// The pages ask the browser for their clips' codecs: the H.264's
+	// profile, constraints and level (its SPS's first bytes, which avcC
+	// repeats) with AAC-LC.
+	asks := func(page, name string, sps []byte) {
+		codecs := fmt.Sprintf(`codecs="avc1.%02X%02X%02X, mp4a.40.2"`, sps[0], sps[1], sps[2])
+		if !strings.Contains(page, codecs) {
+			t.Errorf("the page of %s does not ask for %s", name, codecs)
+		}
+	}
 	// bilibili's: H.264 High and AAC-LC.
 	avc("bilibili-1-16.mp4", 100)
 	aac("bilibili-1-16.mp4")
 	aac("tone660.m4a")
+	asks(bilibili, "bilibili-1-16.mp4", box(t, clip(t, "bilibili-1-16.mp4"), "avcC")[1:4])
 	// HLS: H.264 Main in its segments' SPS.
 	for _, name := range hlsSegments(t) {
 		b := clip(t, name)
 		i := bytes.Index(b, []byte{0, 0, 1, 0x67})
 		if i < 0 || b[i+4] != 77 {
 			t.Errorf("%s: no SPS of H.264 Main", name)
+			continue
 		}
+		asks(hls, name, b[i+4:i+7])
 	}
 	codecs := map[string]bool{}
 	for _, r := range dashReps(t) {

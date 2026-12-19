@@ -101,7 +101,7 @@ type /
 type 湿地
 key enter
 key enter
-wait 正在播放 30000
+wait 播放中 30000
 frames 10 60000
 key f4
 type /

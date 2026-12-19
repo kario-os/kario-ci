@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -584,7 +585,7 @@ func (l usbLibrary) Folders() []usbshare.Folder {
 		return extra
 	}
 	return []usbshare.Folder{
-		f("photos", "Photos", usbshare.Folder{MaxBytes: maxAlbumBytes, Accepts: []string{".jpg", ".jpeg", ".png"}, Thumbs: true}),
+		f("photos", "Photos", usbshare.Folder{MaxBytes: maxAlbumBytes, Accepts: usbPhotoExts, Thumbs: true}),
 		f("videos", "Videos", usbshare.Folder{MaxBytes: maxUSBVideo, Accepts: []string{".webm"}, Thumbs: true}),
 		f("music", "Music", usbshare.Folder{Nested: true, MaxBytes: maxMusicFile}),
 		f("files", "Files", usbshare.Folder{MaxBytes: maxFileBytes}),
@@ -793,11 +794,13 @@ func (l usbLibrary) Save(folder, name string, r io.Reader) (string, error) {
 	return got, err
 }
 
-// savePhoto adds a JPEG or PNG to the library, as the camera would.
+// usbPhotoExts are the pictures the computer may copy into Photos.
+var usbPhotoExts = []string{".jpg", ".jpeg", ".png", ".heic", ".heif", ".avif", ".webp", ".gif", ".bmp"}
+
+// savePhoto adds a picture the album takes to the library, as the camera would.
 func (l usbLibrary) savePhoto(name string, r io.Reader) (string, error) {
-	ext := strings.ToLower(filepath.Ext(name))
-	if ext != ".jpg" && ext != ".jpeg" && ext != ".png" {
-		return "", errors.New(tr.T("Photos takes JPEG and PNG pictures"))
+	if !slices.Contains(usbPhotoExts, strings.ToLower(filepath.Ext(name))) {
+		return "", errors.New(tr.T("Photos takes JPEG, PNG, HEIC, AVIF, WebP, GIF and BMP pictures"))
 	}
 	raw, err := io.ReadAll(io.LimitReader(r, maxAlbumBytes+1))
 	if err != nil {

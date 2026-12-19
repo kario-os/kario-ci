@@ -30,9 +30,9 @@ The kernel's own hardening (KASLR, hardened usercopy, Yama, no
 /proc/kcore, no kexec, unprivileged BPF off by default, no user
 namespaces, the shadow call stack, stack variables zeroed,
 init_on_alloc; 24-sku-framework.md
-§8.10.8) is a warning each, on either tier, until the owner chooses how
-the phones get it; the --require item "hardening" (the emulator's
-PHONE_KERNEL_KCONFIG) makes each an error on tier 1.
+§8.10.8) is a warning each, on either tier; the --require item
+"hardening" (the PHONE_KERNEL_KCONFIG of the emulator and the QCM6490
+phones) makes each an error on tier 1.
 
 --fragment, given each of the kernel recipe's configuration fragments in
 the order its build merged them, holds the .config to every option they
@@ -381,9 +381,9 @@ DEGRADABLE = [
 
 # The kernel's own hardening (24-sku-framework.md §8.10.8): (name, test,
 # what is open without it). A build asks with the --require item
-# "hardening" (phone-kernel.inc's PHONE_KERNEL_KCONFIG: the emulator's
-# alone, which phone-hardening.cfg configures so): each is then an error
-# on tier 1; on tier 2 and without asking, each is a warning.
+# "hardening" (phone-kernel.inc's PHONE_KERNEL_KCONFIG: the emulator's and
+# the QCM6490 phones', which phone-hardening.cfg configures so): each is
+# then an error on tier 1; on tier 2 and without asking, each is a warning.
 HARDEN = "hardening"
 HARDENING = [
     ("kaslr", opt("RANDOMIZE_BASE", "y"),

@@ -34,7 +34,7 @@ func TestNoSoftwareKeyInTheTEEsPlace(t *testing.T) {
 	if err == nil || !strings.Contains(string(out), "no software key takes its place") {
 		t.Fatalf("phone-keystored without the TEE its device key is in: %v\n%s", err, out)
 	}
-	for _, name := range []string{"device.key", "device-sm2.key", "seed.key"} {
+	for _, name := range []string{"device.key", "device-sm2.key", "device-p256.key", "seed.key"} {
 		if _, err := os.Stat(filepath.Join(state, "keystore", name)); err == nil {
 			t.Errorf("keystore/%s made", name)
 		}
@@ -42,7 +42,7 @@ func TestNoSoftwareKeyInTheTEEsPlace(t *testing.T) {
 
 	k := startKeystored(t, t.TempDir(), "")
 	k.attest("n")
-	for _, want := range []string{"device key: software", "keys kept in: the Ed25519 device key software, the SM2 one software, the rest software"} {
+	for _, want := range []string{"device key: software", "keys kept in: the Ed25519 device key software, the SM2 one software, the P-256 one software, the rest software"} {
 		if !strings.Contains(k.log.String(), want) {
 			t.Errorf("the log does not say %q:\n%s", want, k.log.String())
 		}

@@ -14,7 +14,7 @@ import (
 var rpcMethods = []string{svc.MediaCallStart, svc.MediaCallControl, svc.MediaCallEnd, svc.MediaCameraOpen,
 	svc.MediaCameraCapture, svc.MediaCameraClose, svc.MediaInfo, svc.MediaScanOpen, svc.MediaScanWait,
 	svc.MediaScanClose, svc.MediaSimCode, svc.MediaPlayerProbe, svc.MediaPlayerOpen, svc.MediaPlayerControl,
-	svc.MediaPlayerClose}
+	svc.MediaPlayerClose, svc.MediaPictureDecode}
 
 // FuzzRPC is what the Shell writes on mediad.sock: calls, the camera and
 // its photos, the scanner and the code held up to it, on the synthetic
@@ -43,7 +43,8 @@ func FuzzRPC(f *testing.F) {
 		pick(svc.MediaPlayerProbe, map[string]any{"app": "com.phone.gallery"}),
 		pick(svc.MediaPlayerOpen, map[string]any{"app": "com.phone.gallery", "title": "clip", "max_w": 320, "max_h": 240}),
 		pick(svc.MediaPlayerControl, map[string]any{"player": "play1", "op": ui.OpSeek, "at": 1.5}),
-		pick(svc.MediaPlayerClose, map[string]any{"player": "play1"}))
+		pick(svc.MediaPlayerClose, map[string]any{"player": "play1"}),
+		pick(svc.MediaPictureDecode, map[string]any{"w": 240, "h": 180}))
 	rpcfuzz.Seed(f,
 		`{"id":1,"method":"call.control","params":{"call_id":"call1","mic":null,"cam":"yes"}}`,
 		`{"id":2,"method":"sim.code","params":{"text":"\u0000\uffff"}}`,

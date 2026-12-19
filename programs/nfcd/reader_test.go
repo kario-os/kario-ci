@@ -39,10 +39,10 @@ func (w *world) waitEnded(t *testing.T, n int) []string {
 // reader without waiting the 20 s out.
 func TestCancelRead(t *testing.T) {
 	w := newWorld(t, t.TempDir())
-	done := make(chan ui.NFCState, 1)
+	done := make(chan svc.NFCStateRes, 1)
 	t0 := time.Now()
 	go func() {
-		done <- w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetRead, Seconds: 20}).(ui.NFCState)
+		done <- w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetRead, Seconds: 20}).(svc.NFCStateRes)
 	}()
 	time.Sleep(100 * time.Millisecond)
 	w.must(svc.NFCSet, ui.NFCSetArgs{Key: ui.NFCSetCancelRead})

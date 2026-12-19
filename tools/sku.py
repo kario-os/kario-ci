@@ -235,11 +235,11 @@ PANEL_MAX = 4096
 # what Kario does with it in either layout. "userdata": the root file
 # system is all of the data partition (the 6T until now); "ab": it is in
 # the root slots, the data partition holds the data. What a flash does:
-# write an image, erase, keep (never written: Android's, and the A/B
-# layout's data partition where ABL keeps the slot), efs (this phone's
-# own calibration and modem data: never written; backed up, and written
-# back only from that backup), logical (in the super partition: written
-# with it, never by its own name).
+# write an image, erase, keep (never written: Android's, the reserved one
+# and the A/B layout's data partition where ABL keeps the slot), efs
+# (this phone's own calibration and modem data: never written; backed up,
+# and written back only from that backup), logical (in the super
+# partition: written with it, never by its own name).
 LAYOUTS = ("userdata", "ab")
 # Who keeps the A/B slot: the bootloader in the GPT attributes of boot_a
 # and boot_b (abl: Qualcomm's ABL, phone-abslot), the bootloader in AOSP's
@@ -258,9 +258,16 @@ MISC_AOSP_END = 4096
 MISC_RECORD = (4096, 16)
 MISC_MIN = 16 * 1024
 PART_ROLES = ("boot", "dtbo", "root", "data", "state", "super", "vbmeta", "vbmeta_system", "misc", "efs", "firmware",
-              "android")
+              "android", "reserved")
 PART_SINGLE = ("boot", "dtbo", "root", "data", "state", "super", "vbmeta", "vbmeta_system", "misc")
 PART_KEYS = {"name", "ab", "role", "size", "super"}
+# What a table reserves for later (role reserved, 43-phone-partitions.md
+# §8.8.3): no file system on it, never flashed, read by nothing; the
+# bootloader wipes it with the data partition at every change of the lock
+# state, finding it by its name (Kario's ABL, U-Boot's kario_fastboot.c):
+# metadata, for the key of an encryption layer under the data partition
+# (§11.2). Its size is the table's to keep: a shipped table cannot grow.
+RESERVED = ("metadata",)
 # Who checks Kario's vbmeta at boot ([boot] avb, 43-phone-partitions.md
 # §7.1, §8.8.1): phone-initramfs alone (the default: the 6T's ABL, which
 # Kario never relocks, 39-oneplus-6t.md §9, and QEMU's firmware check
@@ -793,6 +800,7 @@ def resolve(ident):
     check_leds(ident, board)
     check_gnss(ident, board)
     check_modem(ident, board)
+    check_modem_modes(ident, board)
     check_ims(ident, board)
     check_cpu(ident, board)
     check_audio(ident, board)
@@ -1750,6 +1758,49 @@ def check_modem(ident, board):
     m = board.get("modem", "sim")
     if m not in MODEMS:
         raise Bad(f"{ident}: board {board['id']}: modem {m!r} is not one of {', '.join(MODEMS)}")
+
+
+# The radio access technologies a board lets its modem use ([modem_modes]):
+# allowed, those of ModemManager's MMModemMode it may camp and connect on,
+# and preferred, the one of them it looks for first (none: the modem's
+# choice). telephonyd hands them to ModemManager's SetCurrentModes after
+# each enable (sku.json's modem_modes, telephonyd/src/mm.hpp), so they need
+# the modemmanager backend; ModemManager takes a preference only beside
+# another mode. Without [modem_modes] the modem keeps the modes it has.
+MODEM_MODES = ("2g", "3g", "4g", "5g")
+MODEM_MODES_KEYS = {"allowed", "preferred"}
+
+
+def check_modem_modes(ident, board):
+    b, m = board["id"], board.get("modem_modes")
+    if m is None:
+        return
+    if not isinstance(m, dict):
+        raise Bad(f"{ident}: board {b}: modem_modes is a table")
+    for k in m:
+        if k not in MODEM_MODES_KEYS:
+            raise Bad(f"{ident}: board {b} [modem_modes]: unknown {k!r}")
+    allowed, preferred = m.get("allowed"), m.get("preferred")
+    if not isinstance(allowed, list) or not allowed:
+        raise Bad(f"{ident}: board {b} [modem_modes]: allowed is a list of {', '.join(MODEM_MODES)}")
+    for a in allowed:
+        if a not in MODEM_MODES:
+            raise Bad(f"{ident}: board {b} [modem_modes]: allowed {a!r} is not one of {', '.join(MODEM_MODES)}")
+    if len(set(allowed)) != len(allowed):
+        raise Bad(f"{ident}: board {b} [modem_modes]: allowed names a mode twice")
+    if preferred is not None and preferred not in allowed:
+        raise Bad(f"{ident}: board {b} [modem_modes]: preferred {preferred!r} is not one of allowed")
+    if preferred is not None and len(allowed) == 1:
+        raise Bad(f"{ident}: board {b} [modem_modes]: a preferred mode needs another one allowed")
+    if board.get("modem") != "modemmanager":
+        raise Bad(f"{ident}: board {b}: modem_modes go to the modem through ModemManager: modem is modemmanager")
+
+
+def modem_modes(board):
+    """sku.json's modem_modes: the board's allowed in MODEM_MODES' order, and
+    its preferred where it names one."""
+    m = board["modem_modes"]
+    return {"allowed": [a for a in MODEM_MODES if a in m["allowed"]], **({"preferred": m["preferred"]} if "preferred" in m else {})}
 
 
 # What serves a board's modem when it asks the system for its IMS (VoLTE)
@@ -2833,7 +2884,7 @@ def check_partitions(ident, board):
     if not isinstance(p, dict):
         raise Bad(f"{where}: is a table")
     for k in p:
-        if k not in ("layout", "slots", "part"):
+        if k not in ("layout", "slots", "part", "firmware"):
             raise Bad(f"{where}: unknown {k!r}")
     if p.get("slots") not in SLOT_KEEPERS:
         raise Bad(f"{where}: slots {p.get('slots')!r} is not one of {', '.join(SLOT_KEEPERS)}")
@@ -2866,12 +2917,19 @@ def check_partitions(ident, board):
         if role == "efs" and not never(name):
             raise Bad(f"{where}: {name}: a phone's own partition (efs) is one no flash writes: add it to NEVER "
                       "(tools/sku.py, yocto/fajita-flash.sh)")
+        if role == "reserved" and (name not in RESERVED or ab):
+            raise Bad(f"{where}: {name}{'_a, _b' if ab else ''}: a reserved partition is one the bootloader wipes with "
+                      f"the data partition by its name ({', '.join(RESERVED)}), not a pair")
+        if role == "reserved" and "size" not in q:
+            raise Bad(f"{where}: {name}: reserved, its size is what the table keeps for it (size = <bytes>)")
         for layout in LAYOUTS:
             if never(name) and part_action(role, layout, p["slots"], avb_checker(board))[0] in ("write", "erase"):
                 raise Bad(f"{where}: {name} holds what no flash may write (a phone's own data, the bootloader's or "
                           f"the firmware's): it cannot be the {role}")
     if "root" in roles and not roles["root"].get("ab"):
         raise Bad(f"{where}: the root is an A/B pair (ab = true)")
+    if "reserved" in roles and "data" not in roles:
+        raise Bad(f"{where}: {roles['reserved']['name']} is reserved, wiped with the data partition: none")
     if p["slots"] == "abl" and not roles.get("boot", {}).get("ab"):
         raise Bad(f"{where}: slots = \"abl\" keeps the slot in boot_a and boot_b: no boot pair (ab = true)")
     if p["slots"] == "bootctl":
@@ -2887,9 +2945,77 @@ def check_partitions(ident, board):
             raise Bad(f"{where}: {roles['vbmeta_system']['name']}: [boot] avb = \"bootloader\" checks the vbmeta_system "
                       "of the slot it boots: an A/B pair (ab = true)")
     check_super(where, parts)
+    check_firmware_parts(where, p)
     have = layouts(p)
     if p.get("layout") not in have:
         raise Bad(f"{where}: layout {p.get('layout')!r} is not one this board's partitions allow ({', '.join(have) or 'none'})")
+
+
+# [partitions] firmware (24-sku-framework.md §8.1, 39-oneplus-6t.md §10):
+# where the phone keeps its coprocessors' firmware, which phone-initramfs
+# links into the kernel's firmware path at boot in an image built without
+# it (PHONE_FIRMWARE_PARTS, fw-parts). Each source: a partition of the
+# table no flash writes (firmware or android; the slot started's where it
+# is a pair), the directory in it, the directory under /lib/firmware its
+# files go into (the device tree's firmware-name's; "." for /lib/firmware
+# itself) and, optionally, the files it takes alone (a split image's
+# segments come with its .mdt). In order: of two files of one name the
+# first source's is taken, and an image whose root file system has files
+# in the first source's directory, which is not ".", carries the firmware
+# itself.
+FIRMWARE_PART_KEYS = {"part", "dir", "into", "files"}
+FIRMWARE_PART_ROLES = ("firmware", "android")
+
+
+def check_firmware_parts(where, p):
+    """The board's [partitions] firmware (FIRMWARE_PART_KEYS)."""
+    fw = p.get("firmware")
+    if fw is None:
+        return
+    if not isinstance(fw, list) or not fw or not all(isinstance(s, dict) for s in fw):
+        raise Bad(f"{where}: firmware is a list of {{ part, dir, into[, files] }} tables")
+    roles = {q.get("name"): q.get("role") for q in p.get("part", [])}
+    seen = set()
+    for i, s in enumerate(fw):
+        for k in s:
+            if k not in FIRMWARE_PART_KEYS:
+                raise Bad(f"{where}: firmware: unknown {k!r} in {s}")
+        name = s.get("part")
+        if not isinstance(name, str) or roles.get(name) not in FIRMWARE_PART_ROLES:
+            raise Bad(f"{where}: firmware: part {name!r} is not a partition of the table with the role "
+                      f"{' or '.join(FIRMWARE_PART_ROLES)} (one no flash writes)")
+        for k in ("dir", "into"):
+            if k == "into" and s.get(k) == "." and i:
+                continue
+            if not isinstance(s.get(k), str) or not FIRMWARE_DIR.fullmatch(s[k]):
+                raise Bad(f"{where}: firmware: {name}: {k} {s.get(k)!r} is a directory below where it starts "
+                          "(no leading or trailing /, no part starting with .)"
+                          + ("; the first source's into is not \".\": an image with files there carries the firmware"
+                             if k == "into" and s.get(k) == "." else ""))
+        files = s.get("files", [])
+        if (not isinstance(files, list) or "files" in s and not files
+                or not all(isinstance(f, str) and FIRMWARE_FILE.fullmatch(f) for f in files)):
+            raise Bad(f"{where}: firmware: {name}: files {files!r} is a list of file names, not empty where given")
+        if (name, s["dir"], s["into"]) in seen:
+            raise Bad(f"{where}: firmware: {name}'s {s['dir']} into {s['into']} twice")
+        seen.add((name, s["dir"], s["into"]))
+
+
+def firmware_conf(board):
+    """What phone-initramfs reads of where the board keeps its coprocessors'
+    firmware (/etc/phone/firmware.conf, from [partitions] firmware): a line
+    per source in order, "firmware=<partition> <ab|single> <dir> <into>
+    [<file>...]", ab where the partition is a pair. phone-sku installs it
+    only in an image built without the firmware (PHONE_FIRMWARE_PARTS).
+    Empty for a board without sources."""
+    p = board.get("partitions") or {}
+    if not p.get("firmware"):
+        return ""
+    ab = {q["name"]: q.get("ab", False) for q in p["part"]}
+    return (f"# The board {board['id']}'s coprocessor firmware in its own partitions "
+            f"(tools/sku.py, sku/boards/{board['id']}.toml).\n"
+            + "".join(" ".join([f"firmware={s['part']}", "ab" if ab[s['part']] else "single", s["dir"], s["into"],
+                                *s.get("files", [])]) + "\n" for s in p["firmware"]))
 
 
 def check_bootctl(where, roles):
@@ -3165,7 +3291,7 @@ def partition_xml(path):
 # table it makes (43-phone-partitions.md §8.5): the vendor's table plus
 # these rows, all on the LUN of the data partition. The rest of a board's
 # [partitions] names the vendor's rows Kario reads or keeps.
-KARIO_ROLES = ("boot", "dtbo", "root", "data", "state", "super", "vbmeta", "vbmeta_system")
+KARIO_ROLES = ("boot", "dtbo", "root", "data", "state", "super", "vbmeta", "vbmeta_system", "reserved")
 
 
 def check_partition_xml(ident, board, path):
@@ -3357,6 +3483,8 @@ def sku_json(r):
         out["nfc_ese"] = board["nfc_ese"]
     if board.get("gnss"):
         out["gnss"] = board["gnss"]
+    if "modem_modes" in board:
+        out["modem_modes"] = modem_modes(board)
     if board.get("audio"):
         out["audio"] = {k: board["audio"][k] for k in AUDIO if k in board["audio"]}
         if "call_controls" in board["audio"]:
@@ -3922,6 +4050,7 @@ def gen(ident, rev=None):
         "sku.json": json.dumps(sku_json(r), ensure_ascii=False, indent=2) + "\n",
         "profile.json": profile_json(r),
         "partitions.conf": partitions_conf(r["board"]),
+        "firmware.conf": firmware_conf(r["board"]),
         "watchdog.conf": watchdog_conf(r["board"]),
         "boardprobe.json": json.dumps(boardprobe_json(r), ensure_ascii=False, indent=2) + "\n",
     }

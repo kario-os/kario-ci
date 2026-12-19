@@ -186,6 +186,8 @@ yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_view 1 run
 # The data partition's check output, e2fsck's configuration and its watchdog's mark of a pass cut short, in the initramfs's /tmp.
 yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:fsck_pass 3 run
 yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_wipe 2 run
+# The firmware sources fw-parts reads back, on its tmpfs under /run/phone-firmware.
+yocto/meta-phone/recipes-phone/phone-ota/files/fw-parts:fw_parts 1 run
 
 # sysfs, procfs, configfs, cgroupfs, device nodes, a slot's block device.
 cmd/phone-ota-delta/main.go:apply 1 sys
@@ -214,6 +216,7 @@ programs/oemunlockcmd/main.go:last 1 sys
 programs/oemunlockcmd/main.go:set 1 sys
 programs/statecutcmd/main.go:sysrq 1 sys
 yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_off 2 sys
+yocto/meta-phone/recipes-phone/phone-fw/files/zram.sh:- 4 sys
 programs/btbridge/main.go:Main 2 sys
 # The HAL host's binder device and its binderfs's binder-control.
 halhost/src/servicemanager.c:open_device 2 sys
@@ -236,14 +239,17 @@ camerad/src/lens.cpp:open 1   sys
 paint/src/kms.rs:open 1       sys
 paint/src/outer.rs:open 1     sys
 paint/src/node.rs:open_rw 1   sys
+webview/gpu.c:start_on 1      sys
 # The bring-up's wake lock (sysfs) and USB console gadget (configfs), and
 # slot-init's USB serial gadget (configfs) for the debug hold and backup-read,
-# and backup-read's answers on its port (a device node).
+# and backup-read's answers on its port (a device node), and fw-parts' kernel
+# firmware path (the firmware_class module's path parameter).
 yocto/meta-phone/recipes-bsp/phone-bringup/files/bringup-awake:hold 1 sys
 yocto/meta-phone/recipes-bsp/phone-bringup/files/bringup-awake:release 1 sys
 yocto/meta-phone/recipes-bsp/phone-bringup/files/usb-console:- 14 sys
 yocto/meta-phone/recipes-phone/phone-ota/files/slot-init:usb_acm 7 sys
 yocto/meta-phone/recipes-phone/phone-ota/files/backup-read:backup_serve 1 sys
+yocto/meta-phone/recipes-phone/phone-ota/files/fw-parts:fw_parts 1 sys
 
 # Handed to another program: iwd's network profiles (it reads them by
 # inotify), the web process's copies of an upload and of the block list.

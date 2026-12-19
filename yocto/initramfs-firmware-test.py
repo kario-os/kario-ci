@@ -3,18 +3,22 @@
 (PHONE_INITRAMFS_FIRMWARE): its function run here on a root file system
 and package data made up as bitbake leaves them, without an image build.
 
-The OnePlus 6T's case: linux-firmware-qcom-adreno-a630 (a630_sqe.fw,
-a630_gmu.bin; it needs linux-firmware-qcom-license) and
-firmware-oneplus-sdm845 (the zap shader among the remote processors'
-firmware; it needs the Wi-Fi and Bluetooth firmware), next to
-wireless-regdb-static's regulatory.db. Only the three files, the license
-of the package that has the first two and regulatory.db may stay, with no
-empty directory left, even where a firmware package needs
-wireless-regdb-static; nothing changes with neither variable set; a file
-no such package has, a file gone from the image and one variable without
-the other stop the build. yocto/kas/phone-fajita.yml sets the GPU's files,
-and kario-bsp's firmware-oneplus-sdm845 installs the zap shader where they
-say (KARIO_BSP_LAYERS names its layers: make test gives them).
+The OnePlus 6T's case with yocto/kas/fajita-closedfw.yml:
+linux-firmware-qcom-adreno-a630 (a630_sqe.fw, a630_gmu.bin; it needs
+linux-firmware-qcom-license) and firmware-oneplus-sdm845 (the zap shader
+among the remote processors' firmware; it needs the Wi-Fi and Bluetooth
+firmware), next to wireless-regdb-static's regulatory.db. Only the three
+files, the license of the package that has the first two and
+regulatory.db may stay, with no empty directory left, even where a
+firmware package needs wireless-regdb-static; nothing changes with
+neither variable set; a file no such package has, a file gone from the
+image and one variable without the other stop the build.
+yocto/kas/phone-fajita.yml sets the GPU's microcode alone and leaves
+firmware-oneplus-sdm845 out of the image, keeping the open firmware it
+needs, which the phone's own partitions stand in for (PHONE_FIRMWARE_PARTS,
+39-oneplus-6t.md §10); the overlay adds the zap shader and the package
+back, and kario-bsp's firmware-oneplus-sdm845 installs the zap shader
+where it says (KARIO_BSP_LAYERS names its layers: make test gives them).
 
     initramfs-firmware-test.py
 """
@@ -200,17 +204,47 @@ class Wiring(unittest.TestCase):
         self.assertIn('ROOTFS_POSTPROCESS_COMMAND += "phone_initramfs_firmware"', recipe)
 
     # The 6T's GPU: what msm asked for at 5.5 s (a630_sqe.fw, then
-    # a630_gmu.bin) and the zap shader of its device tree, which kario-bsp's
-    # firmware package installs.
+    # a630_gmu.bin); the zap shader of its device tree, which kario-bsp's
+    # firmware package installs, only in fajita-closedfw.yml's images.
     def test_the_6t(self):
         kas = read(FW, "yocto", "kas", "phone-fajita.yml")
-        keep = re.search(r'^    PHONE_INITRAMFS_FIRMWARE = "([^"]*)"$', kas, re.M).group(1).split()
-        pkgs = re.search(r'^    PHONE_INITRAMFS_FIRMWARE_PACKAGES = "([^"]*)"$', kas, re.M).group(1).split()
-        self.assertEqual(keep, GPU)
-        self.assertEqual(pkgs, PACKAGES)
+        closed = read(FW, "yocto", "kas", "fajita-closedfw.yml")
+
+        def value(text, var, op="="):
+            return re.search(rf'^    {var} {re.escape(op)} "([^"]*)"$', text, re.M).group(1).split()
+        self.assertEqual(value(kas, "PHONE_INITRAMFS_FIRMWARE"), GPU[:2])
+        self.assertEqual(value(kas, "PHONE_INITRAMFS_FIRMWARE_PACKAGES"), PACKAGES[:1])
+        self.assertEqual(value(kas, "PHONE_INITRAMFS_FIRMWARE") + value(closed, "PHONE_INITRAMFS_FIRMWARE:append"), GPU)
+        self.assertEqual(value(kas, "PHONE_INITRAMFS_FIRMWARE_PACKAGES")
+                         + value(closed, "PHONE_INITRAMFS_FIRMWARE_PACKAGES:append"), PACKAGES)
         recipe = read(SDM845)
         self.assertIn("a630_zap.mbn", re.search(r'^FW_QCOM = "([^"]*)"', recipe, re.M | re.S).group(1).split())
         self.assertIn("$fw/qcom/sdm845/OnePlus/enchilada/", recipe)
+
+    # The image without the closed package (39-oneplus-6t.md §10): out of
+    # the machine's essential packages, where kario-bsp's machine puts it,
+    # the open firmware it needs kept, and phone-initramfs told to link the
+    # phone's own; the overlay undoes all three, its section after the
+    # 6T's (kas writes them by name).
+    def test_the_6t_without_the_closed_firmware(self):
+        kas = read(FW, "yocto", "kas", "phone-fajita.yml")
+        closed = read(FW, "yocto", "kas", "fajita-closedfw.yml")
+        machine = read(sku.layer_file("conf", "machine", "oneplus-fajita.conf"))
+        essential = re.search(r'^MACHINE_ESSENTIAL_EXTRA_RDEPENDS \+= "([^"]*)"', machine, re.M).group(1)
+        self.assertIn(PACKAGES[1], essential.replace("\\", " ").split())
+        self.assertIn(f'    PHONE_FAJITA_CLOSED = "{PACKAGES[1]}"\n', kas)
+        self.assertIn('    MACHINE_ESSENTIAL_EXTRA_RDEPENDS:remove = "${PHONE_FAJITA_CLOSED}"\n', kas)
+        self.assertIn('    PHONE_FIRMWARE_PARTS = "1"\n', kas)
+        kept = re.search(r'^    PHONE_IMAGE_PACKAGES:append = "([^"]*)"$', kas, re.M).group(1).split()
+        needs = re.search(r'^RDEPENDS:\$\{PN\} = "([^"]*)"$', read(SDM845), re.M).group(1).split()
+        self.assertEqual(sorted(kept), sorted(needs))
+        self.assertEqual(sorted(needs), sorted(PKGDATA[PACKAGES[1]][1].split()))
+        self.assertIn('    PHONE_FAJITA_CLOSED = ""\n', closed)
+        self.assertIn('    PHONE_FIRMWARE_PARTS = "0"\n', closed)
+        sections = re.findall(r"(?m)^  ([\w-]+): \|", kas.split("\nlocal_conf_header:\n", 1)[1])
+        overlay = re.findall(r"(?m)^  ([\w-]+): \|", closed)
+        self.assertEqual(overlay, ["zz-closedfw"])
+        self.assertGreater(overlay[0], max(sections))
 
 
 if __name__ == "__main__":

@@ -231,7 +231,7 @@ export const SettingsPage = page("settings", () => {
       Section(tr("Data")),
       Item(tr("Delete every book"), {
         id: "clear",
-        onOk: act("clear", tr("Delete every book"), () => books.set([]), { group: "danger", confirm: tr("Delete every book in the list?") }),
+        onOk: act("clear", tr("Delete all"), () => books.set([]), { group: "danger", confirm: tr("Delete every book in the list?") }),
       }),
     ],
   };

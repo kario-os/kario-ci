@@ -9,6 +9,10 @@ rotate = 90
 keypad = "qwerty-v1"
 memory = "4g"
 product = "ref"
+# The web view and the browser on the Adreno 643, llvmpipe where the GPU
+# path does not start, as ref-t9-qcm6490-4g's.
+web = true
+web_gpu = true
 
 # The battery (28-battery.md §13.1): the least cell the design takes (the
 # owner, 2026-12-05: 24-sku-framework.md §9.6) and its target, a week of

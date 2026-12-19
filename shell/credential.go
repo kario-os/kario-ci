@@ -246,6 +246,9 @@ func (c *Core) credentialStatus(was, st keystore.LockStatus) {
 func (c *Core) openStores() {
 	c.media = openMedia(filepath.Join(c.cfg.StateDir, "media"), filepath.Join(filepath.Dir(c.cfg.AppsDir), "examples"), c.log.Printf)
 	c.media.side = c.thumbStore
+	c.media.fails.mu.Lock()
+	c.media.fails.remote = c.mediadPicture
+	c.media.fails.mu.Unlock()
 	c.media.added.wakeWith(c.postFrame)
 	c.files = openFiles(filepath.Join(c.cfg.StateDir, "files"), c.log.Printf)
 }

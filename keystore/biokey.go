@@ -78,8 +78,8 @@ func (s *Store) bioKeyUsable(app, alias, set string) error {
 // bound to the fingers enrolled now; with none enrolled it does nothing.
 // The caller has just had the payment PIN confirmed.
 func (s *Store) EnsureBioKey(app, alias, alg string) error {
-	if alg != "" && alg != AlgSM2 {
-		return fmt.Errorf("unknown key algorithm %q", alg)
+	if err := checkAlg(alg); err != nil {
+		return err
 	}
 	s.lk.mu.Lock()
 	set, fingers := s.lk.fp.Set, len(s.lk.fp.Fingers)

@@ -18,7 +18,7 @@ import (
 func wipeKeeping(t *testing.T, dir string) {
 	t.Helper()
 	keep := map[string][]byte{}
-	for _, rel := range []string{"keystore/device.key", "keystore/device-sm2.key", "factory/root.pub", "factory/root.key", "factory/root-sm2.key"} {
+	for _, rel := range []string{"keystore/device.key", "keystore/device-sm2.key", "keystore/device-p256.key", "factory/root.pub", "factory/root.key", "factory/root-sm2.key"} {
 		raw, err := os.ReadFile(filepath.Join(dir, rel))
 		if err != nil {
 			t.Fatal(err)
@@ -78,6 +78,9 @@ func TestDataSaltAfterAReset(t *testing.T) {
 	id2, pub2, _ := after.CSR()
 	if id2 != id || pub2 != pub || after.devCert != cert {
 		t.Fatalf("identity %s %s, was %s %s", id2, pub2, id, pub)
+	}
+	if after.DevicePubP256() != s.DevicePubP256() || after.devCertP256 != s.devCertP256 {
+		t.Fatalf("P-256 key %s, was %s", after.DevicePubP256(), s.DevicePubP256())
 	}
 	if _, err := after.OpenSecret("carddav:a1", sealed); err == nil {
 		t.Fatal("a secret sealed before the reset opened after it")

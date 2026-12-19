@@ -62,10 +62,29 @@ const (
 	// player.wait: a player of an app's own video once it changed since
 	// the version the caller saw (its state, the byte it waits for).
 	MediaPlayerWait = "player.wait"
+	// picture.decode: the HEIC or AVIF photo handed over decoded in the
+	// decoders' sandbox (PictureArgs), a PNG or JPEG file back.
+	MediaPictureDecode = "picture.decode"
 	// MediaErrNoDecoder: mediad's refusal of a probe or a player on a
 	// device without FFmpeg; asking again changes nothing.
 	MediaErrNoDecoder = "no video decoder on this device (ffmpeg)"
 )
+
+// PictureArgs: picture.decode's size, no smaller than W × H (0 × 0:
+// whole), and a JPEG instead of a PNG; the answer is PictureInfo.
+type PictureArgs struct {
+	W    int  `json:"w,omitempty"`
+	H    int  `json:"h,omitempty"`
+	JPEG bool `json:"jpeg,omitempty"`
+}
+
+// PictureInfo: the picture's upright size, and the size it was decoded to.
+type PictureInfo struct {
+	W        int `json:"w"`
+	H        int `json:"h"`
+	DecodedW int `json:"decoded_w"`
+	DecodedH int `json:"decoded_h"`
+}
 
 // audiod: sounds, streams, volume and routing.
 const (

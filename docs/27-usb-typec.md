@@ -70,7 +70,7 @@
 
 | 文件夹 | 里面是 | 电脑能加的 | 一个文件最大 | 加进来以后 |
 |--------|--------|------------|--------------|------------|
-| Photos | 系统相册里的照片 | JPEG、PNG | 32 MB（基线 JPEG 边长 8192 以内，渐进式 JPEG 和 PNG 4096 以内；2026-12-17 以前都是 8 MB、4096） | 和相机拍的一样进相册，生成缩略图 |
+| Photos | 系统相册里的照片 | JPEG、PNG、HEIC、AVIF、WebP、GIF、BMP（2026-12-19 以前只有 JPEG、PNG，[11](11-platform-architecture.md) §18） | 32 MB（基线 JPEG 边长 8192 以内，HEIC、AVIF 8192 以内，渐进式 JPEG、PNG、WebP、GIF、BMP 4096 以内；2026-12-17 以前都是 8 MB、4096） | 和相机拍的一样进相册，生成缩略图 |
 | Videos | 系统相册里的视频 | WebM（VP8 / VP9） | 4 GB | 进相册，由 mediad 读出尺寸、时长和封面帧 |
 | Music | 音乐库（`media/music`），**文件夹原样保留**：一张专辑的文件夹拷进来还是一个文件夹 | 音乐文件（FLAC、WAV、AIFF、ALAC、APE、WavPack、MP3、Ogg、DSF、DFF）、CUE 分轨表、SACD 镜像（`.iso`），以及专辑里常带的封面图、歌词（`.lrc`）、抓轨日志、播放列表 | 9 GB（双层 SACD 镜像） | 下次打开音乐（或回到它）就在曲库里；CUE 分成曲目，整轨文件不单列（[20](20-audio.md) §9） |
 | Files | 用户的文件（文档、附件） | 任何文件 | 16 MB | 进「文件」，和在手机上保存的一样 |
@@ -127,7 +127,7 @@ Shell 对助手请求的检查：
 | 拔线 | 停止共享，配置换回网卡函数，忘掉信任 | 设备消失 |
 
 - 规矩和 §3.1 一样：每个文件夹是一个存储，名字固定英文；电脑能读全部，能加文件，重名改成「名字 (2)」（再发 ObjectInfoChanged 告诉电脑新名字）；只在 Music 里能建文件夹。手机上的文件对电脑只读（ProtectionStatus 只读）：删除、改名、移动都回 Object_WriteProtected。电脑用 SendObjectInfo 说了要发的文件还没发时可以改名或删掉，它还不在手机上。库给的只读文件夹（`Writable` 为假，网页上没有上传表单的那种）是只读存储（AccessCapability 只读），往里拷文件、建文件夹、复制都回 Store_Read_Only；现在五个文件夹都可写。
-- 文件夹收不下的，数据来之前就拒：往 Photos 拷不是 JPEG、PNG 的（Invalid_ObjectFormatCode），超过文件夹的上限（Object_Too_Large），比剩余空间大（Store_Full）；往 Backups 拷不是 `.kbak` 的（Invalid_ObjectFormatCode）。是 `.kbak` 却不是手机打得开的备份的，收到头就拒（General_Error，什么都不留）。数据比说好的长或短回 Incomplete_Transfer，Shell 不会留下截断的文件。4 GB 以上的文件照规范声明成 0xFFFFFFFF，数据到这次传输结束为止。
+- 文件夹收不下的，数据来之前就拒：往 Photos 拷不是 JPEG、PNG、HEIC、AVIF、WebP、GIF、BMP 的（看扩展名，Invalid_ObjectFormatCode），超过文件夹的上限（Object_Too_Large），比剩余空间大（Store_Full）；往 Backups 拷不是 `.kbak` 的（Invalid_ObjectFormatCode）。是 `.kbak` 却不是手机打得开的备份的，收到头就拒（General_Error，什么都不留）。数据比说好的长或短回 Incomplete_Transfer，Shell 不会留下截断的文件。4 GB 以上的文件照规范声明成 0xFFFFFFFF，数据到这次传输结束为止。
 - SendObjectPropList（设备支持时 Windows、libmtp 用它代替 SendObjectInfo）：格式和大小是参数，大小是 64 位的确数（4 GB 以上也是，数据容器的长度照样写 0xFFFFFFFF）；名字取属性 ObjectFileName，没有就取 Name；我们列出的那几个属性类型要对（不对回 Invalid_ObjectProp_Format，响应的第 4 个参数说是第几个），别的属性（艺术家、时长）不管，文件里自己有。往下的检查和 SendObjectInfo 是同一段代码，顺序一样、回的码一样（存储、只读、父对象、名字、格式、上限、剩余空间），之后照样是 SendObject。libmtp 只把可设置的属性放进列表，所以 ObjectFileName 的属性描述改成了可设置：只有说了还没发的文件能改名，手机上的文件改名照旧回 Object_WriteProtected，ProtectionStatus 照旧只读。
 - 缩略图（GetThumb）：库（Shell）说有缩略图的文件夹才有，就是 Photos 和 Videos；库没有缩略图时 DeviceInfo 不列 GetThumb，它回 Operation_Not_Supported。给的是相册自己存的缩略图（从中间裁，存成照片网格一格的大小：480 像素宽的屏 160×160，最大 240×240，[19](19-core-apps.md) §2.1）转成的 JPEG：照片的是加进相册以后在主循环之外做的（刚拷进来、还没做好的，等它做好，它排到最前面），丢了就从照片再做一张；视频的是 mediad 读出的封面帧，还没读出来时回 No_Thumbnail_Present，读出来以后就有。ObjectInfo 里写 ThumbFormat（JPEG）、ThumbCompressedSize、ThumbPixWidth、ThumbPixHeight，没有缩略图的对象这几项都是 0。图只由 Shell 解码（它自己的缩略图，或它相册里的照片，和相册显示时一样），助手只转交字节，只查开头是 JPEG、不超过 1 MB、边长不过 1024；一个对象的缩略图大小记到文件变了为止，最后一张的字节留给紧跟着 GetObjectInfo 的 GetThumb。
 - 播放列表（对象引用）：电脑做的是抽象播放列表（格式 0xBA05，Windows Media Player 和 libmtp 的「名字.pla」，只有引用、没有内容）。手机把它存成同一个文件夹里的 M3U8 文件 `名字.m3u8`（第一行 `#EXTM3U`，每行一首，路径相对于播放列表所在的文件夹，读回来不是这首的那行前面加 `./`）。理由：音乐库本来就收电脑拷来的 `.m3u`、`.m3u8`，存成文件，拔线、助手重启、换一台电脑、经网络共享看都还是它，别的播放器也认；只记在助手内存里的引用重启就没了，音乐应用也看不到。顺序：SendObjectPropList 或 SendObjectInfo 说要做播放列表（只在收得下 `.m3u8` 的文件夹：Music、Files；Photos、Videos 回 Invalid_ObjectFormatCode），跟着的 SendObject（libmtp 发 0 或 1 个字节）收下丢掉，SetObjectReferences 给了曲目才写文件，之后它就是一个普通的 M3U 文件（ObjectInfoChanged 告诉电脑新名字和格式）。曲目要是同一个存储里的文件（没有的对象、文件夹、别的存储里的、还没发的都回 Invalid_ObjectReference）；写进手机以后不能再改（Object_WriteProtected，和改名、覆盖一样）；没给曲目就结束了会话的不留下；同时等着曲目的最多 16 个。GetObjectReferences：手机上的 M3U、M3U8、PLS 文件（电脑做的和人拷进来的）读出里面的曲目，按顺序给句柄：在助手里读前 1 MB，跳过网址、绝对路径、出了存储的路径和不存在的文件，不是 UTF-8 的按 Latin-1 读，`\` 当 `/`；别的对象给空表。音乐应用现在还没有播放列表（一个列表就是播放队列，[20](20-audio.md) §9.8），电脑做的播放列表在音乐库的文件夹里，应用里看不到它，**未实现**。
@@ -175,6 +175,7 @@ Shell 对助手请求的检查：
 | 规矩 | 怎么做 |
 |------|--------|
 | 只在开发者模式下 | 每个请求都先查（日志跟随时每秒再查一次）；关着就拒绝：「developer mode is off on the phone」 |
+| 打开开发者模式要锁屏 PIN 码（2026-12-19；单元测试 ✓，旧代码上失败；**未上真机**） | 设了锁屏 PIN 码时，设置里打开开发者模式先在系统的 PIN 码界面输它（[11](11-platform-architecture.md) §7），`settings.set` 等它输完才回答，按返回或手机锁上时还关着；关掉不用问。手里拿着没锁屏的手机打不开这条链路 |
 | PIN 码锁着时不行（2026-12-16；单元测试 ✓，旧代码上失败；**未上真机**） | 每个请求查过开发者模式接着查（日志跟随、转发拿着时每秒再查一次）：手机用锁屏 PIN 码锁着，开机后第一次解锁以前也算，就拒绝：「the phone is locked: unlock it, then try again」；这段时间数据线的 22 端口关着，用户镜像的 SSH 服务停着，开发者账户的会话断掉（§3、§4.2），一直到解锁。记住的电脑的公钥越不过 PIN 码。没有 PIN 码的键盘锁谁都能解开，不算 |
 | 只从信任过的数据线来 | 电脑要已信任、用的是网络共享（文件传输 MTP 时没有网络）；设备上 SSH 会话的本端地址要是数据线上的 `10.71.0.1`（从 Wi-Fi 进来的 SSH 不算；dropbear 的连接由 systemd 的双栈套接字接进来，`SSH_CONNECTION` 里写成 `::ffff:10.71.0.1`，按解析出来的 IPv4 地址比，模拟器上真的 SSH 头一回就是卡在逐字比较上）；拔线、取消信任后正在跟随的日志也停 |
 | 只有 Shell 自己的用户和开发者账户 | 套接字 0660、属组 `dev`，再按 `SO_PEERCRED` 核对对方的 uid：Shell 自己的（设备上是 root）或开发者账户 `dev` 的（2000，§4.2）；应用都有自己的 uid，一律拒绝 |

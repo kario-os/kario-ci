@@ -348,8 +348,8 @@ func sofAt(t *testing.T, jpg []byte, marker byte, w, h int) []byte {
 
 // An album photo's header is checked before its pixels are allocated: a
 // baseline JPEG up to 8192 a side (a 48- or 50-megapixel camera's), which
-// is decoded reduced, a progressive one or a PNG up to 4096, decoded
-// whole; nothing else.
+// is decoded reduced, a progressive one, a PNG, a GIF, a WebP or a BMP up
+// to 4096, decoded whole; nothing else.
 func TestAlbumDecodeChecksTheHeaderFirst(t *testing.T) {
 	jpg := testJPEG(t, 64, 48)
 	for _, tc := range []struct {
@@ -361,7 +361,7 @@ func TestAlbumDecodeChecksTheHeaderFirst(t *testing.T) {
 		{"a progressive JPEG 4097 wide", sofAt(t, jpg, 0xc2, 4097, 3000)},
 		{"a PNG 4097 wide", pngHeader(4097, 10)},
 		{"a PNG of 100000 × 100000", pngHeader(100000, 100000)},
-		{"a GIF", []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;")},
+		{"a GIF 4097 wide", []byte("GIF89a\x01\x10\x0a\x00\x00\x00\x00;")},
 	} {
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)

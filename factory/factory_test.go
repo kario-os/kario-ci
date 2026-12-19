@@ -618,6 +618,10 @@ func TestServerFlow(t *testing.T) {
 	if info, _ := u.Info(); !info.Provisioned {
 		t.Error("unit not provisioned after install_cert")
 	}
+	roots, _ := keystore.ParseRoots(ca.Root)
+	if att, err := f.Store.Attest("com.example.pay", "n1", keystore.AlgP256); err != nil || keystore.VerifyAttestation(roots, att, "com.example.pay", "n1") != nil {
+		t.Errorf("the unit's P-256 key does not chain to the station's CA: %v", err)
+	}
 	rep, err = u.Test(ModeAuto, 0)
 	if err != nil || rep.ExitCode() != ExitRefused {
 		t.Fatalf("test after provisioning: %v %+v", err, rep)
@@ -670,7 +674,11 @@ func TestStationAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for alg, code := range map[string]int{keystore.AlgSM2: http.StatusOK, "rsa": http.StatusBadRequest} {
+	pubs := map[string]string{keystore.AlgSM2: csr.DevicePubSM2, keystore.AlgP256: csr.DevicePubP256}
+	if csr.DevicePubP256 == "" {
+		t.Error("the unit's CSR names no P-256 key")
+	}
+	for alg, code := range map[string]int{keystore.AlgSM2: http.StatusOK, keystore.AlgP256: http.StatusOK, "rsa": http.StatusBadRequest} {
 		res, err := http.Post(ts.URL+PathAttest, "application/json", strings.NewReader(`{"nonce": "n1", "alg": "`+alg+`"}`))
 		if err != nil {
 			t.Fatal(err)
@@ -682,7 +690,7 @@ func TestStationAPI(t *testing.T) {
 		}
 		_ = json.NewDecoder(res.Body).Decode(&att)
 		res.Body.Close()
-		if res.StatusCode != code || code == http.StatusOK && (att.Alg != alg || att.AppID != keystore.ProvisionApp || att.DevicePub != csr.DevicePubSM2) {
+		if res.StatusCode != code || code == http.StatusOK && (att.Alg != alg || att.AppID != keystore.ProvisionApp || att.DevicePub != pubs[alg]) {
 			t.Errorf("attest on the %q chain: %d %+v", alg, res.StatusCode, att)
 		}
 	}

@@ -102,11 +102,11 @@ func newPico(helper, voices string, m *audio.Mixer) (*tts.Pico, error) {
 	return p, nil
 }
 
-// playSpeech mixes a line's voice as the system's notification sound: it
-// ducks music as one does, at the notification volume, on the outputs and
+// playSpeech mixes a line's voice in the speech category: it ducks music as
+// a notification sound does, at a volume of its own, on the outputs and
 // channels every sound has.
 func playSpeech(m *audio.Mixer, src audio.Source) (func(), error) {
-	s, err := m.Play("system", "speech", audio.Notify, src)
+	s, err := m.Play("system", "speech", audio.Speech, src)
 	if err != nil {
 		return nil, err
 	}

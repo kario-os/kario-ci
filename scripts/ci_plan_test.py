@@ -421,6 +421,12 @@ class PlanTest(unittest.TestCase):
         spec.loader.exec_module(ic)
         self.assertEqual(set(cp.SOFT_KEY_SOURCES), set(ic.SOFT))
 
+    def test_an_app_name_runs_the_title_fit(self):
+        p = run("apps/weather/manifest.json")
+        self.assertFalse(p.all)
+        self.assertIn("paint", on(p))
+        self.assertEqual(p.why["paint"], ["apps/weather/manifest.json"])
+
     def test_staged_testdata_is_a_change_to_the_system(self):
         p = run("audio/testdata/tone440.mp3")
         self.assertTrue(p.areas["selftest"])

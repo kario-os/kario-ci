@@ -24,10 +24,10 @@
       }
     },
     "en": {
-      "name": "Mini programs",
+      "name": "Mini-programs",
       "description": "JS mini-program host · views are phone.Ui",
       "purposes": {
-        "camera": "Mini programs scan codes (ordering, paying)"
+        "camera": "Mini-programs scan codes (ordering, paying)"
       }
     },
     "es": {

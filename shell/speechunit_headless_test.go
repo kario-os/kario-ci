@@ -144,7 +144,7 @@ func (f *fakeUnitAudiod) handle(method string, params json.RawMessage) (any, err
 		f.own += 9
 		f.proc()
 		f.streams++
-		s := audio.Stream{ID: fmt.Sprintf("%d.r1", f.streams), App: "system", Name: "speech", Category: audio.Notify, State: ui.PlayPlaying}
+		s := audio.Stream{ID: fmt.Sprintf("%d.r1", f.streams), App: "system", Name: "speech", Category: audio.Speech, State: ui.PlayPlaying}
 		hub, heard := f.hub, f.heard
 		go func() {
 			hub.Broadcast(map[string]any{"event": svc.AudioEventStream, "stream": s})

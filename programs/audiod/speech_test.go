@@ -3,6 +3,8 @@ package audiod
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -86,9 +88,9 @@ func TestSpeechEngine(t *testing.T) {
 	}
 }
 
-// A line plays in the mixer as the system's notification sound does: it
-// ducks music, the balance takes it to one side, the mixer counts its
-// sound; speech.stop takes it out at once.
+// A line plays in the mixer in the speech category: it ducks music as a
+// notification sound does, the balance takes it to one side, the mixer
+// counts its sound; speech.stop takes it out at once.
 func TestSpeechPlays(t *testing.T) {
 	m := audio.NewMixer()
 	d := &daemon{m: m, rec: &recordings{}, speech: newSpeech(fakePico(t, m, speaks), false)}
@@ -109,7 +111,7 @@ func TestSpeechPlays(t *testing.T) {
 		return st[i], true
 	}
 	voice, ok := stream("")
-	if !ok || voice.App != "system" || voice.Category != audio.Notify || voice.State != ui.PlayPlaying {
+	if !ok || voice.App != "system" || voice.Category != audio.Speech || voice.State != ui.PlayPlaying {
 		t.Fatalf("the voice in the mixer: %+v", m.State())
 	}
 	if s, _ := stream(song.ID); !s.Ducked {
@@ -138,6 +140,46 @@ func TestSpeechPlays(t *testing.T) {
 	}
 	if st := d.speech.service().State(); st.Speaking || st.Engine != enginePico || len(st.Said) != 1 {
 		t.Fatalf("%+v", st)
+	}
+}
+
+// The voice has a volume of its own: notifications at 0 (a phone turned
+// all the way down) leave it heard at its default, audio.volume sets it,
+// never below ui.MinSpeechVolume.
+func TestSpeechVolume(t *testing.T) {
+	m := audio.NewMixer()
+	d := &daemon{m: m, rec: &recordings{}, speech: newSpeech(fakePico(t, m, speaks), false)}
+	set := func(category string, level float64) {
+		t.Helper()
+		if _, err := d.handle(svc.AudioVolume, json.RawMessage(fmt.Sprintf(`{"category":%q,"level":%v}`, category, level))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(audio.Notify, 0)
+	if _, err := d.handle(svc.SpeechSay, json.RawMessage(`{"text":"Wi-Fi","lang":"en","interrupt":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	out := make([]int16, audio.Frame*audio.Channels)
+	peak := func() int {
+		m.Mix(out)
+		p := 0
+		for _, x := range out {
+			p = max(p, abs(int(x)))
+		}
+		return p
+	}
+	// The helper's samples are "y\n", 2681 a sample. The first frame holds
+	// the voice's onset, where the resampler's filter overshoots it.
+	peak()
+	for _, c := range []struct {
+		set, want float64
+	}{{-1, 0.7}, {0.4, 0.4}, {0, ui.MinSpeechVolume}, {1, 1}} {
+		if c.set >= 0 {
+			set(audio.Speech, c.set)
+		}
+		if got := peak(); math.Abs(float64(got)/2681-c.want) > 0.02 {
+			t.Errorf("speech at %v: peaks at %d, want about %.0f", c.set, got, 2681*c.want)
+		}
 	}
 }
 

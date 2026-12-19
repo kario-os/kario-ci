@@ -60,7 +60,7 @@ func bigGallery(t *testing.T, n int) (*libShell, []ui.MediaItem, ui.Screen) {
 	s.start()
 	s.until("the whole album in the grid", func() bool {
 		grid, ok := s.screen("list")
-		return ok && grid.Title == tr.T("Gallery (%d)", n)
+		return ok && grid.Title == tr.T("Pictures (%d)", n)
 	})
 	grid, _ := s.screen("list")
 	return s, photos, grid

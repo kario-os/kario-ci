@@ -2,15 +2,15 @@
 # (gstreamer-1.0/ beside it, sound.c). Cross builds pass CC, CFLAGS,
 # LDFLAGS and PKG_CONFIG; O is the output directory.
 PKG_CONFIG ?= pkg-config
-PKGS := wpe-webkit-2.0 wpebackend-fdo-1.0 wayland-server glib-2.0 gstreamer-1.0
+PKGS := wpe-webkit-2.0 wpebackend-fdo-1.0 wayland-server glib-2.0 gstreamer-1.0 egl glesv2 gbm libdrm
 O ?= .
 CFLAGS ?= -O2
 
 all: $(O)/phone-webview $(O)/gstreamer-1.0/libgstkariosink.so
 
-$(O)/phone-webview: phone-webview.c view.c sound.c view.h bounds.h framestats.h soundring.h $(O)/scripts.h
+$(O)/phone-webview: phone-webview.c view.c sound.c gpu.c view.h gpu.h bounds.h framestats.h soundring.h $(O)/scripts.h
 	$(CC) $(CFLAGS) -Wall -Wextra -I$(O) $(shell $(PKG_CONFIG) --cflags $(PKGS)) $(LDFLAGS) \
-	    -o $@ phone-webview.c view.c sound.c $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
+	    -o $@ phone-webview.c view.c sound.c gpu.c $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 
 $(O)/gstreamer-1.0/libgstkariosink.so: kariosink.c soundring.h
 	mkdir -p $(O)/gstreamer-1.0

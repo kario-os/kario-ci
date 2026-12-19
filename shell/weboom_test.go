@@ -269,17 +269,21 @@ func TestWebOOMScopeGone(t *testing.T) {
 // phone's memory allows; an app's keep its tier's; with no SKU the tier is
 // the phone's memory, not a guess.
 func TestWebMemoryFollowsThePhone(t *testing.T) {
-	var fajita, ref SKU
+	var fajita, ref, qwerty, flip SKU
 	for _, s := range skuJSONs(t) {
 		switch s.ID {
 		case "oneplus-fajita-t9":
 			fajita = s
 		case "ref-t9-qcm6490-4g":
 			ref = s
+		case "ref-qwerty-qcm6490-4g":
+			qwerty = s
+		case "ref-flip-qcm6490-4g":
+			flip = s
 		}
 	}
-	if fajita.ID == "" || ref.ID == "" {
-		t.Fatal("no SKU for the OnePlus 6T or the QCM6490 reference phone")
+	if fajita.ID == "" || ref.ID == "" || qwerty.ID == "" || flip.ID == "" {
+		t.Fatal("no SKU for the OnePlus 6T or one of the QCM6490 reference phones")
 	}
 	old := webMemTotal
 	t.Cleanup(func() { webMemTotal = old })
@@ -297,6 +301,10 @@ func TestWebMemoryFollowsThePhone(t *testing.T) {
 		{"an app's page on the 6T", fajita, 7_300, app, 512 << 20},
 		{"the browser on the 4 GB QCM6490 phone", ref, 3_700, browser, webBrowserMemory4GB},
 		{"an app's page on the 4 GB QCM6490 phone", ref, 3_700, app, 768 << 20},
+		{"the browser on the 4 GB QCM6490 QWERTY phone", qwerty, 3_700, browser, webBrowserMemory4GB},
+		{"an app's page on the 4 GB QCM6490 QWERTY phone", qwerty, 3_700, app, 768 << 20},
+		{"the browser on the 4 GB QCM6490 flip phone", flip, 3_700, browser, webBrowserMemory4GB},
+		{"an app's page on the 4 GB QCM6490 flip phone", flip, 3_700, app, 768 << 20},
 		{"an app's page on a 4 GB phone with no SKU", SKU{}, 3_700, app, 768 << 20},
 		{"the browser on a 1 GB phone with no SKU", SKU{}, 900, browser, 384 << 20},
 		{"the browser where nothing says the memory", SKU{}, 0, browser, 512 << 20},

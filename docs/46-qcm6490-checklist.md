@@ -1,6 +1,6 @@
 # QCM6490 参考机：第一块板子的真机待验证清单
 
-> 给连着第一块 QCM6490 板子（Quectel SG560D-CE 模组的样品，熔丝没烧，[24](24-sku-framework.md) §9）的电脑上的人或 agent。三部参考机（九宫格 `ref-t9-qcm6490-4g`、全键盘 `ref-qwerty-qcm6490-4g`、翻盖 `ref-flip-qcm6490-4g`）里，别的文档标着 **未上真机**、**未验证**、**未核实**、要板子才答得了的事，按第一块板子起来的次序排：调试串口和模组原来的引导程序、Kario 的 ABL、内核、屏和键盘、基带、声卡、QTEE、充电、挂起、NFC、工厂包。每项写跑什么、应该看到什么、证据存成哪个文件、结果记到哪、不要做什么。系统第一次起来以后的第一步是板子探针 `phone-boardprobe`（§1.5，2026-12-18）：一次跑完，每个部件答 PASS、FAIL 或 MISSING，再照它的答案一节节看。2026-12-14 照这棵树的文档和 kario-bsp 2026-12-13 的版本（后来发布了，这棵树 2026-12-19 起钉在 pin-ba7192f）写的；还没有板子，**没有一项跑过**，「应该」写的是文档预计的，不是结果。一加 6T 的清单在 [45](45-6t-checklist.md)。
+> 给连着第一块 QCM6490 板子（Quectel SG560D-CE 模组的样品，熔丝没烧，[24](24-sku-framework.md) §9）的电脑上的人或 agent。三部参考机（九宫格 `ref-t9-qcm6490-4g`、全键盘 `ref-qwerty-qcm6490-4g`、翻盖 `ref-flip-qcm6490-4g`）里，别的文档标着 **未上真机**、**未验证**、**未核实**、要板子才答得了的事，按第一块板子起来的次序排：调试串口和模组原来的引导程序、Kario 的 ABL、内核、屏和键盘、基带、声卡、QTEE、充电、挂起、NFC、工厂包。每项写跑什么、应该看到什么、证据存成哪个文件、结果记到哪、不要做什么。系统第一次起来以后的第一步是板子探针 `phone-boardprobe`（§1.5，2026-12-18）：一次跑完，每个部件答 PASS、FAIL 或 MISSING，再照它的答案一节节看。2026-12-14 照这棵树的文档和 kario-bsp 2026-12-13 的版本（后来发布了，这棵树 2026-12-19 起钉在 pin-4d202cb）写的；还没有板子，**没有一项跑过**，「应该」写的是文档预计的，不是结果。一加 6T 的清单在 [45](45-6t-checklist.md)。
 
 ## 1. 先读：要什么、怎么跑、记在哪、不要做什么
 
@@ -9,7 +9,7 @@
 - 板子：SG560D-CE 的样品贴在底板上（九宫格、全键盘共用板子文件 `qcm6490-ref`，翻盖是 `qcm6490-flip`）。板子文件的 `dtb` 2026-12-16 起是底板自己的树（钉的 kario-bsp 里的初稿 `qcm6490-kario-ref.dtb`、`qcm6490-kario-flip.dtb`，SKU 的叠加层合进去；以前是 Fairphone 5 的 `qcm6490-fairphone-fp5.dtb`），这棵树还没对着原理图核过（[24](24-sku-framework.md) §9.12）；树里的稳压器和电压照高通 IDP 和 Fairphone 5 的写，不是照底板的原理图。所以那棵树对着原理图核过以前，不给底板上电跑这份镜像（kario-bsp 的机型文件也这样写；[24](24-sku-framework.md) §9.7 第 4 步）。
 - Quectel 的资料：硬件设计手册（调试串口在哪几个脚、什么电平；存储是 UFS，产品目录写了，[24](24-sku-framework.md) §9.2.2）、`partition.xml`、EDL 用的 firehose 引导程序（`prog_firehose_*.elf`）和读写分区的工具、按模组签名的固件（[24](24-sku-framework.md) §9.7 第 1 步）。
 - 固件：开源的镜像缺七个按模组签名的文件（基带、ADSP、CDSP、WPSS、IPA、GPU 的 zap、Venus，[24](24-sku-framework.md) §9.12 里 `phone-fwcheck` 的清单），私有层的 `PHONE_QCM6490_FIRMWARE` **未实现**。没有 ADSP 的就没有电量、充电器和声音，没有基带的就没有电话，没有 WPSS 的就没有 Wi-Fi。先用一个自己的、不进 git 的层把 Quectel 给的文件装进 `/lib/firmware/qcom/qcm6490/kario-ref/`；没有固件时 §6、§7、§9 记「缺固件，没跑」，不算失败。
-- 镜像：试机镜像（机型默认 `PHONE_BRINGUP=1`）：USB 控制台和 SSH（`ssh root@172.16.42.1`，root 没有密码，[39](39-oneplus-6t.md) §7），调试串口上也有登录。`kario-qcm6490` 机型在这棵树钉的 kario-bsp 里（2026-12-16 的 pin-21a0a4f 起就有，现在钉 pin-ba7192f），构建不用另给 kario-bsp 的检出（[24](24-sku-framework.md) §9.12）。构建在构建机上做，`make sku` 先跑 `yocto-build`，再把要刷的收进 `build/sku/<SKU>/firmware/`（`boot.img`、`super.img`、`vbmeta.img`、`vbmeta_system.img`、`sku.dtb`、没签的 `abl-unsigned.elf`）：
+- 镜像：试机镜像（机型默认 `PHONE_BRINGUP=1`）：USB 控制台和 SSH（`ssh root@172.16.42.1`，root 没有密码，[39](39-oneplus-6t.md) §7），调试串口上也有登录。`kario-qcm6490` 机型在这棵树钉的 kario-bsp 里（2026-12-16 的 pin-21a0a4f 起就有，现在钉 pin-4d202cb），构建不用另给 kario-bsp 的检出（[24](24-sku-framework.md) §9.12）。构建在构建机上做，`make sku` 先跑 `yocto-build`，再把要刷的收进 `build/sku/<SKU>/firmware/`（`boot.img`、`super.img`、`vbmeta.img`、`vbmeta_system.img`、`sku.dtb`、没签的 `abl-unsigned.elf`）：
 
 ```
 make sku WORK=$HOME/yocto/qcm6490-work SKU=ref-t9-qcm6490-4g KARIO_BSP=<有 kario-qcm6490 的 kario-bsp 检出> KASEXTRA=yocto/kas/local-bsp.yml
@@ -205,6 +205,14 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 - 记到：[24](24-sku-framework.md) §9.3 表「看门狗」一行；有设备、复位验过了，从板子文件的 `unverified` 删掉 `watchdog.runtime`，`watchdog.reboot`（要一次卡住的重启才看得到）和 `watchdog.pretimeout`（等定下是 Gunyah 的还是 qcom_wdt）照留；没有设备时三个都留着，写下是上面哪一种，问 Quectel。
 - 不要：为了有看门狗去改 Gunyah 或引导链的配置；在存着东西的手机上 `echo c > /proc/sysrq-trigger`（没写进存储的会丢）。
 
+### 4.5 内核的加固：KASLR 和四个 sysctl（2026-12-19；构建里契约 0 个错误；**未上真机**）
+
+- 跑：`dmesg | grep -e KASLR -e 'mem auto-init' -e 'page table isolation'`；`ls /proc/device-tree/chosen/`；`sysctl kernel.dmesg_restrict kernel.kptr_restrict kernel.unprivileged_bpf_disabled kernel.yama.ptrace_scope`；`ls /proc/kcore /proc/self/ns/user`；`cat /sys/kernel/security/lsm`。
+- 应该：`KASLR enabled`（内核带 `phone-hardening.cfg`，[24](24-sku-framework.md) §8.10.8 步骤 3）；`/chosen` 里有 `kaslr-seed`（Kario 的 ABL 从固件的随机数协议取来写进去，内核用过就清成 0）；`mem auto-init: stack:all(zero), heap alloc:on, heap free:off`；四个 sysctl 都是 `= 1`（镜像的 `/usr/lib/sysctl.d/50-phone-hardening.conf`）；`/proc/kcore` 和 `/proc/self/ns/user` 都没有；`lsm` 里有 `yama`。是 `KASLR disabled due to lack of seed`、`/chosen` 里没有 `kaslr-seed`：模组的固件没有给 ABL 随机数协议（调试串口上 ABL 的日志说取不到种子），内核每次都在同一个地址；有没有 `kernel page table isolation forced ON by KASLR` 照实记。
+- 证据：`hardening.txt`。
+- 记到：[24](24-sku-framework.md) §8.10.8 表里 QCM6490 一栏的 KASLR（种子）和步骤 3 的「**未上真机**」；页表隔离和分配时清零在板子上的代价（同几个应用的冷启动，命令行临时加 `init_on_alloc=0` 比一比）记在步骤 3 没做的那一条。
+- 不要：没有种子时在 kario-bsp 里关掉 KASLR 或在命令行加 `nokaslr` 凑过去（种子是 ABL 和固件的事，问 Quectel）；把 `init_on_alloc=0` 留在镜像里。
+
 ## 5. 屏和键盘（每部）
 
 ### 5.1 内屏和背光（三部一样的屏）
@@ -239,6 +247,14 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 - 记到：[24](24-sku-framework.md) §9.10.8 和 §9.10.14 的状态（**未上真机**）；[24](24-sku-framework.md) §9.10.2 表「合盖开关」「外屏」「LPG」三行；[24](24-sku-framework.md) §9.10.11 第一条（开到外屏上时写现象）；§9.10.13 第 4 条（查到的内核选项）；§9.10.10 每分钟那一行（数到的短唤醒）；板子文件的 `unverified` 删 `input.lid`、`wiring.lid_gpio`、`wiring.outer_enable`、`wiring.outer_vcom`（各自核实了的）。
 - 不要：把外屏没有画面当成坏了（渲染器还不画）；手动关外屏的 CRTC（对它那张卡跑 `modetest`）：那时驱动会清屏；渲染器画外屏以前量分钟唤醒的耗电（那时还不发 SPI 帧，量出来偏低）。
 
+### 5.5 GPU：Adreno 643 起来没有，网页在它上面合成（2026-12-19；QEMU 的 virgl 上 ✓；**未上真机**）
+
+- 跑：要有 GPU 的 zap 着色器（§1.1 的固件，按 SG560D-CE 签的，Quectel 给；还没有时照样跑，看的是退路）。网页视图：三台参考机的 SKU 2026-12-19 起写明 `web = true`、`web_gpu = true`，§1.1 的 `make sku` 构建的镜像就带 WPE、phone-webview、浏览器和带 freedreno、llvmpipe 的 Mesa，不用再加 `KASEXTRA`。`dmesg | grep -i -e adreno -e a6xx -e zap -e gmu`；`ls -l /dev/dri/`；`cat /sys/class/drm/renderD128/device/uevent`；浏览器在不在：`grep MemTotal /proc/meminfo`（乘 8/7 到 3500 MB 以上，也就是 MemTotal 至少 3063 MB，浏览器才在主菜单里，[14](14-tui-route-and-app-framework.md) §5），主菜单里有「浏览器」，打开一页后 `journalctl -u phone-display | grep 'web process for'`。然后照 [45](45-6t-checklist.md) §14.134 的第 1–8 步做流畅那一步：`make web-smooth` 量的那几页（手机上 phone-chatsrv 的 `http://127.0.0.1:8791/web-test/smooth/`：feed、comments、news、search、anim）和哔哩哔哩的手机首页 `https://m.bilibili.com/`，先 GPU 一半，再 `PHONE_WEBVIEW_GPU=0`（llvmpipe）一半（板子的屏是参考机的大小：456×512 的视图、缩放 2；哔哩哔哩的那一页要连 Wi-Fi 或移动数据）。
+- 应该：zap 着色器加载上了（没有 `zap shader` 加载失败的行），GPU 起来了，`/dev/dri/` 里有 `card0` 和 `renderD128`（显示和 GPU 是一个 msm 设备，和 6T 一样）；`webview.log` 开头那一行写 `composed by the GPU: msm on /dev/dri/renderD128, frames by DMA-BUF (XR24, linear)`，帧的行是 `composed on the GPU (frames by DMA-BUF): WPEWebProcess N has /dev/dri/renderD128 open (msm, T ms of GPU time so far)`，T 一行比一行大；画面的颜色、上下和 CPU 那一半一样；feed、search 和哔哩哔哩甩的行有 95% 以上的间隔在 25 ms 以内、按键的行一帧在 100 ms 以内就算流畅（[14](14-tui-route-and-app-framework.md) §5）。MemTotal 约 3.4–3.7 GB（模组的固件占掉的不知道多少，**未验证**），主菜单里有浏览器；浏览器的网页进程是 `web process for com.phone.browser: pid N (memory 1280 MB, GPU)`，应用的网页（聊天示例的文章）是 `memory 768 MB, GPU`（`GPU` 只说要了 GPU，用上没有看 `webview.log` 开头那一行；QEMU 上 4 GB 和 3 GB 的结果见 [14](14-tui-route-and-app-framework.md) §5）。没有签过名的 zap 着色器时 GPU 起不来：`webview.log` 里有一行 `phone-webview: no GPU path, frames through shared memory as without the GPU: <原因>`，页面照样画出来（在 CPU 上由 llvmpipe 合成，比 GPU 慢），网页进程不崩溃：这就是退路，也要记下。
+- 证据：`gpu.txt`（内核的那几行、`ls -l /dev/dri/`、`uevent`），[45](45-6t-checklist.md) §14.134 的两份日志（这里叫 `webview-gpu.log`、`webview-cpu.log`）。
+- 记到：[24](24-sku-framework.md) §9.3 表「GPU」一行（**未验证**换成看到的）；[14](14-tui-route-and-app-framework.md) §5「CPU 还是 GPU」里 QCM6490 的**未上真机**；[42](42-gpu-rendering.md) §4.9 参考机大小上的拷贝；[24](24-sku-framework.md) §9.12「网页视图」那一条和 [14](14-tui-route-and-app-framework.md) §5「哪些手机有浏览器」里板子上的流畅（**未验证**换成量到的）。负责人 2026-12-19 定了产品带浏览器、在 GPU 上画；GPU 一半不流畅时怎么办（llvmpipe 一半流畅不流畅、要不要先收起浏览器）由负责人按这里的数定。
+- 不要：为了让 GPU 起来换上别的模组、别的机型的 zap 着色器（要按这个模组签名，别的加载不上）；GPU 那一半写着 `no GPU path` 时把它的数当成 GPU 的记。
+
 ## 6. 基带和 SIM 卡
 
 ### 6.1 基带起来了、ModemManager 认得
@@ -256,6 +272,14 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 - 证据：`calls.txt`（每一项 ✓ 或 ✗ 和现象，运营商、网络制式，IMS 的注册）。
 - 记到：[24](24-sku-framework.md) §9.3 表「基带和它的 GNSS」「移动数据」两行；板子文件的 `unverified` 删 `ims`、`gnss`。
 - 不要：拨紧急号码（-CE 上紧急电话只走 IMS 的紧急呼叫或 WCDMA，[24](24-sku-framework.md) §9.2.3：通不通要在有网络模拟器的实验室里试，**未验证**）；PIN 码输错一次以上。
+
+### 6.3 基带的制式：LTE 先找、还有 WCDMA，不上 5G NR（**未上真机**）
+
+- 跑：插着 SIM 卡、注册上以后：`mmcli -m 0` 的 `Modes` 一节；`journalctl -u phone-telephonyd | grep "modem's modes"`；`journalctl -u ModemManager | grep "current modes"`。开关一次飞行模式再看这两样，重启一次再看。在有 5G 信号的地方（拿第二部 5G 手机看）待一会儿，看 `mmcli -m 0` 的 `access tech`。
+- 应该：`current: allowed: 3g, 4g; preferred: 4g`，`supported` 里有这一组；telephonyd 的日志开头有 `the modem's modes from the board: 3G 4G, 4G preferred`，基带每次启用后有一行 `the modem's modes: 3G 4G, 4G preferred`，第一次开机时后面是 `(were …)`（基带原来的制式），以后是 `(as they were)`（QMI 的基带存着它，[24](24-sku-framework.md) §2 的 `[modem_modes]`）；没有 `cannot set the modem's modes`；有 LTE 时 `access tech` 是 `lte`，从不出现 `5gnr`。
+- 证据：`modes.txt`（`mmcli -m 0` 的 `Modes`、`access tech` 两项，两段日志）。
+- 记到：板子文件的 `unverified` 删 `modem_modes.allowed`、`modem_modes.preferred`；[24](24-sku-framework.md) §9.10.10 第 6 条。
+- 不要：拨紧急号码看它走哪种制式（§6.2 的「不要」）。
 
 ## 7. 声卡
 
@@ -354,7 +378,7 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 - 跑：`systemctl stop phone-bringup-awake`（试机镜像接着 USB 时不挂起）；`mount -t debugfs none /sys/kernel/debug`；挂起前后各 `cat /sys/kernel/debug/qcom_stats/aosd /sys/kernel/debug/qcom_stats/cxsd`、`cat /sys/power/suspend_stats/success /sys/power/suspend_stats/fail`；`cat /sys/power/mem_sleep`；熄屏等 30 秒（Shell 的日志里 `sleep: mem until …`）。
 - 跑，查谁挡着 SoC（2026-12-18 加，[28](28-battery.md) §13.2「QCM6490 的电源路径」；**未上真机**）：`grep -H . /sys/kernel/debug/qcom_stats/*`（sc7280 还有 `ddr` 和子系统 `wpss`）；`grep . /sys/bus/platform/devices/*/state_synced | grep ':0$'` 和 `dmesg | grep -E 'sync_state\(\) pending|Forcing sync_state'`；`grep . /sys/kernel/debug/clk/LPASS_*/clk_prepare_count`；`grep -w -c ALC /sys/kernel/debug/cmd-db`；然后挂起一小时，`phone-dev standby-report -hours 1`（看它的 `SoC`、`sync_state`、`LPASS votes held` 几行和晶振漏计数那一行）。
 - 应该：`mem_sleep` 选着 `[s2idle]`；每次挂起 `aosd`、`cxsd` 的计数都涨（6T 上一次也没涨，[28](28-battery.md) §13.2），`suspend_stats` 的失败不涨。
-- 应该，照源码（**推断**）：今天的内核（命令行没有 `fw_devlink.sync_state=timeout`，开发镜像没有 venus、IPA 的固件）上，互连、`18200000.rsc:power-controller`、gcc、gpucc、videocc 的 `state_synced` 是 0，`dmesg` 说 `sync_state() pending due to` venus、IPA 和 GMU，`aosd`、`cxsd` 一直是 0；每次挂起 `LPASS_HW_MACRO`、`LPASS_HW_DCODEC` 都 prepare 着（参考机各 4：LPI 引脚控制器和三个编解码宏；翻盖各 1）；cmd-db 里有 `ALC`（引导程序在上面留没留票 Linux 读不到：别的都修了 `aosd` 还是 0，就是留了）。有了 kario-bsp 的修（wt-qcm6490pm 的 wtb 任务）：除了 gcc、gpucc（GMU）没有 `state_synced` 是 0 的，没有 `LPASS votes held` 那一行，`aosd`、`cxsd` 占挂起时间的 90 % 以上，`adsp`、`cdsp`、`wpss` 差不多 100 % 睡着，基带大部分时间睡着（寻呼每 1.28 秒叫醒它一次）。
+- 应该，照源码（**推断**）：今天的内核（默认的命令行没有 `fw_devlink.sync_state=timeout`：kario-bsp 的 `PHONE_QCM6490_SYNC_STATE_TIMEOUT` 默认是 `"0"`；开发镜像没有 venus、IPA 的固件）上，互连、`18200000.rsc:power-controller`、gcc、gpucc、videocc 的 `state_synced` 是 0，`dmesg` 说 `sync_state() pending due to` venus、IPA 和 GMU，`aosd`、`cxsd` 一直是 0；每次挂起 `LPASS_HW_MACRO`、`LPASS_HW_DCODEC` 都 prepare 着（参考机各 4：LPI 引脚控制器和三个编解码宏；翻盖各 1）；cmd-db 里有 `ALC`（引导程序在上面留没留票 Linux 读不到：别的都修了 `aosd` 还是 0，就是留了）。有了 kario-bsp 的修（wt-qcm6490pm 的 wtb 任务）：命令行带着 `fw_devlink.sync_state=timeout`（`PHONE_QCM6490_SYNC_STATE_TIMEOUT = "1"`）时，延迟探测超时（6.18.54 默认 10 秒）以后，每个等过的提供者在 `dmesg` 里有一行 `Timed out. Forcing sync_state()`，没有 `state_synced` 是 0 的（6.18.54 的 `fw_devlink_dev_sync_state()` 对每个有消费者没绑上的提供者都强制调，GMU 的也算）；不带它、有 venus 和 IPA 的固件（产品镜像）时，只有 gcc、gpucc（GMU）还是 0。用 `PHONE_QCM6490_LPASS_PM = "1"` 编的内核（kario-bsp 的补丁 0014–0017，2026-12-19，wtb-qcm6490lpasspm）上，什么也不放的时候没人 prepare `LPASS_HW_MACRO`、`LPASS_HW_DCODEC`（0 和 0），挂起时没有 `LPASS votes held` 那一行；不带它就是上面今天的数。都修了：`aosd`、`cxsd` 占挂起时间的 90 % 以上，`adsp`、`cdsp`、`wpss` 差不多 100 % 睡着，基带大部分时间睡着（寻呼每 1.28 秒叫醒它一次）。
 - 证据：`suspend.txt`（挂起前后的计数）、`holders.txt`（`state_synced` 是 0 的、`dmesg` 那几行、`LPASS_*` 的计数、`ALC` 的个数）和待机报告的 zip。
 - 记到：[24](24-sku-framework.md) §9.10.10「软件上必须成立的」第 1 条（**估计**、**未验证**）；[28](28-battery.md) §13.2 表「内核睡多深」一行（参考手机的 QCM6490 在主线上睡多深**未验证**）；[28](28-battery.md) §13.2「QCM6490 的电源路径」的每一项（看到没有）。
 - 不要：拿接着 USB 的挂起当结果（USB 的电流、`phone-bringup-awake`）。
@@ -372,12 +396,12 @@ MISSING 或 FAIL 后面写着「a chip answers at 0x28 on i2c-9: it is there」�
 ### 10.3 一夜的待机和电池端的电流
 
 - 跑：充满，拔掉 USB，熄屏，插着 SIM 卡过一夜；早上 `phone-dev standby-report`（[28](28-battery.md) §5.2）。另一次：USB 断开，在电池端接电源分析仪量挂起时的电流；翻盖合着盖量，示波器看外屏的 EXTCOMIN 挂起时还有没有 64 Hz（[24](24-sku-framework.md) §9.10.13 第 6 条）。
-- 跑，对照的几个小时（2026-12-18 加，[28](28-battery.md) §13.2「QCM6490 的电源路径」；**未上真机**）：每样单独开一次机，接着电源分析仪，做完那一步挂起一小时，然后 `phone-dev standby-report -hours 2`，再 `reboot`：(1) 强制调还在等的 `sync_state`，就像内核的 `fw_devlink.sync_state=timeout` 会做的：`for f in /sys/bus/platform/devices/*/state_synced; do [ "$(cat "$f")" = 0 ] && printf 1 > "$f"; done`（内核只认不带换行的 `1`：`echo 1` 会被拒），然后 `dmesg | tail`，再跑一遍 §10.1 的 `grep`（现在全是 1）；手机要是卡死，长按电源键，记下写到哪一个时卡死的（超时那样也会卡死）。(2) 解绑声卡驱动：`ls /sys/bus/platform/drivers/snd-sm8250/` 看到声卡的设备（参考机；翻盖直接跳到引脚控制器），`echo <它> > /sys/bus/platform/drivers/snd-sm8250/unbind`；`va_macro`、`rx_macro`、`tx_macro` 照样解绑，最后 `qcom-sc7280-lpass-lpi-pinctrl`；`grep . /sys/kernel/debug/clk/LPASS_*/clk_prepare_count` 全是 0。
+- 跑，对照的几个小时（2026-12-18 加，[28](28-battery.md) §13.2「QCM6490 的电源路径」；**未上真机**）：每样单独开一次机，接着电源分析仪，做完那一步挂起一小时，然后 `phone-dev standby-report -hours 2`，再 `reboot`：(1) 强制调还在等的 `sync_state`：先手动，就像内核的 `fw_devlink.sync_state=timeout` 会做的：`for f in /sys/bus/platform/devices/*/state_synced; do [ "$(cat "$f")" = 0 ] && printf 1 > "$f"; done`（内核只认不带换行的 `1`：`echo 1` 会被拒），然后 `dmesg | tail`，再跑一遍 §10.1 的 `grep`（现在全是 1）；手机要是卡死，长按电源键，记下写到哪一个时卡死的，到此为止：超时那样也会卡死，所以继续关着。没卡死：用 kario-bsp 的 `PHONE_QCM6490_SYNC_STATE_TIMEOUT = "1"` 编的镜像开一次机（自己写一个不进 git 的 kas 覆盖文件，`local_conf_header:` 里写这一行，在 `KASEXTRA` 里放在 `yocto/kas/local-bsp.yml` 后面；照 §3.2 刷）：`grep -o fw_devlink.sync_state=timeout /proc/cmdline`；`dmesg | grep -E 'Timed out. Forcing sync_state|sync_state\(\) pending'`（每个等过的提供者一行 `Timed out. Forcing sync_state()`，没有 `pending`）；§10.1 查 `state_synced` 的 `grep` 什么也不列；然后挂起一小时。这一次开机定机器的默认：开机和这一小时都没卡死，`aosd`、`cxsd` 涨了、电流降了，就由负责人打开（kario-bsp 默认改成 `"1"`，或者产品的层设）；卡死了或者什么都没变，就继续关着，把卡死前最后一行 `Forcing` 的提供者记进 [28](28-battery.md) §13.2。(2) LPASS 的票：用 kario-bsp 的 `PHONE_QCM6490_LPASS_PM = "1"` 编的镜像（覆盖文件和 (1) 一样，`local_conf_header:` 里写这一行，在 `KASEXTRA` 里放在 `yocto/kas/local-bsp.yml` 后面；照 §3.2 刷）和今天的镜像各开一次机、各挂起一小时（三个编解码宏有 `suppress_bind_attrs`，从 sysfs 解绑不了，所以比的是两个镜像）。什么也不放的时候：`grep . /sys/kernel/debug/clk/LPASS_HW_*/clk_prepare_count`（带着变量是 0 和 0；今天的镜像参考机是 4 和 4，翻盖 1 和 1）；`cat /sys/bus/platform/devices/33c0000.pinctrl/power/runtime_status` 和 `for d in va_macro rx_macro tx_macro qcom-soundwire; do grep -H . /sys/bus/platform/drivers/$d/*/power/runtime_status; done`（带着变量都是 `suspended`；SoundWire 控制器要是一直 `active`，它的宏就跟着醒着，票也放不掉）；然后放音乐、打一个电话、两个麦克风各录一段，每样之前先放着一分钟，都还要好用；再挂起一小时，记 `qcom_stats` 的 `adsp`、`aosd`、`cxsd` 和电流。这两次开机定机器的默认：带着变量时两票是 0、声音都好用、电流降了，就由负责人打开（kario-bsp 默认改成 `"1"`，或者产品的层设）；放一会儿以后没声音了（先怀疑 LPASS 断电时 LPI 引脚的设置没保住），或者什么都没变，就继续关着，记进 [28](28-battery.md) §13.2。0017 是 Kario 自己的补丁（`Upstream-Status: Pending`），板子上这样证明了以后再发给上游。
 - 跑，充电器的通知（2026-12-18 加，kario-bsp 的 0013，[28](28-battery.md) §13.2「QCM6490 的电源路径」的「充电器叫醒」；**未上真机**）：拔着线的那一夜，睡前和早上各用 `grep -H . /sys/class/wakeup/wakeup*/name` 找到唤醒源 `qcom-battmgr-bat` 和 `pmic_glink.power-supply.0`，记下它们目录里的 `event_count`；另一夜插着充电器过夜，早上一样记 `pmic_glink.power-supply.0` 的 `event_count`，再用 `journalctl -b | grep 'sleep: woke after' | grep -c pmic_glink.power-supply.0` 数它叫醒了手机几次。
 - 应该：待机报告的「Budget」一节对着 SKU 的 `[battery]`（九宫格、全键盘 2500 mAh 七天轻度使用，翻盖 1800 mAh 三天轻度使用、七天待机）；挂起时的电流在 Quectel 手册 SG560D-CE 的数（表 60，寻呼周期 1.28 秒：驻留 LTE-FDD 5.49 mA，LTE-TDD 5.56 mA，看手机驻留的是哪种）加 0.5 mA 以内（[24](24-sku-framework.md) §9.10.10 第 1 条）。这条过了不等于一周：加 0.5 mA 时 2500 mAh 的直板轻度使用约 6.9 天（[28](28-battery.md) §13.1 的公式，深度待机）。
 - 应该，完整的数（**估计**，[28](28-battery.md) §13.1、§13.4）：2500 mAh 轻度使用一周，挂起时最多只能 5.85 mA，比模组的 5.49 mA 只多 0.36 mA；多 0.5、1、2、5 mA，轻度使用就是 6.9、6.7、6.2、5.2 天。今天的内核上（**推断**）SoC 既进不了 AOSS 睡眠也进不了 CX 塌缩，电流是 6T 那样的底（那里 33 到 38 mA），远远超过；对照 (1)、(2) 量出其中每样占多少：(1) 以后 `aosd`、`cxsd` 涨了、电流降了，怪 `sync_state`；(2) 以后是这样，怪 LPASS 的票；两个以后都没有，就是引导程序的 `ALC` 那一票或者还没看到的东西（晶振那一行、`runtime-active`）。
 - 应该，充电器的通知（**推断**）：`qcom-battmgr-bat` 的 `event_count` 涨的数除以小时数，是固件每小时报几次电量，这些都不叫醒手机；拔着线的一夜 `pmic_glink.power-supply.0` 的 `event_count` 一直是 0：每涨一个都是没插充电器时来的一个通知，也是一次唤醒（每天一次约 0.003 mA，一天 96 次 0.29 mA，[24](24-sku-framework.md) §9.10.10「哪些情况会达不到」）。插着充电器的那一夜，它叫醒手机的次数记下来（那些电是充电器出的，不是电池）。
-- 证据：`standby-report.txt`、`standby-current.txt`（量的条件和数：驻留的制式、频段、网络给的寻呼周期，和电流一起记）；`ab-syncstate.txt`、`ab-sound.txt`（每个对照小时的待机报告 zip、前后的 `qcom_stats` 和电流）；`charger-notifications.txt`（两夜每个唤醒源睡前、早上的 `event_count`，插着充电器那一夜叫醒的次数）。
+- 证据：`standby-report.txt`、`standby-current.txt`（量的条件和数：驻留的制式、频段、网络给的寻呼周期，和电流一起记）；`ab-syncstate.txt`、`ab-sound.txt`（每个对照小时的待机报告 zip、前后的 `qcom_stats` 和电流；`ab-syncstate.txt` 还有带着那个变量那次开机的 `/proc/cmdline`、`Forcing sync_state` 那几行和 `state_synced` 的列表；`ab-sound.txt` 还有两次开机各自的 `LPASS_HW_*` 计数、`runtime_status` 和放音、通话、录音好不好用）；`charger-notifications.txt`（两夜每个唤醒源睡前、早上的 `event_count`，插着充电器那一夜叫醒的次数）。
 - 记到：[28](28-battery.md) §5.2 的状态（**未上真机**）、[28](28-battery.md) §13.4 表（加一列 QCM6490）；[24](24-sku-framework.md) §9.10.10 的表（照量的数改，**估计**换成量的）；[28](28-battery.md) §13.2「QCM6490 的电源路径」（每个对照小时动了什么）；充电器的通知记到 [28](28-battery.md) §13.2「QCM6490 的电源路径」的「充电器叫醒」和 §10「QCM6490 的手机」的「唤醒」、[24](24-sku-framework.md) §9.10.10「软件上必须成立的」第 2 条（没插充电器时有通知，就照量的次数加进「哪些情况会达不到」）；量的数交给负责人记进验证基线（§1.3）。
 - 不要：量的时候接着 USB 或串口的电源脚；把一夜的数直接当成七天的结论（写清条件）；像 6T 那样把 ADSP 停一小时（[45](45-6t-checklist.md) §14.19）：QCM6490 上电池的电量计、充电和 USB-C（`pmic_glink`）也在它上面跑。
 
@@ -458,11 +482,11 @@ nfcd 经 eSE 自己的 SPI 开通道是 2026-12-15 写的，只对着假 eSE 测
 
 ## 13. 网页里的视频：Venus 和 MP4 网页
 
-负责人 2026-12-19 的决定：QCM6490 的产品上也要放 B 站的手机网页，H.264、HEVC 由 SoC 解码（[14](14-tui-route-and-app-framework.md) §5「网页里的视频」；开发机的容器和 QEMU ✓；**未上板子**）。三部的 SKU 还没写 `web = true`（[24](24-sku-framework.md) §9.12），镜像里没有网页视图：这一节自己构建一个带它的。板子要什么，照源码（这一节跑过以前都是**推断**）：6.18.54 的内核编进 `CONFIG_VIDEO_QCOM_VENUS=m`（arm64 的 defconfig 就有，`phone-qcom.cfg` 守着它，`tools/sku.py` 拿板子的视频编解码器部件对着查），机器装上所有的模块（`kernel-modules`）；6.18.54 里认 `qcom,sc7280-venus` 的只有 venus（7.1 起 iris 也认，那时两个驱动都会去认这个节点；两个驱动的解码节点 udev 都交给网页视图）。Venus 加载节点的 `firmware-name`，叠加层写的是 `qcom/qcm6490/kario-ref/venus.mbn`（没有的话是 `qcom/vpu-2.0/venus.mbn`），经 TrustZone（PAS）启动它，TrustZone 只认给模组签过名的：由 Quectel 交付（§1.1；[24](24-sku-framework.md) §9.2.4 第 12 条）。
+负责人 2026-12-19 的决定：QCM6490 的产品上也要放 B 站的手机网页，H.264、HEVC 由 SoC 解码（[14](14-tui-route-and-app-framework.md) §5「网页里的视频」；开发机的容器和 QEMU ✓；**未上板子**）。三台参考机的 SKU 2026-12-19 起写明 `web = true`（[24](24-sku-framework.md) §9.12），`make sku` 编出的镜像就带网页视图和网页里的视频。板子要什么，照源码（这一节跑过以前都是**推断**）：6.18.54 的内核编进 `CONFIG_VIDEO_QCOM_VENUS=m`（arm64 的 defconfig 就有，`phone-qcom.cfg` 守着它，`tools/sku.py` 拿板子的视频编解码器部件对着查），机器装上所有的模块（`kernel-modules`）；6.18.54 里认 `qcom,sc7280-venus` 的只有 venus（7.1 起 iris 也认，那时两个驱动都会去认这个节点；两个驱动的解码节点 udev 都交给网页视图）。Venus 加载节点的 `firmware-name`，叠加层写的是 `qcom/qcm6490/kario-ref/venus.mbn`（没有的话是 `qcom/vpu-2.0/venus.mbn`），经 TrustZone（PAS）启动它，TrustZone 只认给模组签过名的：由 Quectel 交付（§1.1；[24](24-sku-framework.md) §9.2.4 第 12 条）。
 
 ### 13.1 Venus 起来：驱动、固件、解码器的节点
 
-- 跑：带网页视图的镜像，§1.1 那一行在 `KASEXTRA` 的文件后面接上 `:yocto/kas/webview.yml`（`make sku … SKU=ref-t9-qcm6490-4g … KASEXTRA=yocto/kas/local-bsp.yml:yocto/kas/webview.yml`；翻盖机用翻盖机的 SKU），Venus 的固件照 §1.1 装好，照 §3.2 刷。构建时的固件检查（`phone-fwcheck`，清单的样子见 [24](24-sku-framework.md) §9.12）放进证据。板子上：
+- 跑：§1.1 那一行编的镜像（SKU 自己带网页视图，不用再接 `yocto/kas/webview.yml`；翻盖机用翻盖机的 SKU），Venus 的固件照 §1.1 装好，照 §3.2 刷。构建时的固件检查（`phone-fwcheck`，清单的样子见 [24](24-sku-framework.md) §9.12）放进证据。板子上：
 
   ```
   lsmod | grep -E '^(venus|iris)'
@@ -479,13 +503,13 @@ nfcd 经 eSE 自己的 SPI 开通道是 2026-12-15 写的，只对着假 eSE 测
 
 ### 13.2 B 站的手机网页、MSE 上的 DASH 和 HLS 放得出来，带声音
 
-- 跑：在这块板子上做 [45](45-6t-checklist.md) §14.131 的第 2 到 5 步（同样的网页，`http://127.0.0.1:8791/web-test/mp4/`；这个镜像里 `systemctl is-active phone-chatsrv` 写 `active`），地址用 QWERTY 的键或者九宫格的键输入；声音要 ADSP 的固件和 §7.1 的声卡。然后板子有网的话（§6.2 的移动数据，或者 Wi-Fi），在 B 站的手机站（`https://m.bilibili.com/`）放一个视频 30 秒，不登录。
+- 跑：在这块板子上做 [45](45-6t-checklist.md) §14.136 的第 2 到 5 步（同样的网页，`http://127.0.0.1:8791/web-test/mp4/`；这个镜像里 `systemctl is-active phone-chatsrv` 写 `active`），地址用 QWERTY 的键或者九宫格的键输入；声音要 ADSP 的固件和 §7.1 的声卡。然后板子有网的话（§6.2 的移动数据，或者 Wi-Fi），在 B 站的手机站（`https://m.bilibili.com/`）放一个视频 30 秒，不登录。
 - 应该：标题 `MP4 played: H.264+AAC`、`MSE played: HEVC+AAC`、`HLS played: H.264+AAC`，画面在动，声卡起来了的话听得到音；Shell 那一行 `web process for com.phone.browser: pid N (memory M MB, …video decoder /dev/videoN)` 写的是 13.1 的解码器节点；B 站的视频有画面有声音（**推断**，和 6T 上一样）。
-- 证据：`webvideo.txt`（[45](45-6t-checklist.md) §14.131 第 4 步的那几行和每页最后的标题），屏幕的照片。
+- 证据：`webvideo.txt`（[45](45-6t-checklist.md) §14.136 第 4 步的那几行和每页最后的标题），屏幕的照片。
 - 记到：[24](24-sku-framework.md) §9.12 的「网页里的视频」那一条和 [14](14-tui-route-and-app-framework.md) §5「网页里的视频」（QCM6490 的「**未上真机**」），中文和英文一起改；带网页视图的镜像多大、`super` 还剩多少（[43](43-phone-partitions.md)；这块板子第一个带它的镜像）。
-- 不要：光凭这个结果就给 SKU 写 `web = true`（负责人定，要看大小的余量；是一件准备好的任务）；在网站上登录。
+- 不要：在网站上登录。
 
 ## 14. 还没写进这份清单的、第一块板子答不了的
 
-- 还没写的项（各自一步，写法照上面）：Wi-Fi 和蓝牙（WCN6750）、两颗摄像头和对焦、光线距离、加速度计和振动（都在 [24](24-sku-framework.md) §9.3 的表里，**未验证**）、3.5 mm 耳机（Kario **未实现**，[24](24-sku-framework.md) §9.13.4 第 5 条）、GPU（`paint_gpu` 是 `off`，[24](24-sku-framework.md) §9.12）、系统更新的整条路（[45](45-6t-checklist.md) §14.13，本清单的 §3.4 只装了一次更新包）、上次重启的原因和 pstore（[45](45-6t-checklist.md) §14.52）。
+- 还没写的项（各自一步，写法照上面）：Wi-Fi 和蓝牙（WCN6750）、两颗摄像头和对焦、光线距离、加速度计和振动（都在 [24](24-sku-framework.md) §9.3 的表里，**未验证**）、3.5 mm 耳机（Kario **未实现**，[24](24-sku-framework.md) §9.13.4 第 5 条）、phone-paint 的 GPU 路（`paint_gpu` 是 `off`，[24](24-sku-framework.md) §9.12；网页在 GPU 上合成是 §5.5）、系统更新的整条路（[45](45-6t-checklist.md) §14.13，本清单的 §3.4 只装了一次更新包）、上次重启的原因和 pstore（[45](45-6t-checklist.md) §14.52）。
 - 第一块板子答不了的：烧了熔丝的整条链（Sectools、HSM 里的 OEM 密钥、VIP 的摘要表，[43](43-phone-partitions.md) §8.8.4 表「熔丝、OEM 签的整条链」「签名」两行）；翻盖的外屏画面和 OK 键的指纹（Kario **未实现**，[24](24-sku-framework.md) §9.10.9、§9.10.5）；通话的声音（等内核的 q6voice，§7.3）；关机充电（§9.3，abl-kario 的 0010 没编过）；看门狗（等 Gunyah 的驱动，§4.4）；应用经 OMAPI 到 eSE（nfcd 经 `/dev/p73` 的通道 Kario **未实现**，[30](30-nfc.md) §6.4）。

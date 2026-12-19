@@ -38,8 +38,8 @@ func TestPaymentPINAnswers(t *testing.T) {
 }
 
 // A prompt with a "|" is refused before the payment PIN or the
-// fingerprint's token counts, Ed25519 and SM2; the Shell hands the error on
-// as the app's auth.confirm error.
+// fingerprint's token counts, Ed25519, SM2 and P-256; the Shell hands the
+// error on as the app's auth.confirm error.
 func TestConfirmRefusesPromptWithBar(t *testing.T) {
 	ks, err := keystore.Open(t.TempDir())
 	if err != nil {
@@ -50,7 +50,7 @@ func TestConfirmRefusesPromptWithBar(t *testing.T) {
 		raw, _ := json.Marshal(params)
 		return h(method, raw)
 	}
-	for _, alg := range []string{"", keystore.AlgSM2} {
+	for _, alg := range []string{"", keystore.AlgSM2, keystore.AlgP256} {
 		for _, pin := range []string{keystore.DefaultPIN, "000000"} {
 			confirm := map[string]string{"app": "com.phone.wallet", "key": "pay" + alg, "alg": alg, "prompt": "Pay ¥1|x", "payload": "y", "pin": pin}
 			if _, err := call(svc.KeyConfirm, confirm); err == nil || err.Error() != keystore.ErrPromptBar.Error() {

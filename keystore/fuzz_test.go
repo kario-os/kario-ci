@@ -43,7 +43,7 @@ func FuzzVerify(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	for _, alg := range []string{"", AlgSM2} {
+	for _, alg := range []string{"", AlgSM2, AlgP256} {
 		if att, err := ks.Attest("com.example.bank", "nonce", alg); err == nil {
 			raw, _ := json.Marshal(att)
 			f.Add(raw)

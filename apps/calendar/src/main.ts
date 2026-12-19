@@ -244,7 +244,7 @@ const EventPage = page<{ id: string; key: string }>("event", (p) => {
   const at = e.recurrenceId || (o?.key ?? e.start);
   const actions = repeating
     ? [
-        act("editone", tr("Edit this occurrence"), () => editEvent(e, o?.key ?? e.start, "one"), { key: "1" }),
+        act("editone", tr("Edit this one"), () => editEvent(e, o?.key ?? e.start, "one"), { key: "1" }),
         act("editfollow", tr("Edit this and following occurrences"), () => editEvent(master, at, cal.split(master, at) ? "following" : "all"), { key: "3" }),
         act("editall", tr("Edit all occurrences"), () => editEvent(master, o?.key ?? e.start, "all"), { key: "2" }),
         act("delone", tr("Delete this occurrence"), () => deleteOne(e, o?.key ?? e.start), { group: "danger", confirm: tr("Delete this occurrence?"), key: "d" }),
@@ -260,7 +260,7 @@ const EventPage = page<{ id: string; key: string }>("event", (p) => {
     actions.push(act("invite", invited.length ? tr("Attendees") : tr("Invite people"), () => nav.push(AttendeesPage, { id: e.id }), { key: "7" }));
   }
   if (organizing && invited.length && !scheduled(e)) {
-    actions.push(act("send", tr("Send the invitation"), () => void shareInvite(e.uid), { key: "8" }));
+    actions.push(act("send", tr("Send invite"), () => void shareInvite(e.uid), { key: "8" }));
   }
   if (!organizing && e.organizer && e.attendees?.length && e.status !== "CANCELLED") {
     actions.push(act("answer", tr("Answer the invitation"), () => {
@@ -664,8 +664,8 @@ const AttendeesPage = page<{ id: string }>("attendees", (p) => {
   const list = invitees(e);
   const byServer = scheduled(e) || (sync.schedule && !!sync.account && !e.organizer);
   const out = removed.value?.uid === e.uid && !byServer ? removed.value.people : [];
-  const add = act("add", tr("Add the attendee"), (ev) => addAttendee(e.uid, ev.fields), { key: "1" });
-  const send = act("send", tr("Send the invitation"), () => void shareInvite(e.uid), { key: "2" });
+  const add = act("add", tr("Add attendee"), (ev) => addAttendee(e.uid, ev.fields), { key: "1" });
+  const send = act("send", tr("Send invite"), () => void shareInvite(e.uid), { key: "2" });
   const tell = act("tell", tr("Send the cancellation to those taken out"), () => {
     void shareOrganizer("CANCEL", cal.group(e.uid), e.title, out).then(() => removed.set(null));
   }, { key: "3" });
@@ -676,7 +676,7 @@ const AttendeesPage = page<{ id: string }>("attendees", (p) => {
       Text(e.title || tr("(No title)"), { style: "title" }),
       me ? Text(tr("You organize it as %s", me.replace(/^mailto:/i, "")), { style: "dim" }) : Input("me", { placeholder: tr("Your e-mail address, as the organizer"), keyboard: "email" }),
       Input("who", { placeholder: tr("Attendee: e-mail address, or Name <address>"), keyboard: "email", clear: true, onSubmit: (_, ev) => addAttendee(e.uid, ev.fields) }),
-      Button(tr("Add the attendee"), add, { id: "addbtn" }),
+      Button(tr("Add attendee"), add, { id: "addbtn" }),
       Section(tr("Attendees")),
       list.map((a, i) =>
         Item(a.name || a.addr.replace(/^mailto:/i, ""), {
@@ -1052,9 +1052,9 @@ const MessagePage = page(
     const actions = !known.length
       ? []
       : reply
-        ? [act("apply", tr("Update the event"), () => done(tr("%d answers updated", known.reduce((n, m) => n + applyReply(cal, m), 0))), { key: "1" })]
+        ? [act("apply", tr("Update event"), () => done(tr("%d answers updated", known.reduce((n, m) => n + applyReply(cal, m), 0))), { key: "1" })]
         : [
-            act("remove", tr("Remove from the calendar"), () => {
+            act("remove", tr("Remove event"), () => {
               for (const m of known) applyCancel(cal, m, true);
               done(tr("Deleted"));
             }, { key: "1", group: "danger" }),

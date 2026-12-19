@@ -156,29 +156,48 @@ local_conf_header:
     # formats only. Video: WebM and Ogg with VP8/VP9 and Opus/Vorbis, PNG
     # for stills. Music: ALAC in MP4/M4A, Monkey's Audio, WavPack, and DST
     # (SACD's lossless compression) in DSDIFF, decoded to 32-bit PCM; FLAC,
-    # WAV, AIFF, MP3, Ogg and plain DSD are decoded in Go. No devices, no
-    # network. The recipe carries the "commercial" flag for the
-    # patent-encumbered codecs left out here; webview.yml's zz-web-video-mp4
-    # adds AAC's decoder (the web view's MP4 pages), and H.264 and HEVC are
-    # the SoC's video decoder's there.
+    # WAV, AIFF, MP3, Ogg and plain DSD are decoded in Go. The share
+    # sheet's JPEG copy of a HEIC photo: mjpeg. AV1 photos (AVIF) need
+    # dav1d, which is in meta-multimedia, not in these layers (not
+    # implemented; obu is its demuxer). No devices, no network. The
+    # recipe carries the "commercial" flag for the patent-encumbered
+    # codecs left out here; HEVC stills are phone-heic's; webview.yml's
+    # zz-web-video-mp4 adds AAC's decoder (the web view's MP4 pages;
+    # mediad's ffmpeg then has it too), and H.264 and HEVC video are the
+    # SoC's video decoder's there.
     LICENSE_FLAGS_ACCEPTED += "commercial_ffmpeg"
     # zlib: the PNG codec of the poster stills needs it. swresample: DST's
     # PCM brought to 176.4 kHz.
     PACKAGECONFIG:pn-ffmpeg = "avcodec avformat avfilter swresample swscale zlib"
     EXTRA_OECONF:append:pn-ffmpeg = " --disable-network --disable-devices --disable-decoders --enable-decoder=vp8,vp9,opus,vorbis,png,alac,ape,wavpack,dst \
-        --disable-encoders --enable-encoder=png,rawvideo,pcm_s16le,pcm_s32le --disable-demuxers --enable-demuxer=matroska,ogg,mov,ape,wv,iff \
+        --disable-encoders --enable-encoder=png,mjpeg,rawvideo,pcm_s16le,pcm_s32le --disable-demuxers --enable-demuxer=matroska,ogg,mov,ape,wv,iff,obu \
         --disable-muxers --enable-muxer=rawvideo,image2pipe,pcm_s16le,pcm_s32le"
     # The renderer slot: phone-paint (phone-gui.yml puts phone-gui in it).
     PREFERRED_RPROVIDER_phone-renderer = "phone-paint"
+  # HEIC photos (an iPhone's, many Android phones'): FFmpeg's HEVC decoder
+  # on the raw HEVC stream phone-mediad cuts out of the file (11 §18).
+  # HEVC is patented: this section goes with the web view's H.264, HEVC and
+  # AAC section, the switch an overlay empties to leave them all out (the
+  # owner, 2026-12-19; kario-internal's strategy/82); on in every image.
+  # After "phone", whose list it adds to.
+  phone-heic: |
+    EXTRA_OECONF:append:pn-ffmpeg = " --enable-decoder=hevc --enable-demuxer=hevc"
   # Mesa (MIT) for phone-paint's GPU compositing (42-gpu-rendering.md): EGL,
   # GLES 2 and GBM on DRM, nothing for X11, Wayland or Vulkan, and no LLVM
-  # (llvmpipe's libLLVM alone is several times the rest of Mesa). Its
+  # (llvmpipe's libLLVM alone is several times the rest of Mesa; the images
+  # with the web view have it, webview.yml). Its
   # gallium drivers: softpipe always, behind kms_swrast on a display with no
   # GPU driver (QEMU's 2D virtio-gpu; only PHONE_PAINT_GPU=soft composes on
   # it, a test mode); a phone's machine adds its GPU's driver
   # (phone-fajita.yml: freedreno).
   gpu: |
     PACKAGECONFIG:pn-mesa = "gallium opengl egl gles gbm expat xmlconfig zlib"
+  # The licence texts and NOTICE files of every package the image and its
+  # initramfs install, with their index, in one compressed file of the
+  # image that Settings shows (phone-licenses.bbclass, 24-sku-framework.md
+  # §8.5).
+  licenses: |
+    INHERIT += "phone-licenses"
   # No GPLv3 (or LGPLv3 / AGPL) code in the image: the device must be able to
   # keep its trust chain (payments, end-to-end messaging) without GPLv3's
   # installation-information duty. libgcc / libstdc++ stay: their GCC runtime

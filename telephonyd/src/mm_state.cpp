@@ -281,4 +281,52 @@ bool catches(std::string_view status, int sig) {
     return (mask >> (sig - 1)) & 1;
 }
 
+namespace {
+
+// sku.json's names of the modes, and the journal's.
+struct ModeName {
+    ModemMode mode;
+    std::string_view board, shown;
+};
+constexpr ModeName kModeNames[] = {{ModeCs, "", "CS"}, {Mode2g, "2g", "2G"}, {Mode3g, "3g", "3G"}, {Mode4g, "4g", "4G"}, {Mode5g, "5g", "5G"}};
+
+std::uint32_t board_mode(const json::Value& v) {
+    if (!v.is_string() || std::get<std::string>(v).empty()) return 0;
+    for (const auto& n : kModeNames)
+        if (n.board == std::get<std::string>(v)) return n.mode;
+    return 0;
+}
+
+}  // namespace
+
+std::expected<std::optional<Modes>, std::string> board_modes(const json::Value& sku) {
+    const json::Value* v = sku.find("modem_modes");
+    if (!v) return std::nullopt;
+    const json::Value* allowed = v->find("allowed");
+    if (!allowed || !allowed->is_array() || std::get<json::Array>(*allowed).empty())
+        return std::unexpected("modem_modes: allowed is not a list of 2g, 3g, 4g, 5g");
+    Modes m;
+    for (const auto& a : std::get<json::Array>(*allowed)) {
+        std::uint32_t mode = board_mode(a);
+        if (!mode || (m.allowed & mode)) return std::unexpected(std::format("modem_modes: allowed {} is not one of 2g, 3g, 4g, 5g, once", json::dump(a)));
+        m.allowed |= mode;
+    }
+    if (const json::Value* p = v->find("preferred")) {
+        m.preferred = board_mode(*p);
+        if (!(m.allowed & m.preferred) || m.allowed == m.preferred)
+            return std::unexpected(std::format("modem_modes: preferred {} is not one of two or more allowed", json::dump(*p)));
+    }
+    return m;
+}
+
+std::string modes_text(Modes m) {
+    if (m.allowed == ModeAny) return "any";
+    std::string out, preferred;
+    for (const auto& n : kModeNames) {
+        if (m.allowed & n.mode) out += std::format("{}{}", out.empty() ? "" : " ", n.shown);
+        if (m.preferred == n.mode) preferred = std::format(", {} preferred", n.shown);
+    }
+    return (out.empty() ? "none" : out) + preferred;
+}
+
 }  // namespace tel::mm

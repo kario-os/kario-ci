@@ -331,6 +331,65 @@ func TestMonoAndBalance(t *testing.T) {
 	}
 }
 
+// The speech category (the screen reader's voice) ducks music without
+// pausing it and keeps it off the card by itself; it has a volume of its
+// own, heard with notifications at 0, never below ui.MinSpeechVolume; a
+// call does not pause it, and the balance takes it to one side.
+func TestSpeech(t *testing.T) {
+	m := NewMixer()
+	m.SetVolume(Media, 1)
+	m.SetVolume(Notify, 0)
+	m.SetVolume(Speech, 0.5)
+	music, _ := m.Play("com.phone.music", "", Media, &asym{})
+	voice, err := m.Play("system", "speech", Speech, &asym{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := func(id string) Stream {
+		i := slices.IndexFunc(m.State(), func(s Stream) bool { return s.ID == id })
+		if i < 0 {
+			return Stream{}
+		}
+		return m.State()[i]
+	}
+	if s := state(music.ID); s.State != ui.PlayPlaying || !s.Ducked {
+		t.Fatalf("music under the voice: %+v", s)
+	}
+	if _, _, _, ok := m.Solo(); ok {
+		t.Fatal("music went past the mixer over the voice")
+	}
+	buf := make([]int16, Channels*Frame)
+	left := func() int16 {
+		m.Mix(buf)
+		return buf[0]
+	}
+	// 0.4 * 0.5 and the music's 0.4 at a third of its volume.
+	if l := left(); l != 10485 {
+		t.Fatalf("the voice at half over ducked music: %d", l)
+	}
+	_, _ = m.Control(music.ID, ui.OpStop)
+	for _, v := range []float64{0, 0.1, -1} {
+		m.SetVolume(Speech, v)
+		if got := m.Volume(Speech); got != ui.MinSpeechVolume {
+			t.Errorf("speech at %v: %v", v, got)
+		}
+	}
+	if l := left(); l != 2621 {
+		t.Fatalf("the voice at its least: %d", l)
+	}
+	m.SetVolume(Speech, 1)
+	call, _ := m.Play("system", "voice", Call, SystemTones["voice"]())
+	if s := state(voice.ID); s.State != ui.PlayPlaying {
+		t.Fatalf("the voice in a call: %+v", s)
+	}
+	_, _ = m.Control(call.ID, ui.OpStop)
+	m.SetChannels(false, -1)
+	m.Mix(buf)
+	if buf[0] != 13106 || buf[1] != 0 {
+		t.Fatalf("balance all left: %d %d", buf[0], buf[1])
+	}
+}
+
 // asym plays 0.4 on the left and 0.1 on the right.
 type asym struct{ n int }
 

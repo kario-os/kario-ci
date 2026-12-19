@@ -15,7 +15,7 @@
 # Sourced by the initramfs' /init; run as a program by phone-wipe.service:
 #   data-wipe empty <var/lib> <persistent area>
 
-WIPE_KEEP="phone/factory phone/keystore/device.key phone/keystore/device-sm2.key phone/keystore/device-tee.json phone/keystore/seed.key phone/keystore/ever-unlocked"
+WIPE_KEEP="phone/factory phone/keystore/device.key phone/keystore/device-sm2.key phone/keystore/device-p256.key phone/keystore/device-tee.json phone/keystore/seed.key phone/keystore/ever-unlocked"
 # What goes before anything else: the data classes' wrapped keys with the
 # secdiscardables their wraps mix in, and the data salt.
 WIPE_DESTROY="phone/keystore/data-keys phone/keystore/data.salt"

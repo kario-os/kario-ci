@@ -50,11 +50,17 @@ do_install:prepend() {
 	export INSTALL_MOD_STRIP=1
 }
 
-# Sound for phone-audiod: ALSA plus the virtio sound card QEMU provides.
+# Sound for phone-audiod: ALSA; the emulator gets the virtio sound card
+# QEMU provides.
 SRC_URI += "file://phone-sound.cfg"
+SRC_URI:append:qemuarm64 = " file://phone-sound-sim.cfg"
 
-# The camera path of phone-mediad (V4L2); vivid stands in for the sensor.
+# The camera path of phone-mediad (V4L2); on the emulator the vivid test
+# driver stands in for the sensor. No other machine gets a test driver
+# here: a phone that wants vivid adds phone-camera-sim.cfg itself (the 6T,
+# in kario-bsp).
 SRC_URI += "file://phone-camera.cfg"
+SRC_URI:append:qemuarm64 = " file://phone-camera-sim.cfg"
 
 # System updates: RAUC bundles (squashfs, dm-verity, nbd for streaming).
 SRC_URI += "file://phone-ota.cfg"
@@ -67,6 +73,10 @@ SRC_URI:append:qemuarm64 = " file://phone-radio-sim.cfg"
 # gets a userspace LED in place of the board's.
 SRC_URI += "file://phone-power.cfg"
 SRC_URI:append:qemuarm64 = " file://phone-power-sim.cfg"
+
+# Compressed swap in memory (zram, phone-zram.cfg) for the SKUs of 2 GB and
+# less, which phone-fw's phone-zram.service turns on.
+SRC_URI += "file://phone-zram.cfg"
 
 # USB: the phone as a device (file sharing over a USB network link), USB-C,
 # keyboards and mice; the emulator gets both ends of the cable.

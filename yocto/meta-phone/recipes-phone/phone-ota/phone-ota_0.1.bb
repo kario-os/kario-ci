@@ -1,6 +1,7 @@
 SUMMARY = "phone-ota: A/B system slots for system updates"
 DESCRIPTION = "What phone-initramfs does at boot (phone-ota-init): choose the slot, check its \
-signed verity descriptor, open it through dm-verity, mount the state and data partitions. \
+signed verity descriptor, open it through dm-verity, mount the state and data partitions, \
+link the coprocessors' firmware from the phone's own partitions where the image has none. \
 Also RAUC's boot loader backend over the same state, the health check that marks a slot \
 good, and the steps of the QEMU update test (R37) and of the full data partition test."
 LICENSE = "Apache-2.0"
@@ -14,7 +15,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7ca
 PHONE_OTA_KEYS ??= "${TOPDIR}/../ota-keys"
 PHONE_AVB_SYSTEM ??= ""
 FILESEXTRAPATHS:prepend := "${PHONE_OTA_KEYS}:"
-SRC_URI = "file://slot-init file://slot-choose file://slot-abl file://slot-super file://slot-avb file://rescue file://backup-read file://rauc-boot file://ota-healthy file://ota-unhealthy file://ota-test file://ota.script file://ota-held.script file://ota-auto.script \
+SRC_URI = "file://slot-init file://slot-choose file://slot-abl file://slot-super file://slot-avb file://rescue file://backup-read file://fw-parts file://rauc-boot file://ota-healthy file://ota-unhealthy file://ota-test file://ota.script file://ota-held.script file://ota-auto.script \
            file://ota-refused.script file://ota-retry.script file://devlink.script file://ota-left-failed.script file://ota-left-installed.script \
            file://cloud-test file://cloud.script \
            file://fulldata-test file://fulldata-apps.script file://fulldata-full.script file://fulldata-free.script \
@@ -30,7 +31,7 @@ SYSTEMD_SERVICE:${PN} = "phone-ota-good.service phone-ota-test.service phone-clo
 do_install() {
     install -d ${D}${nonarch_libdir}/phone ${D}${systemd_system_unitdir}
     install -m 0755 ${S}/rauc-boot ${S}/ota-healthy ${S}/ota-unhealthy ${S}/ota-test ${S}/cloud-test ${S}/fulldata-test ${D}${nonarch_libdir}/phone/
-    install -m 0644 ${S}/slot-choose ${S}/slot-abl ${S}/slot-super ${S}/slot-avb ${S}/rescue ${S}/backup-read ${D}${nonarch_libdir}/phone/
+    install -m 0644 ${S}/slot-choose ${S}/slot-abl ${S}/slot-super ${S}/slot-avb ${S}/rescue ${S}/backup-read ${S}/fw-parts ${D}${nonarch_libdir}/phone/
     install -d ${D}${datadir}/phone
     install -m 0644 ${S}/ota.script ${S}/ota-held.script ${S}/ota-auto.script ${S}/ota-refused.script ${S}/ota-retry.script ${S}/devlink.script ${S}/cloud.script ${D}${datadir}/phone/
     install -m 0644 ${S}/ota-left-failed.script ${S}/ota-left-installed.script ${D}${datadir}/phone/
@@ -51,7 +52,7 @@ do_install() {
 PACKAGES =+ "${PN}-init ${PN}-choose ${PN}-raucboot"
 FILES:${PN}-init = "/init ${sysconfdir}/phone/update-ca.pem ${sysconfdir}/phone/avb.pub.pem ${sysconfdir}/phone/avb-system.pub.pem \
                     ${nonarch_libdir}/phone/slot-abl ${nonarch_libdir}/phone/slot-super ${nonarch_libdir}/phone/slot-avb \
-                    ${nonarch_libdir}/phone/rescue ${nonarch_libdir}/phone/backup-read"
+                    ${nonarch_libdir}/phone/rescue ${nonarch_libdir}/phone/backup-read ${nonarch_libdir}/phone/fw-parts"
 FILES:${PN}-choose = "${nonarch_libdir}/phone/slot-choose"
 # RAUC's backend over the state partition: the running system's, and rescue
 # mode's in the initramfs (phone-initramfs.bb).

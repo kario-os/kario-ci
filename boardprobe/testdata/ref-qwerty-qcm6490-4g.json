@@ -669,6 +669,8 @@
     "nfc_ese",
     "watchdog.runtime",
     "watchdog.pretimeout",
-    "watchdog.reboot"
+    "watchdog.reboot",
+    "modem_modes.allowed",
+    "modem_modes.preferred"
   ]
 }

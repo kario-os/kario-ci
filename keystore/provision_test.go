@@ -46,21 +46,26 @@ func TestCASigner(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, pub, pubSM2 := ks.CSR()
-	certs, err := ca.Certify(keystore.CSR{DeviceID: id, DevicePub: pub, DevicePubSM2: pubSM2})
+	certs, err := ca.Certify(keystore.CSR{DeviceID: id, DevicePub: pub, DevicePubSM2: pubSM2, DevicePubP256: ks.DevicePubP256()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ks.InstallCert(certs.Cert, certs.CertSM2, certs.Root); err != nil {
+	if err := ks.InstallDeviceCerts(certs); err != nil {
 		t.Fatal(err)
 	}
 	roots, _ := keystore.ParseRoots(ca.Root)
-	att, _ := ks.Attest("com.example.pay", "n1", "")
-	if err := keystore.VerifyAttestation(roots, att, "com.example.pay", "n1"); err != nil {
-		t.Fatalf("the device does not chain to the CA: %v", err)
+	for _, alg := range []string{"", keystore.AlgP256} {
+		att, _ := ks.Attest("com.example.pay", "n1", alg)
+		if err := keystore.VerifyAttestation(roots, att, "com.example.pay", "n1"); err != nil {
+			t.Fatalf("the device does not chain to the CA (%q): %v", alg, err)
+		}
 	}
 	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if _, err := keystore.SignDeviceCert(ec, id, pub); err == nil {
 		t.Fatal("an ECDSA CA key signed a device certificate")
+	}
+	if _, err := keystore.SignDeviceCertP256(ec, id, ks.DevicePubP256()); err == nil {
+		t.Fatal("an ECDSA CA key signed a P-256 device certificate")
 	}
 }
 
@@ -101,6 +106,7 @@ func TestCertifyRefusesCSRWithBar(t *testing.T) {
 		split,
 		{DeviceID: id + "|Y", DevicePub: pub, DevicePubSM2: pubSM2},
 		{DeviceID: id, DevicePub: pub + "|", DevicePubSM2: pubSM2},
+		{DeviceID: id, DevicePub: pub, DevicePubSM2: pubSM2, DevicePubP256: "Y|" + ks.DevicePubP256()},
 	} {
 		if _, err := ca.Certify(bad); err == nil {
 			t.Errorf("certified %+v", bad)
@@ -619,14 +625,15 @@ func TestProvision(t *testing.T) {
 			var p struct {
 				Cert, Root string
 				CertSM2    string `json:"cert_sm2"`
+				CertP256   string `json:"cert_p256"`
 			}
 			_ = json.Unmarshal(params, &p)
 			switch method {
 			case "csr":
 				id, pub, pubSM2 := ks.CSR()
-				return map[string]string{"device_id": id, "device_pub": pub, "device_pub_sm2": pubSM2}, nil
+				return map[string]string{"device_id": id, "device_pub": pub, "device_pub_sm2": pubSM2, "device_pub_p256": ks.DevicePubP256()}, nil
 			case "install_cert":
-				return map[string]bool{"ok": true}, ks.InstallCert(p.Cert, p.CertSM2, p.Root)
+				return map[string]bool{"ok": true}, ks.InstallDeviceCerts(keystore.DeviceCerts{Cert: p.Cert, CertSM2: p.CertSM2, CertP256: p.CertP256, Root: p.Root})
 			}
 			return nil, nil
 		})
@@ -641,6 +648,10 @@ func TestProvision(t *testing.T) {
 	if err != nil || keystore.VerifySign(devRoot, gmKey, "com.example.a", "g", "x") != nil {
 		t.Fatalf("SM2 chain before provisioning: %v", err)
 	}
+	pKey, err := ks.Sign("com.example.a", "p", keystore.AlgP256, "x")
+	if err != nil || keystore.VerifySign(devRoot, pKey, "com.example.a", "p", "x") != nil {
+		t.Fatalf("P-256 chain before provisioning: %v", err)
+	}
 	id, err := keystore.Provision(ca, sock)
 	if err != nil {
 		t.Fatal(err)
@@ -649,7 +660,10 @@ func TestProvision(t *testing.T) {
 		t.Fatal("not provisioned")
 	}
 	root, _ := keystore.LoadRootPub(keystore.RootPubPath(state))
-	for _, alg := range []string{"", keystore.AlgSM2} {
+	if again, _ := ks.Sign("com.example.a", "p", keystore.AlgP256, "x"); again.AppPub != pKey.AppPub || keystore.VerifySign(root, again, "com.example.a", "p", "x") != nil {
+		t.Fatal("P-256 app key lost or not chained after provisioning")
+	}
+	for _, alg := range []string{"", keystore.AlgSM2, keystore.AlgP256} {
 		att, err := ks.Attest("com.example.a", "n", alg)
 		if err != nil || att.DeviceID != id || keystore.VerifyAttestation(root, att, "com.example.a", "n") != nil {
 			t.Fatalf("the %q attestation does not chain to the CA: %v", alg, err)
@@ -694,4 +708,42 @@ func TestProvision(t *testing.T) {
 	if ks.InstallCert(cert(ca.Key, cid), "", ca.Root) == nil {
 		t.Fatal("installed without the SM2 certificate the root calls for")
 	}
+	cpubP256 := ks.DevicePubP256()
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	kRaw, _ := k.PublicKey.Bytes()
+	for name, certP256 := range map[string]string{
+		"from another CA":          must(keystore.SignDeviceCertP256(other.Key, cid, cpubP256)),
+		"for another device":       must(keystore.SignDeviceCertP256(ca.Key, "PH-someoneelse", cpubP256)),
+		"of another P-256 key":     must(keystore.SignDeviceCertP256(ca.Key, cid, base64.StdEncoding.EncodeToString(kRaw))),
+		"the Ed25519 key's for it": cert(ca.Key, cid),
+		"the SM2 key's for it":     goodSM2,
+		"not base64":               "?",
+	} {
+		if ks.InstallDeviceCerts(keystore.DeviceCerts{Cert: cert(ca.Key, cid), CertSM2: goodSM2, CertP256: certP256, Root: ca.Root}) == nil {
+			t.Fatalf("installed a P-256 certificate %s", name)
+		}
+	}
+	// A station that issues no P-256 certificate leaves the device without
+	// the P-256 chain, the one it had included.
+	if err := ks.InstallCert(cert(ca.Key, cid), goodSM2, ca.Root); err != nil {
+		t.Fatal(err)
+	}
+	for _, store := range []*keystore.Store{ks, must(keystore.Open(state))} {
+		if _, err := store.Attest("com.example.a", "n", keystore.AlgP256); err == nil {
+			t.Fatal("attested on a P-256 chain the station did not certify")
+		}
+		if _, err := store.Sign("com.example.a", "p", keystore.AlgP256, "x"); err == nil {
+			t.Fatal("signed on a P-256 chain the station did not certify")
+		}
+		if _, err := store.Attest("com.example.a", "n", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }

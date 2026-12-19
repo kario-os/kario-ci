@@ -192,8 +192,10 @@ static inline int frame_read(const char *path, char *buf, size_t len) {
  * network processes), proc being /proc's place: the GPU when one of them
  * has a DRM device open whose driver counts GPU time for it (the kernel's
  * fdinfo, drm-usage-stats.rst) and that time is not 0; the CPU when none
- * has one open, or none has used it. */
-static inline void frame_gpu_text(char *out, size_t len, const char *proc, int ppid) {
+ * has one open, or none has used it. With dmabuf the frames come in
+ * buffers the web process can only fill on the GPU (gpu.h), so with a
+ * device open the GPU, whatever its driver counts. */
+static inline void frame_gpu_text(char *out, size_t len, const char *proc, int ppid, int dmabuf) {
     char path[1024], why[1024] = "";
     struct {
         int pid;
@@ -277,8 +279,16 @@ static inline void frame_gpu_text(char *out, size_t len, const char *proc, int p
         snprintf(out, len, "composed on: not known (no web process)");
     else if (!devices && why_errno)
         snprintf(out, len, "composed on: not known (%s: %s)", why, strerror(why_errno));
+    else if (!devices && dmabuf)
+        snprintf(out, len, "composed on: not known (frames by DMA-BUF, but no web process has a GPU device open)");
     else if (!devices)
         snprintf(out, len, "composed on the CPU: no web process has a GPU device open");
+    else if (dmabuf && counted)
+        snprintf(out, len, "composed on the GPU (frames by DMA-BUF): %s %d has %s open (%s, %lld ms of GPU time so far)",
+                 first.comm, first.pid, first.target, first.driver, ns / 1000000);
+    else if (dmabuf)
+        snprintf(out, len, "composed on the GPU (frames by DMA-BUF): %s %d has %s open (%s, which counts no GPU time)",
+                 first.comm, first.pid, first.target, first.driver);
     else if (counted && ns > 0)
         snprintf(out, len, "composed on the GPU: %s %d has %s open (%s, %lld ms of GPU time so far)", first.comm,
                  first.pid, first.target, first.driver, ns / 1000000);

@@ -37,24 +37,35 @@ rc=0
 for run in $runs; do
 	if [ "$run" = selftest ]; then
 		# The chat part's cases up to its last require-webview one, each by
-		# the first 12 characters of its name (whole names in hex outgrow
-		# the kernel's 2048-byte command line), as one regular expression
-		# (Go's: only its metacharacters escaped) in hex.
-		only=$(python3 - "$here"/../shell/selftest.script <<-'EOF'
+		# the shortest start of its name that no other case's name has (the
+		# expression is matched against the selftest's, the CTS's and the
+		# fd store check's cases), as one regular expression (Go's: only its
+		# metacharacters escaped) in hex. The kernel keeps 2047 bytes of its
+		# command line and drops the rest silently, and the guest then runs
+		# other cases or all of them (12 characters a case outgrew it,
+		# 2026-12-19): an expression over LIMIT hex characters stops here.
+		only=$(python3 - "$here"/../shell/selftest.script "$here"/../shell/cts.script "$here"/../shell/fdstore.script <<-'EOF'
 			import sys
-			names, part, last = [], None, 0
-			for line in open(sys.argv[1], encoding="utf-8"):
-			    line = line.rstrip("\n")
-			    if line.startswith("#part "):
-			        part = line.split()[1]
-			    elif part == "chat" and line.startswith("== "):
-			        names.append(line[3:])
-			    elif part == "chat" and line.strip() == "require-webview":
-			        last = len(names)
+			LIMIT = 1400
+			names, others, part, last = [], [], None, 0
+			for i, path in enumerate(sys.argv[1:]):
+			    for line in open(path, encoding="utf-8"):
+			        line = line.rstrip("\n")
+			        if line.startswith("#part "):
+			            part = line.split()[1]
+			        elif line.startswith("== "):
+			            (names if i == 0 and part == "chat" else others).append(line[3:])
+			        elif i == 0 and part == "chat" and line.strip() == "require-webview":
+			            last = len(names)
+			others += names[last:]
+			start = lambda n: next((n[:k] for k in range(1, len(n)) if not any(o.startswith(n[:k]) for o in others)), n)
 			quote = lambda n: "".join("\\" + c if c in ".+*?()|[]{}^$\\" else c for c in n)
-			print("|".join("^" + quote(n[:12]) for n in names[:last]).encode().hex())
+			only = "|".join(dict.fromkeys("^" + quote(start(n)) for n in names[:last])).encode().hex()
+			if len(only) > LIMIT:
+			    sys.exit(f"qemu-web.sh: the web cases' expression is {len(only)} hex characters, over {LIMIT}: the kernel would cut it")
+			print(only)
 		EOF
-		)
+		) || exit 2
 		echo "== selftest: the selftest's web cases; log: /work/build/qemu-web-selftest.log"
 		PHONE_SELFTEST_ONLY=$only PHONE_SELFTEST_VMS=1 sh "$here"/qemu-selftest.sh > /work/build/qemu-web-selftest.log 2>&1 || rc=1
 		continue

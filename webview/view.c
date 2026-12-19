@@ -15,7 +15,9 @@
 #include <gst/gst.h>
 #include <wayland-server.h>
 #include <wpe/unstable/fdo-shm.h>
+#include <wpe/unstable/fdo-dmabuf.h>
 
+#include "gpu.h"
 #include "scripts.h"
 
 #define HEADER 32
@@ -26,7 +28,7 @@ static void burst_write(struct view *v) {
     if (v->burst_end)
         g_source_remove(v->burst_end), v->burst_end = 0;
     if (frame_burst_text(&v->burst, text, sizeof text)) {
-        frame_gpu_text(gpu, sizeof gpu, "/proc", getpid());
+        frame_gpu_text(gpu, sizeof gpu, "/proc", getpid(), v->pool != NULL);
         fprintf(stderr, "phone-webview: view %d: %s; %s\n", v->id, text, gpu);
     }
     frame_burst_reset(&v->burst);
@@ -114,7 +116,10 @@ static void complete_frame(struct view *v) {
         g_source_remove(v->frame_done);
     v->frame_done = 0;
     v->waiting = FALSE;
-    wpe_view_backend_exportable_fdo_dispatch_frame_complete(v->exportable);
+    if (v->pool)
+        wpe_view_backend_dmabuf_pool_fdo_dispatch_frame_complete(v->pool);
+    else
+        wpe_view_backend_exportable_fdo_dispatch_frame_complete(v->exportable);
 }
 
 static gboolean frame_due(gpointer data) {
@@ -170,19 +175,13 @@ void view_presented(struct view *v, uint32_t seq) {
         complete_frame(v);
 }
 
-/* A frame from WebKit: XRGB/ARGB little endian into the slot not shown,
- * flip, then the frame number to the shell at once; the frame is complete
- * later (pace_frame). */
-static void on_shm_frame(void *data, struct wpe_fdo_shm_exported_buffer *buf) {
-    struct view *v = data;
-    struct wl_shm_buffer *shm = wpe_fdo_shm_exported_buffer_get_shm_buffer(buf);
-    wl_shm_buffer_begin_access(shm);
-    int bw = wl_shm_buffer_get_width(shm), bh = wl_shm_buffer_get_height(shm), stride = wl_shm_buffer_get_stride(shm);
-    const uint8_t *px = wl_shm_buffer_get_data(shm);
+/* A frame from WebKit, bw x bh XRGB/ARGB little endian, its top row first
+ * (a Wayland buffer's, a pool buffer's too), into the slot not shown,
+ * which it returns. */
+static uint32_t copy_frame(struct view *v, const uint8_t *px, int stride, int bw, int bh) {
     uint32_t latest = __atomic_load_n((uint32_t *)(v->surface + 16), __ATOMIC_ACQUIRE);
     uint32_t next = 1 - (latest & 1);
     uint8_t *slot = v->surface + HEADER + (size_t)next * v->w * v->h * 3;
-    gint64 start = g_get_monotonic_time();
     int cw = bw < v->w ? bw : v->w;
     for (int y = 0; y < v->h; y++) {
         uint8_t *restrict out = slot + (size_t)y * v->w * 3;
@@ -195,13 +194,71 @@ static void on_shm_frame(void *data, struct wpe_fdo_shm_exported_buffer *buf) {
             out[0] = in[2], out[1] = in[1], out[2] = in[0];
         memset(out, 255, (size_t)(v->w - cw) * 3);
     }
+    return next;
+}
+
+static void frame_taken(struct view *v, uint32_t next, int bw, int bh, gint64 start, gint64 copied);
+
+static void on_shm_frame(void *data, struct wpe_fdo_shm_exported_buffer *buf) {
+    struct view *v = data;
+    struct wl_shm_buffer *shm = wpe_fdo_shm_exported_buffer_get_shm_buffer(buf);
+    wl_shm_buffer_begin_access(shm);
+    int bw = wl_shm_buffer_get_width(shm), bh = wl_shm_buffer_get_height(shm), stride = wl_shm_buffer_get_stride(shm);
+    gint64 start = g_get_monotonic_time();
+    uint32_t next = copy_frame(v, wl_shm_buffer_get_data(shm), stride, bw, bh);
     wl_shm_buffer_end_access(shm);
     gint64 copied = g_get_monotonic_time();
-    v->copy_us += copied - start;
     wpe_view_backend_exportable_fdo_dispatch_release_shm_exported_buffer(v->exportable, buf);
+    frame_taken(v, next, bw, bh, start, copied);
+}
+
+/* WPEBackend-fdo's DMA-BUF pool (gpu.h): a buffer for the web process to
+ * draw the view's frames into. */
+static struct wpe_dmabuf_pool_entry *on_pool_entry(void *data) {
+    struct view *v = data;
+    return gpu_buf_new(v, v->buf_w, v->buf_h);
+}
+
+/* A frame the web process drew into a buffer of the pool's: copied out,
+ * the buffer released to it at once. One that cannot be read is let go
+ * of, and paced as if shown. */
+static void on_pool_commit(void *data, struct wpe_dmabuf_pool_entry *e) {
+    struct view *v = data;
+    struct gpu_buf *b = gpu_buf_of(e);
+    int bw, bh;
+    gpu_buf_size(b, &bw, &bh);
+    uint32_t stride, next = 0;
+    void *map;
+    char why[256];
+    gint64 start = g_get_monotonic_time();
+    const uint8_t *px = gpu_buf_map(b, &stride, &map, why, sizeof why);
+    if (px) {
+        next = copy_frame(v, px, (int)stride, bw, bh);
+        gpu_buf_unmap(b, map);
+    } else if (++v->unread <= 3 || v->unread % 100 == 0) {
+        fprintf(stderr, "phone-webview: view %d: a frame not read (%u times): %s\n", v->id, v->unread, why);
+    }
+    gint64 copied = g_get_monotonic_time();
+    if (gpu_buf_alive(b))
+        wpe_view_backend_dmabuf_pool_fdo_dispatch_release_entry(v->pool, e);
+    if (px) {
+        frame_taken(v, next, bw, bh, start, copied);
+        return;
+    }
+    v->waiting = TRUE;
+    pace_frame(v);
+}
+
+/* The frame is in slot next: flip, then the frame number to the shell at
+ * once; the frame is complete later (pace_frame). */
+static void frame_taken(struct view *v, uint32_t next, int bw, int bh, gint64 start, gint64 copied) {
+    v->copy_us += copied - start;
     /* As far as it covers the surface: whole CSS pixels may be taller (css_size). */
     if (++v->seq == 1)
         fprintf(stderr, "phone-webview: view %d: first frame (%dx%d)\n", v->id, MIN(bw, v->w), MIN(bh, v->h));
+    else if ((v->seq == 10 || v->seq == 100 || v->seq % 1000 == 0) && v->pool)
+        fprintf(stderr, "phone-webview: view %d: %u frames, %.1f ms a frame to copy, %u buffers on the GPU\n", v->id, v->seq,
+                v->copy_us / 1e3 / v->seq, v->bufs->len);
     else if (v->seq == 10 || v->seq == 100 || v->seq % 1000 == 0)
         fprintf(stderr, "phone-webview: view %d: %u frames, %.1f ms a frame to copy\n", v->id, v->seq, v->copy_us / 1e3 / v->seq);
     if (frame_burst_frame(&v->burst, copied, copied - start))
@@ -1121,12 +1178,25 @@ struct view *view_new(int id, int w, int h, double scale, WebKitWebContext *ctx,
     v->frame_tokens = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     v->origin = g_strdup("");
     make_surface(v);
-    static const struct wpe_view_backend_exportable_fdo_client client = {.export_shm_buffer = on_shm_frame};
     float fit;
     css_size(w, h, scale, &v->css_w, &v->css_h, &fit);
-    v->exportable = wpe_view_backend_exportable_fdo_create(&client, v, v->css_w, v->css_h);
-    v->backend = wpe_view_backend_exportable_fdo_get_view_backend(v->exportable);
-    WebKitWebViewBackend *vb = webkit_web_view_backend_new(v->backend, (GDestroyNotify)wpe_view_backend_exportable_fdo_destroy, v->exportable);
+    WebKitWebViewBackend *vb;
+    if (gpu_on()) {
+        /* WPEBackend-fdo asks for a buffer without its size: WebKit's, the
+         * CSS size times the scale cut down to whole pixels (css_size). */
+        static const struct wpe_view_backend_dmabuf_pool_fdo_client pool = {.create_entry = on_pool_entry,
+                                                                            .commit_entry = on_pool_commit};
+        v->buf_w = (int)(v->css_w * fit), v->buf_h = (int)(v->css_h * fit);
+        v->bufs = g_ptr_array_new();
+        v->pool = wpe_view_backend_dmabuf_pool_fdo_create(&pool, v, v->css_w, v->css_h);
+        v->backend = wpe_view_backend_dmabuf_pool_fdo_get_view_backend(v->pool);
+        vb = webkit_web_view_backend_new(v->backend, gpu_pool_destroy, v->pool);
+    } else {
+        static const struct wpe_view_backend_exportable_fdo_client client = {.export_shm_buffer = on_shm_frame};
+        v->exportable = wpe_view_backend_exportable_fdo_create(&client, v, v->css_w, v->css_h);
+        v->backend = wpe_view_backend_exportable_fdo_get_view_backend(v->exportable);
+        vb = webkit_web_view_backend_new(v->backend, (GDestroyNotify)wpe_view_backend_exportable_fdo_destroy, v->exportable);
+    }
 
     WebKitUserContentManager *ucm = webkit_user_content_manager_new();
     WebKitUserScript *bridge = webkit_user_script_new(bridge_js, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
@@ -1224,7 +1294,9 @@ void view_free(struct view *v) {
         g_free(v->policies[i].uri), g_free(v->policies[i].header);
     g_signal_handlers_disconnect_by_data(webkit_web_view_get_find_controller(v->web), v);
     g_signal_handlers_disconnect_by_data(v->web, v);
-    g_object_unref(v->web); /* and with it the backend and its exportable */
+    g_object_unref(v->web); /* and with it the backend and its exportable or pool */
+    if (v->bufs)
+        gpu_view_closed(v);
     munmap(v->surface, v->surface_len);
     close(v->surface_fd);
     g_free(v->value);

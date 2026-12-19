@@ -10,13 +10,15 @@ const (
 )
 
 const (
-	// NFCState: the controller, the cards in order and the user's choices.
+	// NFCState: the controller, the cards in order and the user's choices
+	// (NFCStateRes).
 	NFCState = "state"
 	// NFCPolicy is the shell's side of the decision: locked, screen on,
 	// the foreground app, the cards apps declare, the shell's clock.
 	NFCPolicy = "policy"
 	// NFCSet takes ui.NFCSetArgs: the card pack's and Settings' changes,
-	// reading a door card ("read", reader mode) and adding it.
+	// reading a door card ("read", reader mode) and adding it; it answers
+	// NFCStateRes too.
 	NFCSet = "set"
 	// NFCPresent presents one card for a while (the quick card view), ""
 	// stops.
@@ -78,6 +80,16 @@ const (
 	NFCEventTag         = "tag"
 	NFCEventTransaction = "transaction"
 )
+
+// NFCStateRes is the state with its Version, higher in each answer than
+// in every one before it, of this nfcd and of those before it since the
+// boot (the monotonic clock is its floor): each request has a goroutine
+// of its own, so two answers can reach the shell in another order than
+// nfcd worked them out. 0 from an nfcd before versions.
+type NFCStateRes struct {
+	ui.NFCState
+	Version int64 `json:"version,omitempty"`
+}
 
 // NFCReaderArgs: a reader session (Session, from NFCReaderOpen) of App;
 // Seconds, how long NFCReaderWait waits for a card; APDU, a command in

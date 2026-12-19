@@ -29,11 +29,16 @@ light_sensor = "vcnl4000"
 unverified = ["ims", "gnss", "backlight", "keyboard_backlight", "light_sensor", "input.lid", "rtc.offset",
               "usb.host", "usb.vbus_ma", "usb.device", "usb.phy", "wiring.keypad_irq", "wiring.panel_vcc", "wiring.panel_iovcc", "wiring.outer_enable",
               "wiring.outer_vcom", "wiring.lid_gpio", "partitions.part", "firmware.files", "audio", "watchdog.runtime",
-              "watchdog.pretimeout", "watchdog.reboot", "leds.torch"]
+              "watchdog.pretimeout", "watchdog.reboot", "leds.torch", "modem_modes.allowed", "modem_modes.preferred"]
+
+# As qcm6490-ref's: the same module, so LTE first and WCDMA, never 5G NR.
+[modem_modes]
+allowed = ["4g", "3g"]
+preferred = "4g"
 
 # As qcm6490-ref's torch: the PM8350C flash LED in torch mode, which
 # kario-bsp's carrier tree enables (one LED on the first channel at
-# 100 mA, the design's until the schematic), in the pinned pin-ba7192f
+# 100 mA, the design's until the schematic), in the pinned pin-4d202cb
 # (24-sku-framework.md §9.3.1). No notification LED: the outer
 # display shows what it would ([wiring]).
 [leds]
@@ -155,6 +160,7 @@ part = [
     { name = "super", role = "super", size = 8589934592 },
     { name = "system", ab = true, role = "root", super = true, size = 2147483648 },
     { name = "state", role = "state", size = 16777216 },
+    { name = "metadata", role = "reserved", size = 16777216 },
     { name = "userdata", role = "data" },
     { name = "misc", role = "misc" },
     { name = "persist", role = "efs" },

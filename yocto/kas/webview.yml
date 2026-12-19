@@ -25,6 +25,17 @@ local_conf_header:
     # Mesa gets back what phone-qemuarm64.yml's gpu section leaves out, its
     # recipe's defaults for this distribution.
     PACKAGECONFIG:append:pn-mesa = " video-codecs x11 vulkan wayland zink virtio"
+    # Where the GPU does not compose pages (web_gpu off, the GPU path not
+    # starting), Mesa's software rasterizer does: llvmpipe, LLVM's code at
+    # tens of frames a second where softpipe drew one (14 §5), so these
+    # images carry libLLVM and the others not (phone-qemuarm64.yml's gpu
+    # section). gallium-llvm adds llvmpipe to the gallium drivers and
+    # lavapipe to the Vulkan ones, which stays out with the Vulkan loader;
+    # LLVM gets the code generator of the phone's processor alone, the one
+    # llvmpipe compiles for, instead of oe-core's eleven.
+    PACKAGECONFIG:append:pn-mesa = " gallium-llvm"
+    VULKAN_DRIVERS_SWRAST:pn-mesa = ""
+    LLVM_TARGETS_TO_BUILD:pn-llvm = "${@get_clang_host_arch(bb, d)}"
     # Only what a chat page needs plus video: WPE 2.52 image decoders include
     # GStreamer headers unconditionally, and "video" is what pulls GStreamer in.
     # Accessibility, WebRTC, inspector and speech stay off.
@@ -63,9 +74,9 @@ local_conf_header:
   # depend on isomp4) and HLS (AcFun's). H.264 and HEVC
   # are the SoC's video decoder's (venus: stateful V4L2, the good set's
   # video4linux2 with v4l2h264dec and v4l2h265dec), whose nodes the Shell
-  # gives an app's web process (phone-webview-videodec: their group); a
-  # phone without one says it cannot play them, as WebKit then claims no
-  # MP4. AAC is FFmpeg's decoder through gst-libav, the plugin's one element
+  # gives an app's web process (phone-webview-videodec: their group); on a
+  # phone without one WebKit claims neither, and a page asking is told no.
+  # AAC is FFmpeg's decoder through gst-libav, the plugin's one element
   # (gstreamer1.0-libav_%.bbappend). Of the bad set, built with nothing it
   # does not need: the H.264 and H.265 parsers the V4L2 decoders take their
   # stream through (videoparsersbad), HLS (hls, its AES through OpenSSL's

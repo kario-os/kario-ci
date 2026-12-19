@@ -89,10 +89,10 @@ webpeaks() {
 sample() {
 	n=0
 	while [ ! -e /tmp/stress.stop ]; do
-		avail=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+		mem=$(awk '/^MemAvailable:/ { a = $2 } /^SwapFree:/ { s = $2 } END { print a + 0, s + 0 }' /proc/meminfo)
 		some=$(sed -n 's/^some avg10=\([0-9.]*\).*/\1/p' /proc/pressure/memory 2>/dev/null)
 		full=$(sed -n 's/^full avg10=\([0-9.]*\).*/\1/p' /proc/pressure/memory 2>/dev/null)
-		echo "$(cut -d' ' -f1 /proc/uptime) ${avail:-0} ${some:--} ${full:--}"
+		echo "$(cut -d' ' -f1 /proc/uptime) ${mem% *} ${some:--} ${full:--} ${mem#* }"
 		webpeaks >> /tmp/web.peaks
 		# The Shell logs into phone-shell's temporary directory, which goes
 		# when it ends; a second name keeps the log.
@@ -129,10 +129,17 @@ total=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
 min_avail=$(awk 'NR == 1 || $2 < m { m = $2 } END { print m + 0 }' /tmp/mem.log)
 max_some=$(awk '$3 != "-" && $3 + 0 > m { m = $3 + 0 } END { print m + 0 }' /tmp/mem.log)
 max_full=$(awk '$4 != "-" && $4 + 0 > m { m = $4 + 0 } END { print m + 0 }' /tmp/mem.log)
+swap=$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)
+min_swapfree=$(awk 'NR == 1 || $5 < m { m = $5 } END { print m + 0 }' /tmp/mem.log)
+# zram's mm_stat (bytes): its pages' size, compressed, the memory it takes,
+# its limit, the most it took; nothing where it held nothing (phone.zram=0).
+zram=$(awk '$1 + $5 > 0 { printf "%d MB of pages in %d MB of memory (at most %d MB)", $1 / 1048576, $3 / 1048576, $5 / 1048576 }' \
+	/sys/block/zram0/mm_stat 2>/dev/null)
 log=/tmp/stress-shell.log
 [ -e "$log" ] || log=/dev/null
 pages=$(grep -c 'ending the pages of background app' "$log")
 apps=$(grep -c 'ending background app' "$log")
+revived=$(grep -c 'started again from its tombstone' "$log")
 limits=$(grep -c 'killed for its memory limit' "$log")
 renderer=$(grep -c 'renderer restarted:' "$log")
 # A group's counters start again with each new web process tree: the most of
@@ -165,12 +172,19 @@ ok=1
 	echo "rounds: $rounds in $((end - start)) s; script exit code $rc"
 	echo "memory: total $((total / 1024)) MB, lowest available $((min_avail / 1024)) MB"
 	echo "pressure (avg10, %): some up to $max_some, full up to $max_full"
+	if [ "${swap:-0}" -gt 0 ]; then
+		echo "swap: $((swap / 1024)) MB, used up to $(((swap - min_swapfree) / 1024)) MB"
+	else
+		echo "swap: none"
+	fi
+	[ -z "$zram" ] || echo "zram at the end: $zram"
 	if [ "$log" = /dev/null ]; then
 		echo "the Shell's log: not found (no phone-selftest-*/run/shell.log in /tmp while it ran); its counts below are unknown"
 	else
 		echo "the Shell's log: $(wc -l < "$log") lines"
 	fi
 	echo "low-memory killer: $pages background pages and $apps background apps ended"
+	echo "apps started again from their tombstones: $revived"
 	echo "apps killed at their own memory limit: $limits; kernel OOM kills outside them: $oom_system"
 	echo "renderer restarts: $renderer"
 	echo "web process trees, their groups' memory.peak: ${web:-none seen}"
@@ -190,7 +204,7 @@ ok=1
 		sed -n '/^  line [0-9]*:/,/^  processes:/p' /tmp/stress.out
 		tail -60 /tmp/stress.out
 		# Every app and web process started and ended, and why.
-		grep -a -E 'spawned|exited|ended|stopped|killed|tombstone|low memory|memory limit' "$log" | tail -80
+		grep -a -E 'spawned|exited|ended|stopped|killed|tombstone|memory (tight|low)|memory limit' "$log" | tail -80
 		dmesg | grep -A3 'Out of memory' | tail -20
 		# The services behind messages and pushes log to the journal.
 		journalctl -b --no-pager -o short-monotonic -u phone-chatsrv -u phone-pushgw -u phone-pushd 2>&1 | tail -40

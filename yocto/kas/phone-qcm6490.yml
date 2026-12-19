@@ -45,8 +45,8 @@ repos:
   # (meta-kario-qcom).
   kario-bsp:
     url: https://github.com/kario-os/kario-bsp
-    tag: pin-ba7192f
-    commit: "ba7192f1aded80aec66336629e0aff6d19ea301d"
+    tag: pin-4d202cb
+    commit: "4d202cbaee14aa62b35736da7074a3598ebf8b45"
     layers:
       meta-kario-qcom:
       meta-kario-qcm6490:

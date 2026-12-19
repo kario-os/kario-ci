@@ -40,6 +40,85 @@ func TestLowMemory(t *testing.T) {
 	}
 }
 
+// With swap, what compressing the frozen apps would free counts as
+// available, for at most half of each level's share; without it the
+// levels are what they were, and memory pressure counts as before.
+func TestSwapRoomCountsAsAvailable(t *testing.T) {
+	for _, c := range []struct {
+		m    memState
+		want memLevel
+	}{
+		{memState{totalKB: 1000, availKB: 120, psi: -1}, memTight},
+		{memState{totalKB: 1000, availKB: 99, psi: -1}, memLow},
+		{memState{totalKB: 1000, availKB: 120, swapKB: 100, psi: -1}, memFine},
+		{memState{totalKB: 1000, availKB: 80, swapKB: 100, psi: -1}, memFine},
+		{memState{totalKB: 1000, availKB: 70, swapKB: 100, psi: -1}, memTight},
+		{memState{totalKB: 1000, availKB: 60, swapKB: 30, psi: -1}, memLow},
+		{memState{totalKB: 1000, availKB: 40, swapKB: 1000, psi: -1}, memLow},
+		{memState{totalKB: 1000, availKB: 500, swapKB: 500, psi: 25, stalled: 25}, memLow},
+		{memState{totalKB: 1000, availKB: 120, swapKB: 100, psi: 12, stalled: 12}, memTight},
+	} {
+		if got := c.m.level(); got != c.want {
+			t.Errorf("%+v: %v, want %v", c.m, got, c.want)
+		}
+	}
+}
+
+// swapRoom: the frozen groups' anonymous and shared memory (frozen apps',
+// their pages', pages resting without a view), as far as the swap holds
+// it, times what compressing saves: zram's own count once it holds enough.
+// Running groups do not swap, nor does anything without the freezer.
+func TestSwapRoom(t *testing.T) {
+	base := memTempDir(t)
+	for group, mb := range map[string][2]int{"frozen": {100, 20}, "frozen.web": {50, 0}, "idle": {300, 0}, "idle.web": {0, 10},
+		"running": {300, 0}, "running.web": {200, 0}, "gone": {0, 0}, "gone.web": {500, 0}} {
+		d := filepath.Join(base, "app."+group)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		st := "anon " + strconv.Itoa(mb[0]<<20) + "\nfile 999999999\nkernel 4096\nshmem " + strconv.Itoa(mb[1]<<20) + "\n"
+		if err := os.WriteFile(filepath.Join(d, "memory.stat"), []byte(st), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := func(id string, frozen bool) *App {
+		return &App{M: &Manifest{ID: id}, running: true, frozen: frozen, proc: &os.Process{}}
+	}
+	frozen, idle, running, gone := app("frozen", true), app("idle", false), app("running", false), app("gone", true)
+	c := &Core{cg: &cgroups{base: base, feat: cgFeatures{Freezer: true}}, apps: []*App{frozen, idle, running, gone},
+		webprocs: map[string]*webProc{"frozen": {app: frozen}, "idle": {app: idle, resting: true}, "running": {app: running},
+			"gone": {app: gone, ended: true}}}
+	saved := zramStat
+	defer func() { zramStat = saved }()
+	zramStat = filepath.Join(base, "mm_stat")
+	const swappable = 180 << 10 // kB: frozen 120 MB, its pages 50, the resting pages 10
+	if got := c.swapRoom(1 << 30); got != swappable/2 {
+		t.Errorf("no zram count: %d kB, want %d (half of %d)", got, swappable/2, swappable)
+	}
+	if got := c.swapRoom(100 << 10); got != 50<<10 {
+		t.Errorf("swap for 100 MB: %d kB, want %d", got, 50<<10)
+	}
+	if got := c.swapRoom(0); got != 0 {
+		t.Errorf("swap full: %d kB", got)
+	}
+	for stat, want := range map[string]int{"67108864 20000000 16777216 0 16777216 5 0 0 0\n": swappable * 3 / 4,
+		"1048576 100000 200000 0 200000 0 0 0 0\n": swappable / 2} {
+		if err := os.WriteFile(zramStat, []byte(stat), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.swapRoom(1 << 30); got != want {
+			t.Errorf("mm_stat %q: %d kB, want %d", stat, got, want)
+		}
+	}
+	c.cg.feat.Freezer = false
+	if got := c.swapRoom(1 << 30); got != 0 {
+		t.Errorf("without the freezer: %d kB", got)
+	}
+	if got := meminfoKB("MemTotal:  2000 kB\nSwapTotal: 0 kB\nSwapFree:   512 kB\n", "SwapFree:"); got != 512 {
+		t.Errorf("meminfoKB = %d", got)
+	}
+}
+
 func TestLowMemoryVictimOrder(t *testing.T) {
 	mem := map[string]int64{"bg-small": 10, "bg-big": 50, "old-small": 5, "old-big": 90, "recent1": 500, "recent2": 400, "fg": 900}
 	saved := appMemoryOf

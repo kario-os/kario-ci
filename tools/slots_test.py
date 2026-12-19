@@ -1967,7 +1967,7 @@ class StatePartition(unittest.TestCase):
         self.ops, self.kmsg, self.ro = self.at("ops"), self.at("kmsg"), self.at("ro")
         for name, body in STATE_STUBS.items():
             self.write("bin/" + name, "#!/bin/sh\n" + body, 0o755)
-        for name in ("slot-abl", "slot-avb", "slot-choose", "slot-super", "rescue"):
+        for name in ("slot-abl", "slot-avb", "slot-choose", "slot-super", "rescue", "fw-parts"):
             with open(os.path.join(FILES, name)) as f:
                 self.write("lib/" + name, self.kernel(f.read()))
         with open(WIPE) as f:
@@ -2099,6 +2099,66 @@ class StatePartition(unittest.TestCase):
     def slots_on(self, dev):
         """Whether /var/lib/slots is where the partition dev is mounted."""
         return os.path.realpath(self.at("root/var/lib/slots")) == os.path.realpath(dev + ".tree")
+
+    def test_the_6ts_firmware_from_its_own_partitions(self):
+        """The 6T's userdata layout in an image built without the
+        coprocessors' firmware (/etc/phone/firmware.conf, fw-parts,
+        39-oneplus-6t.md §10): once the root file system is mounted, the
+        started slot's vendor, modem and bluetooth partitions read-only,
+        their files linked where the kernel looks first, and /run moved
+        into the root before /dev and switch_root. Slot a's untouched,
+        nothing written on any."""
+        devs = self.disk({"sda17": "userdata", "sda20": "vendor_a", "sda21": "vendor_b", "sde4": "modem_a",
+                          "sde5": "modem_b", "sde6": "bluetooth_a", "sde7": "bluetooth_b"})
+        for name, dev in devs.items():
+            self.ext4(dev, name)
+        root = devs["userdata"] + ".tree"
+        os.makedirs(root + "/sbin")
+        os.symlink("/lib/systemd/systemd", root + "/sbin/init")
+        for d in ("var/lib/slots", "run", "dev"):
+            os.makedirs(os.path.join(root, d))
+        files = {"vendor": {"firmware/a630_zap.mdt": "zap", "firmware/a630_zap.b00": "zap segment",
+                            "firmware/tfa98xx.cnt": "amplifier"},
+                 "modem": {"image/modem.mdt": "modem", "image/modem.b00": "segment"},
+                 "bluetooth": {"image/crnv21.bin": "nvm"}}
+        for part, tree in files.items():
+            for s in "ab":
+                for path, text in tree.items():
+                    self.write(f"{devs[f'{part}_{s}']}.tree/{path}", f"{part}_{s} {text}\n")
+        board = sku.load("boards", "oneplus-fajita")
+        self.write("etc/phone/layout", "layout=userdata\n")
+        self.write("etc/phone/firmware.conf", sku.firmware_conf(board))
+        self.write("sys/module/firmware_class/parameters/path", "")
+        ops, log = self.run_init(sku.partitions_conf(board), "console=ttyMSM0 androidboot.slot_suffix=_b rootwait\n")
+        self.started(ops, log)
+        run, top = self.at("run"), self.at("root")
+        parts, lib = f"{run}/phone-firmware/parts", f"{run}/phone-firmware/lib"
+        ro = "ro,nodev,nosuid,noexec,noload"
+        self.assertEqual([o for o in ops if "phone-firmware" in o or o.startswith(("mount -t tmpfs", "mount --move",
+                                                                                   "switch_root"))],
+                         [f"mount -t tmpfs -o nosuid,nodev,mode=0755,size=20%,nr_inodes=800k tmpfs {run}",
+                          f"mount -t ext4 -o {ro} {devs['vendor_b']} {parts}/vendor_b",
+                          f"mount -t ext4 -o {ro} {devs['modem_b']} {parts}/modem_b",
+                          f"mount -t ext4 -o {ro} {devs['bluetooth_b']} {parts}/bluetooth_b",
+                          f"mount --move {run} {top}/run", f"mount --move /dev {top}/dev", f"switch_root {top} /sbin/init"],
+                         log)
+        for name, text in (("qcom/sdm845/OnePlus/enchilada/a630_zap.mbn", "vendor_b zap\n"),
+                           ("qcom/sdm845/OnePlus/enchilada/a630_zap.b00", "vendor_b zap segment\n"),
+                           ("qcom/sdm845/OnePlus/enchilada/modem.mbn", "modem_b modem\n"),
+                           ("qcom/sdm845/OnePlus/enchilada/modem.b00", "modem_b segment\n"),
+                           ("qca/OnePlus/enchilada/crnv21.bin", "bluetooth_b nvm\n"),
+                           ("tfa98xx.cnt", "vendor_b amplifier\n")):
+            self.assertEqual(self.read(f"{lib}/{name}"), text, name)
+        self.assertEqual(self.read("sys/module/firmware_class/parameters/path"), lib)
+        for p in ("vendor_b", "modem_b", "bluetooth_b"):
+            self.assertIn(f"{parts}/{p}", self.read("ro").splitlines())
+        self.assertIn(f"firmware: vendor_b (ext4, {devs['vendor_b']}) mounted read-only", log)
+        self.assertIn(f"firmware: 8 linked; the kernel looks in {lib} first (firmware_class.path)", log)
+        for part, tree in files.items():
+            for s in "ab":
+                t = devs[f"{part}_{s}"] + ".tree"
+                self.assertEqual(sorted(os.path.relpath(os.path.join(d, n), t) for d, _, ns in os.walk(t) for n in ns),
+                                 sorted(tree), f"{part}_{s}")
 
     def test_backup_mode_mounts_nothing(self):
         """phone.backup=read (fajita-flash.sh backup, 39-oneplus-6t.md §3.5):

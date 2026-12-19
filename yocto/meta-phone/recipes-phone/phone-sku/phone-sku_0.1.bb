@@ -20,8 +20,12 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7ca
 # through the audio HAL with no card to set up (PHONE_SKU_AUDIOD_HAL),
 # gives phone-audiod --hal-call and the bridge's group (20-audio.md §10).
 # boardprobe.json is what phone-boardprobe checks the board against
-# (46-qcm6490-checklist.md §1.5).
-SRC_URI = "file://sku.json file://profile.json file://partitions.conf file://watchdog.conf file://source.txt file://image-date.txt \
+# (46-qcm6490-checklist.md §1.5). firmware.conf, where the board keeps its
+# coprocessors' firmware ([partitions] firmware), goes into the image only
+# when it is built without that firmware (PHONE_FIRMWARE_PARTS = "1"):
+# phone-initramfs then links the phone's own at boot (fw-parts,
+# 39-oneplus-6t.md §10).
+SRC_URI = "file://sku.json file://profile.json file://partitions.conf file://firmware.conf file://watchdog.conf file://source.txt file://image-date.txt \
            file://boardprobe.json \
            ${@'file://overlay.dts' if d.getVar('PHONE_SKU_DTB') else ''} \
            ${@'file://nfcd-netlink.conf' if d.getVar('PHONE_SKU_NFC_NETLINK') == '1' else ''} \
@@ -30,6 +34,7 @@ S = "${UNPACKDIR}"
 
 PHONE_SKU ??= ""
 PHONE_SKU_DTB ??= ""
+PHONE_FIRMWARE_PARTS ??= "0"
 PHONE_SKU_NFC_NETLINK ??= ""
 PHONE_SKU_AUDIOD_HAL ??= ""
 # The bridge and its group (phone-halhost's) for that drop-in.
@@ -113,6 +118,12 @@ do_install() {
     install -m 0644 ${S}/profile.json ${D}${datadir}/phone/profile.d/20-product.json
     install -d ${D}${sysconfdir}/phone
     install -m 0644 ${S}/partitions.conf ${D}${sysconfdir}/phone/partitions.conf
+    if [ "${PHONE_FIRMWARE_PARTS}" = 1 ]; then
+        if [ ! -s ${S}/firmware.conf ]; then
+            bbfatal "PHONE_FIRMWARE_PARTS = \"1\": the board of SKU ${PHONE_SKU} names no partition its firmware is in ([partitions] firmware)"
+        fi
+        install -m 0644 ${S}/firmware.conf ${D}${sysconfdir}/phone/firmware.conf
+    fi
     install -m 0644 ${S}/source.txt ${D}${datadir}/phone/source.txt
     install -m 0644 ${S}/image-date.txt ${D}${datadir}/phone/image-date.txt
     install -m 0644 ${S}/boardprobe.json ${D}${datadir}/phone/boardprobe.json
@@ -141,7 +152,7 @@ do_deploy() {
 addtask deploy after do_install before do_build
 
 PACKAGES =+ "${PN}-partitions"
-FILES:${PN}-partitions = "${sysconfdir}/phone/partitions.conf"
+FILES:${PN}-partitions = "${sysconfdir}/phone/partitions.conf ${sysconfdir}/phone/firmware.conf"
 # Development images only, as phone-fw-boardprobe (yocto/kas/product.yml's
 # BAD_RECOMMENDATIONS).
 PACKAGES =+ "${PN}-boardprobe"

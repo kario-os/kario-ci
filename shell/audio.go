@@ -269,6 +269,9 @@ func (c *Core) audioStream(s audio.Stream) {
 	} else {
 		c.streams[s.ID] = s
 	}
+	if s.Category == audio.Speech {
+		c.a11y.spoke = time.Now()
+	}
 	c.soundChanged(was)
 	if c.onAudio != nil {
 		c.onAudio(s)

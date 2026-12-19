@@ -244,7 +244,7 @@ func (p *app) accountScreen(id string) ui.Screen {
 				n.Subtitle += " · " + tr.T("%d changes not sent yet", b.Pending)
 			}
 			n.Actions = []ui.Action{
-				{ID: "book_off", Label: tr.T("Turn off, keep its contacts"), Key: "f", Primary: true,
+				{ID: "book_off", Label: tr.T("Turn off"), Key: "f", Primary: true,
 					Confirm: tr.T("Stop syncing “%s”? Its contacts stay on the phone as they are, and sync again when it is on.", b.Name)},
 				{ID: "book_off_remove", Label: tr.T("Turn off and remove its contacts"), Key: "x", Group: ui.GroupDanger,
 					Confirm: tr.T("Stop syncing “%s” and take the %d contacts that came from it off the phone? They stay on the server.", b.Name, b.Remote)},
@@ -374,7 +374,7 @@ func (p *app) acctCodeScreen() ui.Screen {
 			sdk.Styled(ui.StyleWarn, tr.T("No Kario account has this address yet.")),
 			sdk.Styled(ui.StyleDim, tr.T("The account keeps your e-mail address and when you agreed, your contacts and calendar, the phones and apps signed in to it (their passwords only as hashes), and the server's log of requests for seven months. You can export it or delete it on the account's page at any time.")))
 		s.Body = append(s.Body, why...)
-		s.Body = append(s.Body, sdk.Button("acct_agree", tr.T("Agree and make the account"), "acct_agree"))
+		s.Body = append(s.Body, sdk.Button("acct_agree", tr.T("Agree"), "acct_agree"))
 	default:
 		s.Body = append(s.Body, user)
 		s.Body = append(s.Body, why...)
@@ -382,10 +382,10 @@ func (p *app) acctCodeScreen() ui.Screen {
 			sdk.Styled(ui.StyleDim, tr.T("A code went to %s; it holds %d minutes.", cs.to, cs.minutes)),
 			ui.Node{Kind: ui.KindInput, ID: "code", Placeholder: tr.T("Code"), Keyboard: ui.KeyboardNumber, Submit: "acct_signin_code", Clear: true},
 			sdk.Button("acct_signin_code", tr.T("Sign in"), "acct_signin_code"),
-			sdk.Button("acct_code", tr.T("Send a new code"), "acct_code"))
+			sdk.Button("acct_code", tr.T("Resend code"), "acct_code"))
 		s.Focus = "code"
 	}
-	s.Body = append(s.Body, ui.Node{Kind: ui.KindItem, ID: "acct-pass", Title: tr.T("Use an app-specific password instead"),
+	s.Body = append(s.Body, ui.Node{Kind: ui.KindItem, ID: "acct-pass", Title: tr.T("Use an app password instead"),
 		Subtitle: tr.T("One made for this phone on the account's page"), Actions: []ui.Action{sdk.Open(tr.T("Open"))}})
 	return s
 }

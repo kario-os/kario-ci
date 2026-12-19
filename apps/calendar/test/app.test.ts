@@ -319,10 +319,10 @@ async function weeklyEvent(): Promise<void> {
   app.expect(zh("Every week"));
   expectEqual(
     app.menu().slice(0, 6),
-    ["Edit this occurrence", "Edit this and following occurrences", "Edit all occurrences", "Delete this occurrence", "Delete this and following occurrences", "Delete all occurrences"].map((m) => zh(m)),
+    ["Edit this one", "Edit this and following occurrences", "Edit all occurrences", "Delete this occurrence", "Delete this and following occurrences", "Delete all occurrences"].map((m) => zh(m)),
     "this one, this and the following, or all",
   );
-  await app.choose(zh("Edit this occurrence"));
+  await app.choose(zh("Edit this one"));
   app.at("edit");
   app.focusOn("title");
   await app.fill("weekly-moved");
@@ -573,7 +573,7 @@ test("an invitation shared to the calendar: organizer and attendees, which one t
   await app.event("open", "share:file:can");
   app.at("message");
   app.expect(zh("Cancelled by the organizer"));
-  await app.choose(zh("Remove from the calendar"));
+  await app.choose(zh("Remove event"));
   expectEqual(JSON.parse(app.storage.events).length, 0, "removed");
 });
 
@@ -752,7 +752,7 @@ test("the user's own event: attendees added and taken out, the invitation and th
   await app.press("at1");
   expectEqual(stored().attendees.map((a) => a.addr), ["mailto:me@kario.test", "mailto:lei@example.com"], "Mei taken out");
   app.expect(zh("Taken out, not told yet: %s", "mei@example.com"));
-  await app.choose(zh("Send the invitation"));
+  await app.choose(zh("Send invite"));
   const req = atob(f.saved.at(-1)!.data).replace(/\r\n /g, "");
   expectEqual(["METHOD:REQUEST", "ORGANIZER:mailto:me@kario.test", "mailto:lei@example.com"].every((l) => req.includes(l)) && !req.includes("mei@") && !req.includes("SCHEDULE-AGENT"), true, req);
   expectEqual(shared.length, 1, "shared");
@@ -801,7 +801,7 @@ test("the account's server schedules: the user is the account's address, invitat
   await app.press("addbtn");
   const sent = sys.pushed.at(-1)?.ics?.replace(/\r\n /g, "") ?? "";
   expectEqual([sent.includes("ORGANIZER:mailto:me@kario.test"), sent.includes("mailto:lei@example.com"), sent.includes("SCHEDULE-AGENT")], [true, true, false], sent);
-  expectEqual(app.menu().includes(zh("Send the invitation")), false, "no file to send");
+  expectEqual(app.menu().includes(zh("Send invite")), false, "no file to send");
   expectEqual(f.saved.length, 0, "nothing saved to Files");
   // The server's copy comes back with the delivery, then with the answer.
   const copy = (lei: string) =>
@@ -869,7 +869,7 @@ test("signing out of an account whose server schedules: the calendar open on an 
     app.focusOn("who");
     await app.fill("lilei@kario.test");
     await app.press("addbtn");
-    expectEqual(app.menu().includes(zh("Send the invitation")), true, link + ": the invitation is a file to send");
+    expectEqual(app.menu().includes(zh("Send invite")), true, link + ": the invitation is a file to send");
   }
 });
 

@@ -3529,18 +3529,43 @@ mod tests {
 
     const PERIOD_MS: u64 = 17;
 
+    /// Held by each live test alone (`timed`), by the tests that load every
+    /// core (`heavy`) together.
+    static LIVE_TESTS: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
     // The live tests run renderers at the panel's pace on real threads: one
-    // at a time, and a crowded machine (a chain beside QEMU) gets three tries
-    // at their bounds; input held back behind a motion fails every try.
+    // at a time and never beside a heavy test, and a crowded machine (a
+    // chain beside QEMU) gets three tries at their bounds; input held back
+    // behind a motion fails every try.
     fn timed(test: fn()) {
-        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let _one = LIVE_TESTS.write().unwrap_or_else(|e| e.into_inner());
         for _ in 0..2 {
             if std::panic::catch_unwind(test).is_ok() {
                 return;
             }
         }
         test();
+    }
+
+    /// Held while a test keeps every core busy for seconds (paint's
+    /// `every_*_fits` tests: scripts/i18n-check.py, then every text
+    /// measured): no live test runs beside it.
+    pub fn heavy() -> std::sync::RwLockReadGuard<'static, ()> {
+        LIVE_TESTS.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    // A live test waits for the heavy tests running beside it to end.
+    #[test]
+    fn a_live_test_waits_for_the_heavy_ones() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static RAN: AtomicBool = AtomicBool::new(false);
+        let held = heavy();
+        let live = std::thread::spawn(|| timed(|| RAN.store(true, Ordering::SeqCst)));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!RAN.load(Ordering::SeqCst), "it ran beside a heavy test");
+        drop(held);
+        live.join().unwrap();
+        assert!(RAN.load(Ordering::SeqCst), "it never ran");
     }
 
     // The Shell's memory level ("memory"): tight or low, the outlines made
@@ -5868,7 +5893,8 @@ mod tests {
     /// The transition r just started, at 30% and 60% of the way: the GPU's
     /// step is the CPU's of the same two pictures (made_for), and unlike
     /// the step without what is behind them (Plan::cpu) where `effect`.
-    /// Its plan.
+    /// Its plan. A live test's bound (`timed`): a frame drawn slower than
+    /// its transition lasts leaves none.
     fn steps_as_on_the_cpu(r: &mut Renderer, what: &str, effect: bool) -> motion::Plan {
         let (w, h, s, fonts) = (r.width, r.height, zoomed(r.scale, &r.current), r.fonts);
         let plan = r.run.as_ref().unwrap_or_else(|| panic!("{w}x{h}: {what}: no transition")).plan;
@@ -5896,6 +5922,10 @@ mod tests {
     // the whole page sliding.
     #[test]
     fn the_wallpaper_moves_less_on_the_gpu_as_on_the_cpu() {
+        timed(the_wallpaper_moves_less_on_the_gpu_as_on_the_cpu_once)
+    }
+
+    fn the_wallpaper_moves_less_on_the_gpu_as_on_the_cpu_once() {
         use base64::Engine as _;
         let Some(fonts) = fonts() else {
             eprintln!("no fonts: skipped");
@@ -5933,6 +5963,10 @@ mod tests {
     // rises over the scrim.
     #[test]
     fn a_menu_rises_over_the_blur_on_the_gpu_as_on_the_cpu() {
+        timed(a_menu_rises_over_the_blur_on_the_gpu_as_on_the_cpu_once)
+    }
+
+    fn a_menu_rises_over_the_blur_on_the_gpu_as_on_the_cpu_once() {
         let Some(fonts) = fonts() else {
             eprintln!("no fonts: skipped");
             return;

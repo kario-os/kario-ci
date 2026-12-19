@@ -6,7 +6,9 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -51,8 +53,9 @@ type fakeBackend struct {
 	salts   [][]byte
 	dev     ed25519.PrivateKey
 	devSM2  *gm.PrivateKey
+	devP256 *ecdsa.PrivateKey
 	n       int
-	app     map[string]any              // blob: ed25519.PrivateKey or *gm.PrivateKey
+	app     map[string]any              // blob: ed25519.PrivateKey, *gm.PrivateKey or *ecdsa.PrivateKey
 	made    map[string]KeyCert          // blob: what NewAppKey made it for
 	push    map[string]*ecdh.PrivateKey // the handle a push key's file holds
 	data    map[string]fakeData         // the handle a data key's file holds
@@ -128,6 +131,15 @@ func (f *fakeBackend) DeviceKey(alg string) ([]byte, bool, error) {
 			}
 		}
 		return f.devSM2.PublicKey.Bytes(), fresh, nil
+	case AlgP256:
+		fresh := f.devP256 == nil
+		if fresh {
+			if f.devP256, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+				return nil, false, err
+			}
+		}
+		pub, err := f.devP256.PublicKey.Bytes()
+		return pub, fresh, err
 	}
 	return nil, false, fmt.Errorf("unknown key algorithm %q", alg)
 }
@@ -135,11 +147,28 @@ func (f *fakeBackend) DeviceKey(alg string) ([]byte, bool, error) {
 func (f *fakeBackend) id() string { return DeviceIDFor(f.dev.Public().(ed25519.PublicKey)) }
 
 func (f *fakeBackend) sign(alg string, msg []byte) (string, error) {
-	if alg == AlgSM2 {
+	switch alg {
+	case AlgSM2:
 		sig, err := gm.Sign(rand.Reader, f.devSM2, gm.DefaultUID, msg)
 		return b64.EncodeToString(sig), err
+	case AlgP256:
+		return fakeSignP256(f.devP256, msg)
 	}
 	return b64.EncodeToString(ed25519.Sign(f.dev, msg)), nil
+}
+
+// fakeSignP256 is r||s over SHA-256(msg), as a TA's TEE_ALG_ECDSA_P256
+// gives it.
+func fakeSignP256(k *ecdsa.PrivateKey, msg []byte) (string, error) {
+	h := sha256.Sum256(msg)
+	r, s, err := ecdsa.Sign(rand.Reader, k, h[:])
+	if err != nil {
+		return "", err
+	}
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	s.FillBytes(sig[32:])
+	return b64.EncodeToString(sig), nil
 }
 
 func (f *fakeBackend) Attest(alg string, st Statement) (AttestSigs, error) {
@@ -163,13 +192,21 @@ func (f *fakeBackend) NewAppKey(alg string, c KeyCert) (AppKey, error) {
 	defer f.mu.Unlock()
 	f.n++
 	k := AppKey{Blob: fmt.Sprintf("fake-app-%d", f.n)}
-	if alg == AlgSM2 {
+	switch alg {
+	case AlgSM2:
 		priv, err := gm.GenerateKey(rand.Reader)
 		if err != nil {
 			return AppKey{}, err
 		}
 		f.app[k.Blob], k.Pub = priv, b64.EncodeToString(priv.PublicKey.Bytes())
-	} else {
+	case AlgP256:
+		priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return AppKey{}, err
+		}
+		pub, _ := priv.PublicKey.Bytes()
+		f.app[k.Blob], k.Pub = priv, b64.EncodeToString(pub)
+	default:
 		pub, priv, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			return AppKey{}, err
@@ -235,6 +272,10 @@ func (f *fakeBackend) SignApp(alg string, k AppKey, c KeyCert, token string, msg
 		if alg == AlgSM2 {
 			sig, err := gm.Sign(rand.Reader, key, gm.DefaultUID, msg)
 			return b64.EncodeToString(sig), err
+		}
+	case *ecdsa.PrivateKey:
+		if alg == AlgP256 {
+			return fakeSignP256(key, msg)
 		}
 	}
 	return "", fmt.Errorf("no %s app key %q", algName(alg), k.Blob)
@@ -544,7 +585,7 @@ func TestStoreOverAFakeBackend(t *testing.T) {
 		t.Fatal(err)
 	}
 	const app, prompt, payload = "com.example.pay", "Pay Morning Light Cafe ¥18.00", `{"amount":1800}`
-	for _, alg := range []string{"", AlgSM2} {
+	for _, alg := range []string{"", AlgSM2, AlgP256} {
 		name := algName(alg)
 		codes, pay, nonce := "codes-"+name, "pay-"+name, "n-"+name
 		p, err := ls.Sign(app, codes, alg, payload)
@@ -767,22 +808,25 @@ func TestStoreOverAFakeBackend(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, devPub, devPubSM2 := ls.CSR()
-	csr := CSR{DeviceID: id, DevicePub: devPub, DevicePubSM2: devPubSM2}
-	if tee, err := ca.CertifySecurity(csr, ui.SecurityTEE); err != nil || ls.InstallCert(tee.Cert, tee.CertSM2, tee.Root) == nil {
+	csr := CSR{DeviceID: id, DevicePub: devPub, DevicePubSM2: devPubSM2, DevicePubP256: ls.DevicePubP256()}
+	if tee, err := ca.CertifySecurity(csr, ui.SecurityTEE); err != nil || ls.InstallDeviceCerts(tee) == nil {
 		t.Errorf("a tee certificate installed beside a backend whose device keys are fake-device: %v", err)
 	}
 	certs, err := ca.Certify(csr)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ls.InstallCert(certs.Cert, certs.CertSM2, certs.Root); err != nil {
+	if teeP256, err := ca.CertifyLevels(csr, Levels{Ed25519: ui.SecuritySoftware, SM2: ui.SecuritySoftware, P256: ui.SecurityTEE}); err != nil || ls.InstallDeviceCerts(teeP256) == nil {
+		t.Errorf("a tee P-256 certificate installed beside a backend whose device keys are fake-device: %v", err)
+	}
+	if err := ls.InstallDeviceCerts(certs); err != nil {
 		t.Fatal(err)
 	}
 	if root, err = LoadRootPub(RootPubPath(dir)); err != nil {
 		t.Fatal(err)
 	}
 
-	for _, name := range []string{"device.key", "device-sm2.key"} {
+	for _, name := range []string{"device.key", "device-sm2.key", "device-p256.key"} {
 		if _, err := os.Stat(filepath.Join(dir, "keystore", name)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("keystore/%s beside a backend that keeps the device keys: %v", name, err)
 		}
@@ -902,6 +946,9 @@ func TestStoreOverAFakeBackend(t *testing.T) {
 	}
 	if p, err := again.Sign(app, "codes-ed25519", "", payload); err != nil || VerifySign(root, p, app, "codes-ed25519", payload) != nil {
 		t.Fatalf("sign after a restart: %v", err)
+	}
+	if p, err := again.Sign(app, "codes-p256", AlgP256, payload); err != nil || VerifySign(root, p, app, "codes-p256", payload) != nil {
+		t.Fatalf("P-256 sign after the CA's certificates and a restart: %v", err)
 	}
 	again.CancelSensor()
 

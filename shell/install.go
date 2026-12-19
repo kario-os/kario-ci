@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kario-os/kario/adscan"
 	"github.com/kario-os/kario/i18n"
 	"github.com/kario-os/kario/keystore"
 	"github.com/kario-os/kario/pkg"
@@ -318,7 +319,8 @@ func permLabels(perms []string, purposes map[string]string) string {
 // takes the loop only for its checks and for what changes in the Shell's
 // memory, so a launch, a second install or an uninstall meanwhile sees
 // the apps as they were before it or after it. A backup copies each app's
-// data among them (backupApp).
+// data among them (backupApp), and a package is scanned for advertising
+// and tracking among them before it is installed (adScan).
 
 // pkgOps runs the package operations; held is the app whose code the one
 // under way is replacing or removing, or whose data it is copying: it
@@ -459,21 +461,71 @@ func (c *Core) installRefused(a *App, file string, err error, reply func(any, er
 
 // autoUpdate installs, without asking, an update that changes nothing the
 // user agreed to (quietUpdate), checked when its turn comes; done hears how
-// it went.
+// it went. One the scan finds anything in is the user's to see
+// (confirmInstall).
 func (c *Core) autoUpdate(a *App, p *pkg.Package, done func(*Manifest, error)) {
-	check := func() (*Manifest, error) {
-		m, err := c.checkPackage(p)
-		if err == nil {
-			err = c.quietUpdate(p, m)
+	c.adScan(p, func(found []adscan.Finding) {
+		if len(found) > 0 {
+			c.log.Printf("%s: %s %s left for the user, the scan found: %s", a.M.ID, p.ID, p.Version, adscan.Summary(found, 5))
+			done(nil, errors.New(ui.ErrNeedsUser))
+			return
 		}
-		return m, err
-	}
-	c.install(p, check, func(m *Manifest, err error) {
-		if err == nil {
-			c.log.Printf("%s: updated %s to %s in the background", a.M.ID, m.ID, p.Version)
+		check := func() (*Manifest, error) {
+			m, err := c.checkPackage(p)
+			if err == nil {
+				err = c.quietUpdate(p, m)
+			}
+			return m, err
 		}
-		done(m, err)
+		c.install(p, check, func(m *Manifest, err error) {
+			if err == nil {
+				c.log.Printf("%s: updated %s to %s in the background", a.M.ID, m.ID, p.Version)
+			}
+			done(m, err)
+		})
 	})
+}
+
+// scanAds finds third-party advertising and tracking in a package's files
+// (tests hold it).
+var scanAds = func(files map[string][]byte) []adscan.Finding { return adscan.Default().Files(files) }
+
+// adScan scans p for third-party advertising and tracking
+// (33-app-guidelines.md §4.3) off the loop, once the package operations
+// queued before it are done: a package at the size limit takes seconds on
+// a phone. done hears what it found, on the loop.
+func (c *Core) adScan(p *pkg.Package, done func([]adscan.Finding)) {
+	c.pkgOp(func(loopStep) {
+		found := scanAds(p.Data)
+		c.Post(func() { done(found) })
+	})
+}
+
+// adsWarning are the install dialog's lines on what the scan found: the
+// entries of the list it matched, and compressed data it could not look
+// into. They only warn: the user may install it all the same.
+func adsWarning(found []adscan.Finding) []string {
+	var entries []string
+	unscanned := false
+	for _, f := range found {
+		switch {
+		case f.Kind == adscan.KindUnscanned:
+			unscanned = true
+		case !slices.Contains(entries, f.Entry):
+			entries = append(entries, f.Entry)
+		}
+	}
+	var out []string
+	if len(entries) > 0 {
+		if len(entries) > 3 {
+			entries = append(entries[:3:3], tr.T("%d more on the list", len(entries)-3))
+		}
+		out = append(out, tr.T("Carries third-party advertising or tracking: %s", strings.Join(entries, tr.T("; "))))
+	}
+	if unscanned {
+		out = append(out, tr.T("Not fully checked for third-party advertising or tracking: it has compressed data the check cannot open"))
+	}
+	return out
 }
 
 // quietUpdate: m is an update that changes nothing the user agreed to: of
@@ -507,7 +559,16 @@ func (c *Core) quietUpdate(p *pkg.Package, m *Manifest) error {
 	return nil
 }
 
+// confirmInstall asks the user, once the scan for advertising and
+// tracking is done, and installs p if they agree.
 func (c *Core) confirmInstall(a *App, p *pkg.Package, m *Manifest, note string, reply func(any, error)) {
+	c.adScan(p, func(found []adscan.Finding) { c.askInstall(a, p, m, note, found, reply) })
+}
+
+func (c *Core) askInstall(a *App, p *pkg.Package, m *Manifest, note string, found []adscan.Finding, reply func(any, error)) {
+	if len(found) > 0 {
+		c.log.Printf("%s: asking about %s %s, in which the scan found: %s", a.M.ID, m.ID, p.Version, adscan.Summary(found, 5))
+	}
 	old := c.appByID(m.ID)
 	ask, done := tr.T("Install “%s” %s%s?\nDeveloper: %s\nSource: %s\nPermissions: %s"), tr.T("Installed “%s”")
 	if old != nil {
@@ -519,6 +580,9 @@ func (c *Core) confirmInstall(a *App, p *pkg.Package, m *Manifest, note string, 
 	}
 	if m.Paid {
 		text += "\n" + tr.T("A paid app, bought with your Kario account")
+	}
+	for _, line := range adsWarning(found) {
+		text += "\n" + line
 	}
 	c.pushOverlay(&confirmOverlay{text: text,
 		onYes: func() {

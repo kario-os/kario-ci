@@ -519,14 +519,24 @@ func (b *broker) dispatchRadios(a *App, m ui.Msg, reply func(any, error)) {
 	case m.Cap == ui.CapBTSet && bt.Enabled != nil:
 		c.airplaneSwitch(m.Cap, *bt.Enabled)
 	case m.Cap == ui.CapBTSet && bt.Phonebook != nil && bt.Address != "":
+		was := c.settings.clone()
 		if c.settings.BTPhonebook == nil {
 			c.settings.BTPhonebook = map[string]bool{}
 		}
 		c.settings.BTPhonebook[bt.Address] = *bt.Phonebook
-		c.saveSettings()
+		if err := c.keepSettings(was); err != nil {
+			reply(nil, err)
+			return
+		}
 	case m.Cap == ui.CapBTForget && c.settings.BTPhonebook != nil:
+		// Not unpaired while the access stays on the flash: paired again,
+		// the device would have it without asking.
+		was := c.settings.clone()
 		delete(c.settings.BTPhonebook, bt.Address)
-		c.saveSettings()
+		if err := c.keepSettings(was); err != nil {
+			reply(nil, err)
+			return
+		}
 	case m.Cap == ui.CapWifiSet && w.Metered != "":
 		if w.SSID == "" {
 			reply(nil, errors.New("wifi.set's metered needs the network's ssid"))
@@ -537,7 +547,7 @@ func (b *broker) dispatchRadios(a *App, m ui.Msg, reply func(any, error)) {
 			return
 		}
 	case m.Cap == ui.CapWifiForget && c.settings.WifiMetered[w.SSID] != "":
-		_ = c.setMetered(w.SSID, ui.MeteredAuto)
+		c.forgetMetered(w.SSID)
 	}
 	// switched: the user's switch outside airplane mode, kept once the
 	// radio has followed it.

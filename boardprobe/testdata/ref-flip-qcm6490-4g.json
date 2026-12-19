@@ -619,6 +619,8 @@
     "watchdog.runtime",
     "watchdog.pretimeout",
     "watchdog.reboot",
-    "leds.torch"
+    "leds.torch",
+    "modem_modes.allowed",
+    "modem_modes.preferred"
   ]
 }

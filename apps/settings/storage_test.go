@@ -203,3 +203,50 @@ func TestNotKeptStorageFull(t *testing.T) {
 		t.Errorf("toasts %q, want %q", r.toasts, want)
 	}
 }
+
+// A Wi-Fi network's metered choice, a Bluetooth device's access to the
+// contacts and its unpairing the system did not keep for want of space
+// (the Shell's settings not written) have the system say so, as a setting
+// does: its sentence, nothing more once its dialog said it; the page shows
+// the radios' state again. Another refusal says why, as before. Before,
+// the raw error.
+func TestRadioChoiceNotKeptStorageFull(t *testing.T) {
+	const said = "Storage full: only 30.0 MB free of 16.00 GB. Free some space in Settings › My device › Storage and try again."
+	const full = "write /var/lib/phone/shell/.settings.json.1.tmp: no space left on device"
+	r := newBackupPagesRig(t)
+	// until answers what the pages ask for their state up to capName.
+	until := func(capName string) ui.Msg {
+		t.Helper()
+		for end := time.After(3 * time.Second); ; {
+			select {
+			case m := <-r.asked:
+				if m.Cap == capName {
+					return m
+				}
+				r.answer(m, map[string]any{}, "")
+			case <-end:
+				t.Fatalf("no %s asked for", capName)
+			}
+		}
+	}
+	refused := func(e sdk.ActionEvent, capName, why string, told *ui.StorageFullRes) {
+		t.Helper()
+		r.act(e)
+		r.answer(until(capName), nil, why)
+		if told != nil {
+			r.answer(until(ui.CapStorageFull), *told, "")
+		}
+		r.answer(until(ui.CapWifiState), ui.WifiState{}, "")
+	}
+	const car = "dev:02:4B:41:52:49:01"
+	refused(sdk.ActionEvent{Screen: "wifi", Node: "net:Kario-Guest", Action: "metered"}, ui.CapWifiSet, full, &ui.StorageFullRes{Text: said})
+	refused(sdk.ActionEvent{Screen: "bt", Node: car, Action: "phonebook"}, ui.CapBTSet, full, &ui.StorageFullRes{Shown: true, Text: said})
+	refused(sdk.ActionEvent{Screen: "bt", Node: car, Action: "forget"}, ui.CapBTForget, full, &ui.StorageFullRes{Text: said})
+	refused(sdk.ActionEvent{Screen: "bt", Node: car, Action: "forget"}, ui.CapBTForget, "phone-bluetoothd unavailable", nil)
+	r.wait("the refusals told", func() bool { return len(r.toasts) == 3 })
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if want := []string{said, said, "phone-bluetoothd unavailable"}; !slices.Equal(r.toasts, want) {
+		t.Errorf("toasts %q, want %q", r.toasts, want)
+	}
+}

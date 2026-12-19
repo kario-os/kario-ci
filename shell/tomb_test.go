@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,7 +15,8 @@ import (
 // typing back, the old pages stop showing at the first new one, and a day
 // later nothing is restored.
 func TestTombstones(t *testing.T) {
-	c := &Core{log: log.New(io.Discard, "", 0)}
+	logged := &strings.Builder{}
+	c := &Core{log: log.New(logged, "", 0)}
 	page := ui.Screen{ID: "chat:zs", Body: []ui.Node{{Kind: ui.KindInput, ID: "compose"}, {Kind: ui.KindButton, ID: "send"}}}
 	a := &App{M: &Manifest{ID: "com.example.chat"}}
 	a.stack = []*View{newView(ui.Screen{ID: "list"}), newView(page)}
@@ -36,6 +38,10 @@ func TestTombstones(t *testing.T) {
 	if got := string(c.exhume(a)); got != `{"open":"zs"}` || !a.stale || len(a.stack) != 2 {
 		t.Fatalf("exhumed %q, stale %v, %d pages", got, a.stale, len(a.stack))
 	}
+	// The stress and soak runs count these lines (apps not kept warm).
+	if n := strings.Count(logged.String(), "com.example.chat: started again from its tombstone"); n != 1 {
+		t.Fatalf("%d revivals logged, want 1; log:\n%s", n, logged)
+	}
 	a.stack = []*View{a.page(ui.Screen{ID: "list"})}
 	if a.stale {
 		t.Fatal("the old pages still show after the first new one")
@@ -48,6 +54,9 @@ func TestTombstones(t *testing.T) {
 	a.tomb = &tombstone{state: json.RawMessage(`{}`), views: []*View{newView(page)}, at: c.now().Add(-tombKeep - time.Minute)}
 	if c.exhume(a) != nil || a.tomb != nil {
 		t.Fatal("a day-old tombstone came back")
+	}
+	if n := strings.Count(logged.String(), "started again from its tombstone"); n != 1 {
+		t.Fatalf("a day-old tombstone logged as a revival; log:\n%s", logged)
 	}
 }
 

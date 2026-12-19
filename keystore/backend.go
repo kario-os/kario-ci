@@ -27,8 +27,9 @@ type Backend interface {
 	// backend's TA may hold one chain's and not the other's.
 	DeviceLevel(alg string) string
 	// DeviceKey is the public half of the device key of an algorithm's
-	// chain (Ed25519 "", or AlgSM2: the point's bytes), made when there is
-	// none (fresh). The device's ID is DeviceIDFor the Ed25519 one.
+	// chain (Ed25519 "", or AlgSM2 or AlgP256: the point's bytes, P-256's
+	// uncompressed), made when there is none (fresh). The device's ID is
+	// DeviceIDFor the Ed25519 one.
 	DeviceKey(alg string) (pub []byte, fresh bool, err error)
 	// Attest signs st with the device key of alg's chain, under the
 	// device's own ID; for ProvisionApp, ProvisionMsg naming its own two

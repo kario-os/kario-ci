@@ -363,7 +363,7 @@ func locationPermRow(e ui.PermEntry, sub string, actions []ui.Action) (string, [
 	case ui.PermLocationBackground:
 		return sub, []ui.Action{
 			{ID: "granted", Label: tr.T("Allow all the time"), Key: "a"},
-			{ID: "denied", Label: tr.T("Only while in use"), Key: "d", Primary: true},
+			{ID: "denied", Label: tr.T("While in use"), Key: "d", Primary: true},
 		}
 	}
 	return sub, actions

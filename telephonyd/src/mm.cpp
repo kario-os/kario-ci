@@ -215,6 +215,11 @@ int read_value(sd_bus_message* m, const char* sig, MmModem::Prop& out) {
         if ((r = sd_bus_message_read(m, "(ub)", &q, &recent)) > 0) out = static_cast<long long>(q);
         return r;
     }
+    if (s == "(uu)") {
+        std::uint32_t a = 0, b = 0;
+        if ((r = sd_bus_message_read(m, "(uu)", &a, &b)) > 0) out = MmModem::Pairs{{a, b}};
+        return r;
+    }
     if (s == "a(su)") {
         MmModem::Ints ports;
         if ((r = sd_bus_message_enter_container(m, 'a', "(su)")) < 0) return r;
@@ -312,12 +317,12 @@ int MmModem::on_signal(sd_bus_message* m, void* self, sd_bus_error*) {
 }
 
 MmModem::MmModem(Loop& loop, Events events, std::string ims_status, std::chrono::milliseconds modem_grace,
-                 std::string sim_phonebook, std::string emergency_file, std::string uicc_socket)
+                 std::string sim_phonebook, std::string emergency_file, std::string uicc_socket, std::optional<mm::Modes> modes)
     : loop_(loop), ev_(std::move(events)), modem_grace_(modem_grace), ims_program_(std::move(ims_status)),
       book_program_(std::move(sim_phonebook)), emergency_file_(std::move(emergency_file)),
       uicc_(loop, std::move(uicc_socket), [this] {
           if (ev_.uicc) ev_.uicc();
-      }) {}
+      }), modes_(modes) {}
 
 MmModem::~MmModem() {
     if (!bus_) return;
@@ -465,7 +470,13 @@ void MmModem::apply(const std::string& iface, const Props& p, bool initial) {
     Device& d = *modem_;
     if (iface == kModem) {
         d.state = num(p, "State", d.state);
-        if (d.state < mm::ModemEnabled) terse_ = false;
+        if (d.state < mm::ModemEnabled) {
+            terse_ = false;
+            d.modes_asked = false;
+        }
+        if (auto it = p.find("CurrentModes"); it != p.end())
+            if (auto* m = std::get_if<Pairs>(&it->second); m && m->size() == 1)
+                d.modes = mm::Modes{static_cast<std::uint32_t>(m->front().first), static_cast<std::uint32_t>(m->front().second)};
         d.quality = num(p, "SignalQuality", d.quality);
         d.access = num(p, "AccessTechnologies", d.access);
         if (auto* own = list(p, "OwnNumbers")) d.own = *own;
@@ -1320,6 +1331,7 @@ void MmModem::network_time(std::string_view iso) {
 void MmModem::publish() {
     follow_ims();
     follow_quiet();
+    follow_modes();
     follow_stages();
     follow_cells();
     if (lost_ && settled()) end_hold();
@@ -1490,6 +1502,24 @@ void MmModem::follow_quiet() {
         return;
     }
     terse_ = quiet_;
+}
+
+void MmModem::follow_modes() {
+    if (!modes_ || !modem_) return;
+    Device& d = *modem_;
+    if (d.modes_asked || d.state < mm::ModemEnabled || d.disabling || d.sim_left || d.calls_reading > 0 || !calls_.empty() || !sos_.empty())
+        return;
+    d.modes_asked = true;
+    mm::Modes want = *modes_;
+    std::string path = d.path, was = d.modes ? mm::modes_text(*d.modes) : "unknown";
+    bool same = d.modes == want;
+    invoke(path, kModem, "SetCurrentModes", [want](sd_bus_message* m) { return sd_bus_message_append(m, "(uu)", want.allowed, want.preferred); },
+           [this, path, want, was, same](sd_bus_message*, const sd_bus_error* e) {
+               if (!modem_ || modem_->path != path) return;
+               if (e) warn(std::format("cannot set the modem's modes to {}: {}; it keeps {}", mm::modes_text(want), err_text(e), was));
+               else std::println("phone-telephonyd: the modem's modes: {} ({})", mm::modes_text(want), same ? "as they were" : "were " + was);
+               std::fflush(stdout);
+           }, kNetworkTimeout);
 }
 
 void MmModem::find_mm_pid() {
@@ -1723,33 +1753,43 @@ MmModem::Tracked* MmModem::find(std::string_view id) {
 }
 
 void MmModem::fetch_call(const std::string& path) {
-    invoke(path, kProps, "GetAll", iface_arg(kCall), [this, path](sd_bus_message* m, const sd_bus_error* e) {
-        if (e) warn(std::format("a new call {}: cannot read it: {}", path, err_text(e)));
-        if (e || !modem_ || by_path_.contains(path)) return;
-        Props p;
-        if (int r = read_props(m, p); r < 0) {
-            warn(std::format("a new call {}: cannot read it: {}", path, std::strerror(-r)));
-            return;
-        }
-        long long state = num(p, "State");
-        if (state == mm::CallTerminated) {
-            invoke(modem_->path, kVoice, "DeleteCall", object_arg(path), logged("deleting an ended call"));
-            return;
-        }
-        std::string shown = mm::call_state(state);
-        if (shown.empty()) return;
-        const std::string* number = text(p, "Number");
-        std::string id = std::format("c{}", ++next_call_);
-        Tracked& t = calls_[id] = Tracked{
-            .call = Call{.id = id, .number = number ? *number : "", .dir = num(p, "Direction") == mm::DirIncoming ? "in" : "out",
-                         .state = shown, .started = unix_now()},
-            .path = path,
-            .began = loop_.now()};
-        if (shown == "active" || shown == "held") t.call.connected = t.call.started;
-        by_path_[path] = id;
-        say(t.call);
-        emit(t.call);
+    std::string modem = modem_ ? modem_->path : "";
+    if (modem_) ++modem_->calls_reading;
+    invoke(path, kProps, "GetAll", iface_arg(kCall), [this, path, modem](sd_bus_message* m, const sd_bus_error* e) {
+        take_call(path, m, e);
+        // The next ModemManager's modem may have the path of the one that
+        // asked: never counted below none.
+        if (!modem_ || modem_->path != modem || modem_->calls_reading <= 0) return;
+        if (--modem_->calls_reading == 0) follow_modes();
     });
+}
+
+void MmModem::take_call(const std::string& path, sd_bus_message* m, const sd_bus_error* e) {
+    if (e) warn(std::format("a new call {}: cannot read it: {}", path, err_text(e)));
+    if (e || !modem_ || by_path_.contains(path)) return;
+    Props p;
+    if (int r = read_props(m, p); r < 0) {
+        warn(std::format("a new call {}: cannot read it: {}", path, std::strerror(-r)));
+        return;
+    }
+    long long state = num(p, "State");
+    if (state == mm::CallTerminated) {
+        invoke(modem_->path, kVoice, "DeleteCall", object_arg(path), logged("deleting an ended call"));
+        return;
+    }
+    std::string shown = mm::call_state(state);
+    if (shown.empty()) return;
+    const std::string* number = text(p, "Number");
+    std::string id = std::format("c{}", ++next_call_);
+    Tracked& t = calls_[id] = Tracked{
+        .call = Call{.id = id, .number = number ? *number : "", .dir = num(p, "Direction") == mm::DirIncoming ? "in" : "out",
+                     .state = shown, .started = unix_now()},
+        .path = path,
+        .began = loop_.now()};
+    if (shown == "active" || shown == "held") t.call.connected = t.call.started;
+    by_path_[path] = id;
+    say(t.call);
+    emit(t.call);
 }
 
 void MmModem::end(std::string id, const std::string& reason, bool delete_on_modem, const std::string& error, const char* cause) {
@@ -1780,8 +1820,11 @@ void MmModem::end(std::string id, const std::string& reason, bool delete_on_mode
     emit(t.call);
     if (delete_on_modem && modem_ && !t.path.empty())
         invoke(modem_->path, kVoice, "DeleteCall", object_arg(t.path), logged("deleting an ended call"));
-    // An attach APN the call held back.
-    if (modem_ && calls_.empty()) maybe_attach();
+    // An attach APN or the board's modes the call held back.
+    if (modem_ && calls_.empty()) {
+        maybe_attach();
+        follow_modes();
+    }
     // Not from here: room_for_sos ends calls ModemManager has not made yet.
     if (!sos_.empty()) loop_.after(0ms, [this] { maybe_place_sos(); });
 }

@@ -2,12 +2,12 @@
 // keys never leave this service; apps receive signatures and certificate
 // chains that a relying server can verify against the manufacturer root.
 //
-// Prototype simplifications (production in parentheses): Ed25519 (SM2 and
-// ECDSA P-256), files under the state dir in the software backend (a TEE's
-// trusted application behind the same Backend), a root key generated on
-// first boot (offline manufacturer HSM, device cert provisioned at the
-// factory), PIN checked here (checked inside the TEE with the PIN entered
-// through the trusted UI path).
+// Prototype simplifications (production in parentheses): files under the
+// state dir in the software backend (a TEE's trusted application behind
+// the same Backend), a root key generated on first boot (offline
+// manufacturer HSM, device cert provisioned at the factory), PIN checked
+// here (checked inside the TEE with the PIN entered through the trusted UI
+// path).
 package keystore
 
 import (
@@ -145,6 +145,10 @@ type Store struct {
 	// certifier's SM2 root (empty if the factory issued none).
 	devPubSM2  string
 	devCertSM2 string
+	// The P-256 chain: the device's P-256 key and its certificate from the
+	// certifier's Ed25519 root (empty if the factory issued none).
+	devPubP256  string
+	devCertP256 string
 	// lk: the lock-screen PIN and the fingerprints (lock.go, biometric.go);
 	// pa: minor mode's parental PIN (parent.go); py: the payment PIN
 	// (paypin.go), under mu.
@@ -262,12 +266,20 @@ func OpenWith(stateDir string, be Backend) (*Store, error) {
 		return nil, err
 	}
 	s.devPubSM2 = b64.EncodeToString(pubSM2)
+	pubP256, _, err := be.DeviceKey(AlgP256)
+	if err != nil {
+		return nil, err
+	}
+	s.devPubP256 = b64.EncodeToString(pubP256)
 	if raw, err := os.ReadFile(deviceCertPath(stateDir)); err == nil {
 		// Provisioned at the factory: the certifier's roots signed this
 		// device's certificates (InstallCert).
 		s.devCert = string(trim(raw))
 		if raw, err := os.ReadFile(deviceCertSM2Path(stateDir)); err == nil {
 			s.devCertSM2 = string(trim(raw))
+		}
+		if raw, err := os.ReadFile(deviceCertP256Path(stateDir)); err == nil {
+			s.devCertP256 = string(trim(raw))
 		}
 	} else if err := s.certifyHere(); err != nil {
 		return nil, err
@@ -411,7 +423,10 @@ func (s *Store) certifyHere() error {
 	if s.devCert, err = SignDeviceCert(root, s.deviceID, s.devPub); err != nil {
 		return err
 	}
-	s.devCertSM2, err = SignDeviceCertSM2(rootSM2, s.deviceID, s.devPubSM2)
+	if s.devCertSM2, err = SignDeviceCertSM2(rootSM2, s.deviceID, s.devPubSM2); err != nil {
+		return err
+	}
+	s.devCertP256, err = SignDeviceCertP256(root, s.deviceID, s.devPubP256)
 	return err
 }
 
@@ -419,6 +434,30 @@ func deviceCertPath(stateDir string) string { return filepath.Join(stateDir, "fa
 
 func deviceCertSM2Path(stateDir string) string {
 	return filepath.Join(stateDir, "factory", "device-sm2.cert")
+}
+
+func deviceCertP256Path(stateDir string) string {
+	return filepath.Join(stateDir, "factory", "device-p256.cert")
+}
+
+// SignDeviceCertP256 is SignDeviceCert for the device's P-256 key: the same
+// Ed25519 CA signs it (DeviceCertMsgP256).
+func SignDeviceCertP256(ca crypto.Signer, deviceID, devicePub string) (string, error) {
+	return SignDeviceCertP256Security(ca, deviceID, devicePub, ui.SecuritySoftware)
+}
+
+// SignDeviceCertP256Security is SignDeviceCertSecurity for the device's
+// P-256 key, signed by the same Ed25519 CA.
+func SignDeviceCertP256Security(ca crypto.Signer, deviceID, devicePub, security string) (string, error) {
+	prefix, err := deviceCertPrefix(security)
+	if err != nil {
+		return "", err
+	}
+	sig, _, err := keyset.Sign(ca, deviceCertMsg(AlgP256, deviceID, devicePub, security))
+	if err != nil {
+		return "", fmt.Errorf("the certifier's CA: %w", err)
+	}
+	return prefix + b64.EncodeToString(sig), nil
 }
 
 // SignDeviceCertSM2 is SignDeviceCert for the device's SM2 key.
@@ -472,6 +511,10 @@ func (s *Store) CSR() (deviceID, devicePub, devicePubSM2 string) {
 	return s.deviceID, s.devPub, s.devPubSM2
 }
 
+// DevicePubP256 is the device's P-256 public key, which the CSR carries
+// beside CSR's.
+func (s *Store) DevicePubP256() string { return s.devPubP256 }
+
 // InstallCert installs the certificates the certifier's CA issued for this
 // device, with that CA's roots (root.pub text), after checking that they
 // certify this very device, and with its keys no safer than this keystore
@@ -479,16 +522,29 @@ func (s *Store) CSR() (deviceID, devicePub, devicePubSM2 string) {
 // required. The development roots, if any, are deleted. App keys stay
 // valid: they are certified by the device keys, which do not change.
 func (s *Store) InstallCert(cert, certSM2, rootsText string) error {
-	roots, err := ParseRoots(rootsText)
+	return s.InstallDeviceCerts(DeviceCerts{Cert: cert, CertSM2: certSM2, Root: rootsText})
+}
+
+// InstallDeviceCerts is InstallCert with the P-256 certificate too, checked
+// as the others when there is one. Without one the device has no P-256
+// chain: it signs and attests with P-256 no more, until a station
+// certifies the key.
+func (s *Store) InstallDeviceCerts(c DeviceCerts) error {
+	roots, err := ParseRoots(c.Root)
 	if err != nil {
 		return err
 	}
 	id, pub, pubSM2 := s.CSR()
-	if err := s.checkCertSecurity(roots, "", id, pub, cert); err != nil {
+	if err := s.checkCertSecurity(roots, "", id, pub, c.Cert); err != nil {
 		return err
 	}
-	if roots.SM2 != nil || certSM2 != "" {
-		if err := s.checkCertSecurity(roots, AlgSM2, id, pubSM2, certSM2); err != nil {
+	if roots.SM2 != nil || c.CertSM2 != "" {
+		if err := s.checkCertSecurity(roots, AlgSM2, id, pubSM2, c.CertSM2); err != nil {
+			return err
+		}
+	}
+	if c.CertP256 != "" {
+		if err := s.checkCertSecurity(roots, AlgP256, id, s.devPubP256, c.CertP256); err != nil {
 			return err
 		}
 	}
@@ -497,20 +553,27 @@ func (s *Store) InstallCert(cert, certSM2, rootsText string) error {
 	if err := statefile.Write(RootPubPath(s.dir), []byte(roots.String()), 0o644); err != nil {
 		return err
 	}
-	if err := statefile.Write(deviceCertPath(s.dir), []byte(cert+"\n"), 0o644); err != nil {
+	if err := statefile.Write(deviceCertPath(s.dir), []byte(c.Cert+"\n"), 0o644); err != nil {
 		return err
 	}
-	if certSM2 != "" {
-		if err := statefile.Write(deviceCertSM2Path(s.dir), []byte(certSM2+"\n"), 0o644); err != nil {
+	if c.CertSM2 != "" {
+		if err := statefile.Write(deviceCertSM2Path(s.dir), []byte(c.CertSM2+"\n"), 0o644); err != nil {
 			return err
 		}
+	}
+	if c.CertP256 != "" {
+		if err := statefile.Write(deviceCertP256Path(s.dir), []byte(c.CertP256+"\n"), 0o644); err != nil {
+			return err
+		}
+	} else if err := os.Remove(deviceCertP256Path(s.dir)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	for _, k := range []string{"root.key", "root-sm2.key"} {
 		if err := os.Remove(filepath.Join(s.dir, "factory", k)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	s.devCert, s.devCertSM2 = cert, certSM2
+	s.devCert, s.devCertSM2, s.devCertP256 = c.Cert, c.CertSM2, c.CertP256
 	return nil
 }
 
@@ -685,9 +748,17 @@ func (s *Store) Counter(name string, inc bool) (uint64, error) {
 	return s.be.Counter(name, inc)
 }
 
+// checkAlg refuses an algorithm the keystore has no chain of.
+func checkAlg(alg string) error {
+	if alg != "" && alg != AlgSM2 && alg != AlgP256 {
+		return fmt.Errorf("unknown key algorithm %q", alg)
+	}
+	return nil
+}
+
 func (s *Store) key(app, alias string, userAuth bool, alg string) (*appKey, error) {
-	if alg != "" && alg != AlgSM2 {
-		return nil, fmt.Errorf("unknown key algorithm %q", alg)
+	if err := checkAlg(alg); err != nil {
+		return nil, err
 	}
 	dir, err := s.keyDir(app)
 	if err != nil {
@@ -728,8 +799,8 @@ func (s *Store) key(app, alias string, userAuth bool, alg string) (*appKey, erro
 // the device key of that algorithm's chain; Priv is the backend's blob.
 func (s *Store) newKey(alg string, c KeyCert) (appKey, error) {
 	k := appKey{Alg: alg}
-	if alg == AlgSM2 && s.devCertSM2 == "" {
-		return k, errors.New("this device has no SM2 certificate")
+	if _, cert := s.deviceChain(alg); alg != "" && cert == "" {
+		return k, noChainCert(alg)
 	}
 	made, err := s.be.NewAppKey(alg, c)
 	if err != nil {
@@ -806,11 +877,14 @@ func (s *Store) pushPath(app string) (string, error) {
 // proof has the backend sign digest with k, the app's key alias, a key that
 // needs the user on token (Backend.SignApp).
 func (s *Store) proof(app, alias string, k *appKey, digest, token string) (*ui.KeyProof, error) {
+	devPub, devCert := s.deviceChain(k.Alg)
+	if k.Alg == AlgP256 && devCert == "" {
+		return nil, noChainCert(k.Alg)
+	}
 	sig, err := s.be.SignApp(k.Alg, AppKey{Blob: k.Priv, Pub: k.Pub, Cert: k.Cert}, KeyCert{App: app, Alias: alias, UserAuth: k.UserAuth, Bio: k.Bio}, token, []byte(digest))
 	if err != nil {
 		return nil, err
 	}
-	devPub, devCert := s.deviceChain(k.Alg)
 	return &ui.KeyProof{
 		Alg: k.Alg, Digest: digest, Sig: sig,
 		AppID: app, KeyAlias: alias, AppPub: k.Pub, AppKeyCert: k.Cert, UserAuth: k.UserAuth, Bio: k.Bio,
@@ -832,10 +906,22 @@ func (s *Store) proofSecurity(devCert string) string {
 
 // deviceChain is the device key and certificate of an algorithm's chain.
 func (s *Store) deviceChain(alg string) (pub, cert string) {
-	if alg == AlgSM2 {
+	switch alg {
+	case AlgSM2:
 		return s.devPubSM2, s.devCertSM2
+	case AlgP256:
+		return s.devPubP256, s.devCertP256
 	}
 	return s.devPub, s.devCert
+}
+
+// noChainCert: the device has no certificate on alg's chain (the factory
+// issued none).
+func noChainCert(alg string) error {
+	if alg == AlgP256 {
+		return errors.New("this device has no P-256 certificate")
+	}
+	return errors.New("this device has no SM2 certificate")
 }
 
 // Sign signs with an app-scoped key that does not require user presence
@@ -886,8 +972,8 @@ func (s *Store) Confirm(app, alias, alg, prompt, payload, pin string) (*ui.KeyPr
 }
 
 // Attest vouches for the device and its boot state to the app's server, on
-// the Ed25519 chain or (alg "sm2") the SM2 one, with no risk signals (the
-// factory station's attestation); AttestEnv adds them.
+// the Ed25519 chain or (alg "sm2", "p256") the SM2 or P-256 one, with no
+// risk signals (the factory station's attestation); AttestEnv adds them.
 func (s *Store) Attest(app, nonce, alg string) (*ui.Attestation, error) {
 	return s.attest(app, nonce, alg, nil)
 }
@@ -916,8 +1002,8 @@ func (s *Store) attest(app, nonce, alg string, signals *ui.AttestSignals) (*ui.A
 	if err := CheckAttest(app, nonce); err != nil {
 		return nil, err
 	}
-	if alg != "" && alg != AlgSM2 {
-		return nil, fmt.Errorf("unknown key algorithm %q", alg)
+	if err := checkAlg(alg); err != nil {
+		return nil, err
 	}
 	unlocked := s.Unlocked()
 	s.mu.Lock()
@@ -927,8 +1013,8 @@ func (s *Store) attest(app, nonce, alg string, signals *ui.AttestSignals) (*ui.A
 		boot = BootUnlocked
 	}
 	pub, cert := s.deviceChain(alg)
-	if alg == AlgSM2 && cert == "" {
-		return nil, errors.New("this device has no SM2 certificate")
+	if alg != "" && cert == "" {
+		return nil, noChainCert(alg)
 	}
 	sigs, err := s.be.Attest(alg, Statement{App: app, Nonce: nonce, Boot: boot, Signals: signals})
 	if err != nil {

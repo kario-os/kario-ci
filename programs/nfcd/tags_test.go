@@ -145,7 +145,7 @@ func TestTagHeldWhileLockedToldOnUnlock(t *testing.T) {
 func TestReadOnlyState(t *testing.T) {
 	b := &readOnly{Sim: nfc.NewSim()}
 	w := newWorldOn(t, t.TempDir(), b.Sim, b)
-	if st := w.must(svc.NFCState, nil).(ui.NFCState); !st.ReadOnly || st.Simulated {
+	if st := w.must(svc.NFCState, nil).(svc.NFCStateRes); !st.ReadOnly || st.Simulated {
 		t.Fatalf("%+v", st)
 	}
 }

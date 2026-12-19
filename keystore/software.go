@@ -3,7 +3,9 @@ package keystore
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/hmac"
 	"crypto/pbkdf2"
 	"crypto/rand"
@@ -30,11 +32,11 @@ import (
 )
 
 // software is the backend of a phone without a TEE: the device keys are
-// files under the state dir's keystore/ (device.key, device-sm2.key), an
-// app key's private half is in its key's file (the blob), a push key is
-// a file of its own, every derived secret is an HMAC of the Ed25519
-// device key's seed, a PIN's wrong tries are in its counter file
-// (tries.go) and its file's failures field (pinFiles), the counters a
+// files under the state dir's keystore/ (device.key, device-sm2.key,
+// device-p256.key), an app key's private half is in its key's file (the
+// blob), a push key is a file of its own, every derived secret is an HMAC
+// of the Ed25519 device key's seed, a PIN's wrong tries are in its counter
+// file (tries.go) and its file's failures field (pinFiles), the counters a
 // file (countersPath) and the tokens' key in memory. Its level is
 // Security. The TEE backend (tee.go) keeps all but the Ed25519 device key
 // here (external).
@@ -44,12 +46,13 @@ type software struct {
 	// after; ext signs with an Ed25519 device key kept elsewhere instead
 	// of device, whose public half is devPub either way. seed keys the
 	// derived secrets.
-	device    ed25519.PrivateKey
-	devPub    ed25519.PublicKey
-	ext       func(msg []byte) ([]byte, error)
-	seed      []byte
-	deviceSM2 *gm.PrivateKey
-	deviceID  string
+	device     ed25519.PrivateKey
+	devPub     ed25519.PublicKey
+	ext        func(msg []byte) ([]byte, error)
+	seed       []byte
+	deviceSM2  *gm.PrivateKey
+	deviceP256 *ecdsa.PrivateKey
+	deviceID   string
 	// clock is the waits' and the tokens' (nil: time.Now). checking, when
 	// set, is called as each PIN is checked, its try counted and kept (a
 	// test's power cut).
@@ -122,7 +125,8 @@ func NewSoftware(stateDir string) Backend { return &software{dir: stateDir} }
 func SeedPath(stateDir string) string { return filepath.Join(stateDir, "keystore", "seed.key") }
 
 // DeviceKeyPath is the software backend's Ed25519 device key, and
-// DeviceSM2KeyPath its SM2 one, which a TEE phone keeps there too.
+// DeviceSM2KeyPath and DeviceP256KeyPath its SM2 and P-256 ones, which a
+// TEE phone keeps there too.
 func DeviceKeyPath(stateDir string) string {
 	return filepath.Join(stateDir, "keystore", "device.key")
 }
@@ -131,10 +135,14 @@ func DeviceSM2KeyPath(stateDir string) string {
 	return filepath.Join(stateDir, "keystore", "device-sm2.key")
 }
 
+func DeviceP256KeyPath(stateDir string) string {
+	return filepath.Join(stateDir, "keystore", "device-p256.key")
+}
+
 // SecretKeyPaths are the files the device's secret keys are in, a
 // software phone's and a TEE phone's: no app may read any of them.
 func SecretKeyPaths(stateDir string) []string {
-	return []string{DeviceKeyPath(stateDir), DeviceSM2KeyPath(stateDir), SeedPath(stateDir)}
+	return []string{DeviceKeyPath(stateDir), DeviceSM2KeyPath(stateDir), DeviceP256KeyPath(stateDir), SeedPath(stateDir)}
 }
 
 // external has b sign with the Ed25519 device key pub, kept elsewhere,
@@ -167,6 +175,47 @@ func loadOrCreateSeed(path string) ([]byte, error) {
 	return seed, statefile.Write(path, []byte(b64.EncodeToString(seed)+"\n"), 0o600)
 }
 
+// loadOrCreateP256 is the P-256 key at path, its 32-byte scalar in base64,
+// made on first use.
+func loadOrCreateP256(path string) (*ecdsa.PrivateKey, error) {
+	if b, err := os.ReadFile(path); err == nil {
+		raw, err := b64.DecodeString(string(trim(b)))
+		if err != nil {
+			return nil, fmt.Errorf("corrupt key %s", path)
+		}
+		k, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), raw)
+		if err != nil {
+			return nil, fmt.Errorf("corrupt key %s: %w", path, err)
+		}
+		return k, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := k.Bytes()
+	if err != nil {
+		return nil, err
+	}
+	return k, statefile.Write(path, []byte(b64.EncodeToString(raw)+"\n"), 0o600)
+}
+
+// signP256 signs SHA-256(msg) with k as r||s (AlgP256).
+func signP256(k *ecdsa.PrivateKey, msg []byte) ([]byte, error) {
+	h := sha256.Sum256(msg)
+	r, s, err := ecdsa.Sign(rand.Reader, k, h[:])
+	if err != nil {
+		return nil, err
+	}
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	s.FillBytes(sig[32:])
+	return sig, nil
+}
+
 func (b *software) Level() string { return Security }
 
 func (b *software) DeviceLevel(string) string { return Security }
@@ -177,18 +226,29 @@ func (b *software) DeviceKey(alg string) ([]byte, bool, error) {
 	case "":
 	case AlgSM2:
 		path = DeviceSM2KeyPath(b.dir)
+	case AlgP256:
+		path = DeviceP256KeyPath(b.dir)
 	default:
 		return nil, false, fmt.Errorf("unknown key algorithm %q", alg)
 	}
 	_, err := os.Stat(path)
 	fresh := errors.Is(err, os.ErrNotExist)
-	if alg == AlgSM2 {
+	switch alg {
+	case AlgSM2:
 		k, err := loadOrCreateSM2(path)
 		if err != nil {
 			return nil, false, err
 		}
 		b.deviceSM2 = k
 		return k.PublicKey.Bytes(), fresh, nil
+	case AlgP256:
+		k, err := loadOrCreateP256(path)
+		if err != nil {
+			return nil, false, err
+		}
+		b.deviceP256 = k
+		pub, err := k.PublicKey.Bytes()
+		return pub, fresh, err
 	}
 	k, err := loadOrCreateKey(path)
 	if err != nil {
@@ -201,15 +261,18 @@ func (b *software) DeviceKey(alg string) ([]byte, bool, error) {
 
 // sign signs msg with the device key of alg's chain.
 func (b *software) sign(alg string, msg []byte) (string, error) {
-	if alg != AlgSM2 && b.ext != nil {
+	switch {
+	case alg == AlgSM2:
+		raw, err := gm.Sign(rand.Reader, b.deviceSM2, gm.DefaultUID, msg)
+		return b64.EncodeToString(raw), err
+	case alg == AlgP256:
+		raw, err := signP256(b.deviceP256, msg)
+		return b64.EncodeToString(raw), err
+	case b.ext != nil:
 		sig, err := b.ext(msg)
 		return b64.EncodeToString(sig), err
 	}
-	if alg != AlgSM2 {
-		return b64.EncodeToString(ed25519.Sign(b.device, msg)), nil
-	}
-	raw, err := gm.Sign(rand.Reader, b.deviceSM2, gm.DefaultUID, msg)
-	return b64.EncodeToString(raw), err
+	return b64.EncodeToString(ed25519.Sign(b.device, msg)), nil
 }
 
 func (b *software) Attest(alg string, st Statement) (AttestSigs, error) {
@@ -243,18 +306,25 @@ func (b *software) certMsg(alg string, c KeyCert, pub string) []byte {
 
 // chainPub is the public half, base64, of the device key of alg's chain.
 func (b *software) chainPub(alg string) string {
-	if alg != AlgSM2 {
-		return b64.EncodeToString(b.devPub)
+	switch alg {
+	case AlgSM2:
+		if b.deviceSM2 == nil {
+			return ""
+		}
+		return b64.EncodeToString(b.deviceSM2.PublicKey.Bytes())
+	case AlgP256:
+		if b.deviceP256 == nil {
+			return ""
+		}
+		return p256Pub(&b.deviceP256.PublicKey)
 	}
-	if b.deviceSM2 == nil {
-		return ""
-	}
-	return b64.EncodeToString(b.deviceSM2.PublicKey.Bytes())
+	return b64.EncodeToString(b.devPub)
 }
 
 func (b *software) NewAppKey(alg string, c KeyCert) (AppKey, error) {
 	var k AppKey
-	if alg == AlgSM2 {
+	switch alg {
+	case AlgSM2:
 		priv, err := gm.GenerateKey(rand.Reader)
 		if err != nil {
 			return k, err
@@ -262,6 +332,21 @@ func (b *software) NewAppKey(alg string, c KeyCert) (AppKey, error) {
 		k.Blob, k.Pub = b64.EncodeToString(priv.Bytes()), b64.EncodeToString(priv.PublicKey.Bytes())
 		k.Cert, err = b.sign(alg, b.certMsg(alg, c, k.Pub))
 		return k, err
+	case AlgP256:
+		priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return k, err
+		}
+		raw, err := priv.Bytes()
+		if err != nil {
+			return k, err
+		}
+		k.Blob, k.Pub = b64.EncodeToString(raw), p256Pub(&priv.PublicKey)
+		k.Cert, err = b.sign(alg, b.certMsg(alg, c, k.Pub))
+		return k, err
+	case "":
+	default:
+		return k, fmt.Errorf("unknown key algorithm %q", alg)
 	}
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -297,7 +382,8 @@ func (b *software) appSigner(alg string, k AppKey, c KeyCert) (func(msg []byte) 
 	}
 	var pub string
 	var sign func(msg []byte) (string, error)
-	if alg == AlgSM2 {
+	switch alg {
+	case AlgSM2:
 		priv, err := gm.NewPrivateKey(raw)
 		if err != nil {
 			return nil, foreign
@@ -307,7 +393,17 @@ func (b *software) appSigner(alg string, k AppKey, c KeyCert) (func(msg []byte) 
 			sig, err := gm.Sign(rand.Reader, priv, gm.DefaultUID, msg)
 			return b64.EncodeToString(sig), err
 		}
-	} else {
+	case AlgP256:
+		priv, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), raw)
+		if err != nil {
+			return nil, foreign
+		}
+		pub = p256Pub(&priv.PublicKey)
+		sign = func(msg []byte) (string, error) {
+			sig, err := signP256(priv, msg)
+			return b64.EncodeToString(sig), err
+		}
+	default:
 		if len(raw) != ed25519.SeedSize {
 			return nil, foreign
 		}

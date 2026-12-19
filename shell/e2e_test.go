@@ -361,6 +361,9 @@ func e2eBuild(dir string, with ...string) error {
 	if err := run("stage", "sh", "../scripts/stage.sh", bin, prefix); err != nil {
 		return err
 	}
+	if err := run("licences", "python3", "../yocto/meta-phone/files/phone-licenses.py", "dev", "..", filepath.Join(prefix, "share", "phone", licensesFile)); err != nil {
+		return err
+	}
 	return stagedLacks(prefix)
 }
 

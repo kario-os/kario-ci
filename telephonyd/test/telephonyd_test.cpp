@@ -2857,6 +2857,42 @@ static void test_modemmanager_refusals() {
     CHECK(!failed.to_json().find("cause"));
 }
 
+// The radio access technologies a board's sku.json lets the modem use
+// (tools/sku.py's modem_modes) as ModemManager's MMModemMode bits: none
+// without them or without a description, each wrong one refused with why;
+// and the journal's words for them.
+static void test_board_modes() {
+    using tel::mm::Modes, tel::mm::board_modes, tel::mm::modes_text, tel::mm::Mode2g, tel::mm::Mode3g, tel::mm::Mode4g,
+        tel::mm::Mode5g;
+    auto modes = [](std::string_view text) { return board_modes(*json::parse(text)); };
+    auto lte = modes(R"({"modem": "modemmanager", "modem_modes": {"allowed": ["3g", "4g"], "preferred": "4g"}})");
+    Modes lte_first{.allowed = Mode3g | Mode4g, .preferred = Mode4g};
+    CHECK(lte && *lte == lte_first);
+    auto all = modes(R"({"modem_modes": {"allowed": ["5g", "2g", "4g", "3g"]}})");
+    CHECK(all && *all == Modes{.allowed = Mode2g | Mode3g | Mode4g | Mode5g});
+    auto none = modes(R"({"modem": "modemmanager"})");
+    CHECK(none && !*none);
+    CHECK(board_modes(json::Value{}) && !*board_modes(json::Value{}));
+    auto refused = [&](std::string_view text, std::string_view why) {
+        auto m = modes(text);
+        return !m && m.error() == why;
+    };
+    std::string_view list = "modem_modes: allowed is not a list of 2g, 3g, 4g, 5g";
+    CHECK(refused(R"({"modem_modes": "4g"})", list) && refused(R"({"modem_modes": {}})", list));
+    CHECK(refused(R"({"modem_modes": {"allowed": "4g"}})", list) && refused(R"({"modem_modes": {"allowed": []}})", list));
+    CHECK(refused(R"({"modem_modes": {"allowed": ["lte"]}})", R"(modem_modes: allowed "lte" is not one of 2g, 3g, 4g, 5g, once)"));
+    CHECK(refused(R"({"modem_modes": {"allowed": ["4g", 4]}})", "modem_modes: allowed 4 is not one of 2g, 3g, 4g, 5g, once"));
+    CHECK(refused(R"({"modem_modes": {"allowed": ["4g", "4g"]}})", R"(modem_modes: allowed "4g" is not one of 2g, 3g, 4g, 5g, once)"));
+    CHECK(refused(R"({"modem_modes": {"allowed": ["3g", "4g"], "preferred": "5g"}})",
+                  R"(modem_modes: preferred "5g" is not one of two or more allowed)"));
+    CHECK(refused(R"({"modem_modes": {"allowed": ["4g"], "preferred": "4g"}})", R"(modem_modes: preferred "4g" is not one of two or more allowed)"));
+    CHECK(refused(R"({"modem_modes": {"allowed": ["3g", "4g"], "preferred": null}})", "modem_modes: preferred null is not one of two or more allowed"));
+    CHECK(modes_text(*lte.value()) == "3G 4G, 4G preferred");
+    CHECK(modes_text({.allowed = Mode2g | Mode3g | Mode4g}) == "2G 3G 4G");
+    CHECK(modes_text({.allowed = tel::mm::ModeAny}) == "any" && modes_text({}) == "none");
+    CHECK(modes_text({.allowed = tel::mm::ModeCs | Mode2g, .preferred = Mode2g}) == "CS 2G, 2G preferred");
+}
+
 // The radio HAL's Parcel (aidl_parcel.hpp) as libbinder_ndk writes it:
 // known bytes, a newer version's appended fields skipped and an older
 // one's missing fields left as their defaults, and what cannot be a
@@ -4388,6 +4424,7 @@ int main() {
     test_data_roaming();
     test_modemmanager_values();
     test_modemmanager_refusals();
+    test_board_modes();
     test_aidl_parcel();
     test_radio_values();
     test_android_radio();

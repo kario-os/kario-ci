@@ -34,7 +34,8 @@ func TestWebSandboxMP4Pages(t *testing.T) {
 	webSandboxDir(t)
 	srv := httptest.NewServer(videopages.Handler())
 	t.Cleanup(srv.Close)
-	const withMP4 = "GST_PLUGIN_SYSTEM_PATH_1_0=/usr/lib/kario-gst-phone:/usr/lib/kario-gst-standin"
+	withMP4 := []string{"GST_PLUGIN_SYSTEM_PATH_1_0=/usr/lib/kario-gst-phone:/usr/lib/kario-gst-standin",
+		"LD_LIBRARY_PATH=/usr/lib/kario-gst-standin-libs", "GST_DEBUG=2"}
 	pages := []struct {
 		name, kind, played string
 		hz                 float64
@@ -44,16 +45,17 @@ func TestWebSandboxMP4Pages(t *testing.T) {
 	open := func(w *sandboxedWeb, name string) {
 		w.send(map[string]any{"t": "open", "view": 1, "url": srv.URL + "/" + name + "/", "w": 456, "h": 512, "scale": 2})
 	}
-	// failed fails the test on a crash or a page saying something went
-	// wrong; ok is what it may say.
-	failed := func(t *testing.T, w *sandboxedWeb, m webMsg, ok ...string) {
+	// failed fails the test on a crash or the page of kind saying something
+	// went wrong (the page before it may still be the title for a while);
+	// ok is what it may say.
+	failed := func(t *testing.T, w *sandboxedWeb, m webMsg, kind string, ok ...string) {
 		t.Helper()
 		if m.T != "state" {
 			return
 		}
 		bad := m.Crashed
 		for _, s := range []string{"error", "refused", "cannot play", "played"} {
-			if strings.Contains(m.Title, s) && !slicesHasPrefix(ok, m.Title) {
+			if strings.HasPrefix(m.Title, kind+" ") && strings.Contains(m.Title, s) && !slicesHasPrefix(ok, m.Title) {
 				bad = true
 			}
 		}
@@ -64,7 +66,7 @@ func TestWebSandboxMP4Pages(t *testing.T) {
 
 	t.Run("MP4 and a decoder", func(t *testing.T) {
 		s := newShellRings(t, 0)
-		w := startSandboxedWeb(t, withMP4, "GST_DEBUG=2")
+		w := startSandboxedWeb(t, withMP4...)
 		w.mu.Lock()
 		w.onSound = s.answer
 		w.mu.Unlock()
@@ -72,22 +74,27 @@ func TestWebSandboxMP4Pages(t *testing.T) {
 		for _, p := range pages {
 			open(w, p.name)
 			w.until(60*time.Second, p.name+": ready", func(m webMsg) bool {
-				failed(t, w, m)
+				failed(t, w, m, p.kind)
 				return m.T == "state" && m.Title == p.kind+" ready"
 			})
 			w.painted(1, 60*time.Second)
 			sounds := len(s.sounds("sound"))
 			w.send(map[string]any{"t": "tap", "view": 1, "x": 228, "y": 100})
 			m := w.until(60*time.Second, p.name+": played", func(m webMsg) bool {
-				failed(t, w, m, p.kind+" played: ")
+				failed(t, w, m, p.kind, p.kind+" played: ")
 				return m.T == "state" && strings.HasPrefix(m.Title, p.kind+" played: ")
 			})
 			if m.Title != p.played {
 				t.Errorf("%s: %q, want %q", p.name, m.Title, p.played)
 			}
+			// kariosink asks for the ring at the sound's first audible
+			// part, which need not come before the title.
 			opened := s.sounds("sound")
+			for end := time.Now().Add(5 * time.Second); len(opened) == sounds && time.Now().Before(end); opened = s.sounds("sound") {
+				time.Sleep(50 * time.Millisecond)
+			}
 			if len(opened) != sounds+1 {
-				t.Fatalf("%s: %d sounds opened, want 1; webview.log:\n%s", p.name, len(opened)-sounds, strings.Join(w.soundLines(), "\n"))
+				t.Fatalf("%s: %d sounds opened, want 1; webview.log:\n%s\n%s", p.name, len(opened)-sounds, strings.Join(w.soundLines(), "\n"), gstLines(w))
 			}
 			r := s.played(t, opened[sounds].ID, w)
 			s.mu.Lock()
@@ -103,15 +110,13 @@ func TestWebSandboxMP4Pages(t *testing.T) {
 		}
 	})
 
-	// Without a video decoder HLS's playlist and AAC are there, and its
-	// page may end in a media error rather than in "cannot play".
 	for _, k := range []struct {
-		name, says, hlsMay string
-		env                []string
+		name, says string
+		env        []string
 	}{
-		{"MP4 without a decoder", "cannot play; AAC MSE HLS", "HLS error ",
-			[]string{withMP4, "GST_PLUGIN_FEATURE_RANK=avdec_h264:NONE,avdec_h265:NONE", "GST_DEBUG=2"}},
-		{"without MP4", "cannot play", "",
+		{"MP4 without a decoder", "cannot play; AAC MSE HLS",
+			append([]string{"GST_PLUGIN_FEATURE_RANK=avdec_h264:NONE,avdec_h265:NONE"}, withMP4...)},
+		{"without MP4", "cannot play",
 			[]string{"GST_PLUGIN_SYSTEM_PATH_1_0=/usr/lib/kario-gst-phone-webm", "GST_DEBUG=2"}},
 	} {
 		t.Run(k.name, func(t *testing.T) {
@@ -119,17 +124,11 @@ func TestWebSandboxMP4Pages(t *testing.T) {
 			w.until(30*time.Second, "ready", func(m webMsg) bool { return m.T == "ready" })
 			for _, p := range pages {
 				open(w, p.name)
-				want, may := p.kind+" "+k.says, "\x00"
-				if p.kind == "HLS" && k.hlsMay != "" {
-					may = k.hlsMay
-				}
-				m := w.until(60*time.Second, p.name+": "+want, func(m webMsg) bool {
-					failed(t, w, m, want, may)
-					return m.T == "state" && (m.Title == want || strings.HasPrefix(m.Title, may))
+				want := p.kind + " " + k.says
+				w.until(60*time.Second, p.name+": "+want, func(m webMsg) bool {
+					failed(t, w, m, p.kind, want)
+					return m.T == "state" && m.Title == want
 				})
-				if m.Title != want {
-					t.Logf("%s: %q; webview.log:\n%s", p.name, m.Title, gstLines(w))
-				}
 			}
 			time.Sleep(time.Second)
 			if n := strings.Count(w.logText(), "the web process ended: "); n != 0 {

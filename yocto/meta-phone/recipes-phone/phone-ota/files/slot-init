@@ -42,6 +42,10 @@
 # system partition after the boot image's own (39-oneplus-6t.md §1), and
 # may add init=, ro and skip_initramfs: the command line is written to the
 # kernel log, which the next boot finds in pstore, and never read here.
+# In every layout, before switch_root, an image built without the
+# coprocessors' firmware (/etc/phone/firmware.conf) links the phone's own
+# from its partitions, mounted read-only, into a firmware path the kernel
+# searches first (fw-parts).
 # With phone.backup=read (fajita-flash.sh backup) none of this: backup-read
 # serves reads of the partitions a backup takes over a USB serial port,
 # then restarts into the bootloader.
@@ -268,6 +272,7 @@ given_up() {
 . /usr/lib/phone/slot-abl
 . /usr/lib/phone/slot-avb
 . /usr/lib/phone/slot-choose
+. /usr/lib/phone/fw-parts
 parts_conf /etc/phone/partitions.conf
 avb_conf /etc/phone/partitions.conf
 layout=$(boot_layout /etc/phone/layout)
@@ -294,7 +299,9 @@ if [ "$slots" = abl ] && [ "$layout" = userdata ]; then
 		exec sh
 	fi
 	data_told /root/var/lib/slots
+	fw_parts /etc/phone/firmware.conf /root "$(fw_slot /proc/cmdline)"
 	log "starting /sbin/init"
+	fw_move /root
 	mount --move /dev /root/dev
 	umount /sys /proc
 	exec switch_root /root /sbin/init
@@ -448,6 +455,8 @@ else
 	state_mount "$state" "$state_part" /root/var/lib/slots
 	data_told /root/var/lib/slots
 fi
+fw_parts /etc/phone/firmware.conf /root "$slot"
+fw_move /root
 mount --move /dev /root/dev
 umount /sys /proc
 exec switch_root /root /sbin/init

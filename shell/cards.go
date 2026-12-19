@@ -101,12 +101,24 @@ func (c *Core) SetEndKeyPicker(on bool) {
 // refreshCards fetches the cards from nfcd for the quick view.
 func (c *Core) refreshCards() {
 	go func() {
-		var st ui.NFCState
+		var st svc.NFCStateRes
 		if err := c.nfcRPC(svc.NFCState, nil, &st); err != nil {
 			return
 		}
-		c.Post(func() { c.nfc.state = st })
+		c.Post(func() { c.nfcStateKeep(st) })
 	}()
+}
+
+// nfcStateKeep takes a state nfcd answered unless the one held is newer:
+// each answer comes back on a goroutine of its own, and one nfcd worked
+// out before a change (the quick view's, as the card pack moved a card)
+// can land after the change's, which the view would show until the next
+// fetch. States from an nfcd without versions are all taken.
+func (c *Core) nfcStateKeep(st svc.NFCStateRes) {
+	if st.Version < c.nfc.stateVersion {
+		return
+	}
+	c.nfc.state, c.nfc.stateVersion = st.NFCState, st.Version
 }
 
 func (c *Core) cardByID(id string) (ui.NFCCardInfo, bool) {
@@ -124,11 +136,11 @@ func (c *Core) cardByID(id string) (ui.NFCCardInfo, bool) {
 // the cards it knew when nfcd does not answer.
 func (c *Core) openCardPick() {
 	go func() {
-		var st ui.NFCState
+		var st svc.NFCStateRes
 		err := c.nfcRPC(svc.NFCState, nil, &st)
 		c.Post(func() {
 			if err == nil {
-				c.nfc.state = st
+				c.nfcStateKeep(st)
 			}
 			c.showCardPick()
 		})
@@ -183,12 +195,12 @@ func (c *Core) presentCard(id string, done func(error)) {
 		return
 	}
 	go func() {
-		var st ui.NFCState
+		var st svc.NFCStateRes
 		stErr := c.nfcRPC(svc.NFCState, nil, &st)
 		err := c.nfcRPC(svc.NFCPresent, map[string]any{"card": id, "seconds": int(presentFor / time.Second)}, nil)
 		c.Post(func() {
 			if stErr == nil {
-				c.nfc.state = st
+				c.nfcStateKeep(st)
 			}
 			cd, _ := c.cardByID(id)
 			switch {

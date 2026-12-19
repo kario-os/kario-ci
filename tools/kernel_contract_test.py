@@ -2,12 +2,14 @@
 tools/testdata/kernel-contract/: a mainline kernel as Kario configures it,
 an Android common kernel 5.10 as a vendor's layer would build it (no
 Landlock), and a 4.14 vendor kernel below the floor. Also: the fragments
-phone-kernel.inc adds to every kernel set what the contract needs, and its
-task holds each kernel's configuration to it and to every option the
-recipe's fragments set, its Kconfig naming what capped one; the
-emulator's kernel asks for the hardening items, which phone-hardening.cfg
-sets, the others only hear of them; make kernel-contract holds the
-kernels a build directory has configured to today's contract.
+phone-kernel.inc adds to every kernel set what the contract needs and no
+test driver (those are the emulator's), and its task holds each kernel's
+configuration to it and to every option the recipe's fragments set, its
+Kconfig naming what capped one; the emulator's and the QCM6490 phones'
+kernels ask for the hardening items, which phone-hardening.cfg sets, the
+others only hear of them, and every image sets the baseline's sysctls;
+make kernel-contract holds the kernels a build directory has configured to
+today's contract.
 
     python3 -m unittest tools/kernel_contract_test.py
 """
@@ -127,7 +129,7 @@ def filesextrapaths(machine=None, recipe=None):
     put in FILESEXTRAPATHS for machine, the one searched first first."""
     dirs = []
     for f in ("phone-kernel.inc", *AFTER.get(recipe, ())):
-        for override, d in re.findall(r'^FILESEXTRAPATHS:prepend(?::(\w+))? := "\$\{THISDIR\}/([\w-]+):"$',
+        for override, d in re.findall(r'^FILESEXTRAPATHS:prepend(?::([\w-]+))? := "\$\{THISDIR\}/([\w-]+):"$',
                                       read(LINUX, f), re.M):
             if override in ("", machine):
                 dirs.insert(0, d)
@@ -736,6 +738,29 @@ class Fragments(unittest.TestCase):
         errors, warnings = check(overlay(without(sample("mainline"), "FS_ENCRYPTION"), crypt), crypt="iv_ino_lblk_64")
         self.assertEqual((errors, warnings), ([], []))
 
+    # zram for every kernel (17-app-sandbox.md §5.1): the SKU's memory tier
+    # turns it on (phone-zram.service), so the QCM6490's and the 6T's
+    # kernels have it too. QEMU's linux-yocto 6.18.54 had SWAP and none of
+    # the rest (wt-evalmemory, 2026-12-16): that .config stops the build.
+    def test_zram_in_every_kernel(self):
+        zram = fragment("phone-zram.cfg")
+        self.assertEqual(zram, {"SWAP": "y", "ZSMALLOC": "y", "ZRAM": "y", "ZRAM_BACKEND_ZSTD": "y",
+                                "ZRAM_DEF_COMP_ZSTD": "y", "CRYPTO_ZSTD": "y"})
+        for machine in (None, "qemuarm64", "kario-qcom"):
+            self.assertIn("phone-zram.cfg", fragments(machine, recipe="linux-yocto"))
+        self.assertIn("phone-zram.cfg", fragments(version=(7, 1)))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "phone-zram.cfg")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(read(LINUX, "files", "phone-zram.cfg"))
+            frags = kc.read_fragments([path])
+            before = overlay(sample("mainline"), {"SWAP": "y", **{o: "n" for o in zram if o != "SWAP"}})
+            errors, _ = kc.check(kc.Config(before), 1, fragments=frags)
+            self.assertEqual(sorted(errors), [f"fragment: CONFIG_{o}=y (phone-zram.cfg) did not land, it is not set"
+                                              for o in sorted(zram) if o != "SWAP"])
+            errors, _ = kc.check(kc.Config(overlay(sample("mainline"), zram)), 1, fragments=frags)
+            self.assertEqual(errors, [])
+
     def test_fbcons_options_are_phone_console_cfgs_alone(self):
         # Without fbcon (FRAMEBUFFER_CONSOLE, which gki_defconfig leaves
         # off) Kconfig drops these, and the contract task stops the build
@@ -746,6 +771,28 @@ class Fragments(unittest.TestCase):
         for name in fragments("qemuarm64", version=(5, 10)):
             if name != "phone-console.cfg":
                 self.assertEqual(sorted(set(fragment(name)) & set(fbcon)), [], name)
+
+    def test_the_test_drivers_are_the_emulators_alone(self):
+        # vivid makes a camera of its own at every boot, which mediad takes
+        # when a phone's sensor fails to probe; no phone has QEMU's sound
+        # card. A phone that wants them adds them itself (the 6T, in
+        # kario-bsp). The contract's camera holds on every kernel.
+        drivers = ("MEDIA_TEST_SUPPORT", "V4L_TEST_DRIVERS", "VIDEO_VIVID", "SND_VIRTIO")
+        for machine in (None, "kario-qcom", "qemuarm64"):
+            with self.subTest(machine=machine):
+                frags = {}
+                for name in fragments(machine, recipe="linux-yocto"):
+                    frags.update(fragment(name, machine=machine, recipe="linux-yocto"))
+                self.assertEqual({o: frags[o] for o in drivers if o in frags},
+                                 {o: "y" for o in drivers} if machine == "qemuarm64" else {})
+                _, warnings = check(overlay("# Linux/arm64 6.18.0 Kernel Configuration\n", frags), tier=2)
+                self.assertNotIn("missing camera", names(warnings))
+        # kario-bsp adds phone-qcom.cfg to the Qualcomm machines' kernels.
+        self.assertEqual([o for o in drivers if o in fragment("phone-qcom.cfg")], [])
+        # The GKI test layer's kernel is a qemuarm64 one and requires the
+        # sound card.
+        ack = re.search(r'^PHONE_KERNEL_KCONFIG:append = "(.*)"$', read(GKITEST, "linux-ack_5.10.bb"), re.M)
+        self.assertIn("CONFIG_SND_VIRTIO=y", ack.group(1).split())
 
     def test_the_gki_test_layers_kernel_is_a_vendors(self):
         # yocto/meta-phone-gkitest: what its contract check says is what
@@ -775,7 +822,8 @@ class Fragments(unittest.TestCase):
 # (job wt-hardeningqemu-582d9c2db1), and the 6T's linux-sdm845 7.1-rc1 on
 # Nura's sdm845 configuration (job wt-hardeningqemu-bbd06a6955); user
 # namespaces as both base configurations have them (24-sku-framework.md
-# §8.10.2).
+# §8.10.2). And the QCM6490 phones' linux-yocto 6.18.54 on arm64's
+# defconfig before phone-hardening.cfg (job wt-hardeningqcm6490-ccac55c59a).
 QEMU_TODAY = {"RANDOMIZE_BASE": "n", "HARDENED_USERCOPY": "n", "SECURITY_YAMA": "n",
               "LSM": '"landlock,lockdown,yama,loadpin,safesetid,ipe,bpf"', "PROC_KCORE": "y", "KEXEC": "n",
               "KEXEC_FILE": "n", "BPF_SYSCALL": "y", "BPF_UNPRIV_DEFAULT_OFF": "y", "USER_NS": "y",
@@ -784,6 +832,10 @@ SDM845_TODAY = {"RANDOMIZE_BASE": "y", "HARDENED_USERCOPY": "n", "SECURITY_YAMA"
                 "LSM": '"landlock,lockdown,yama,loadpin,safesetid,selinux,smack,tomoyo,ipe,bpf"', "PROC_KCORE": "n",
                 "KEXEC": "y", "KEXEC_FILE": "y", "BPF_SYSCALL": "y", "BPF_UNPRIV_DEFAULT_OFF": "y", "USER_NS": "y",
                 "SHADOW_CALL_STACK": "y", "INIT_STACK_ALL_ZERO": "y", "INIT_ON_ALLOC_DEFAULT_ON": "n"}
+QCM6490_TODAY = {"RANDOMIZE_BASE": "y", "HARDENED_USERCOPY": "n", "SECURITY_YAMA": "n",
+                 "LSM": '"landlock,lockdown,yama,loadpin,safesetid,ipe,bpf"', "PROC_KCORE": "y", "KEXEC": "y",
+                 "KEXEC_FILE": "y", "BPF_SYSCALL": "y", "BPF_UNPRIV_DEFAULT_OFF": "y", "USER_NS": "y",
+                 "SHADOW_CALL_STACK": "n", "INIT_STACK_ALL_ZERO": "y", "INIT_ON_ALLOC_DEFAULT_ON": "n"}
 INIT_ON_ALLOC = ("hardening init-on-alloc: CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set: memory the kernel allocates "
                  "holds what it held before, unless the command line has init_on_alloc=1")
 USER_NS = ("hardening user-ns: CONFIG_USER_NS=y: a process outside Kario's sandboxes (the developer's shell over SSH) "
@@ -797,8 +849,8 @@ def hardening(lines):
 
 class Hardening(unittest.TestCase):
     """The kernel's own hardening (24-sku-framework.md §8.10.8): errors on
-    tier 1 where the build asks for it (the emulator's linux-yocto),
-    warnings elsewhere (the phones' kernels, until the owner chooses)."""
+    tier 1 where the build asks for it (the emulator's and the QCM6490
+    phones' linux-yocto), warnings elsewhere (the 6T's kernel, a vendor's)."""
 
     def test_todays_emulator_kernel_fails_the_check_it_asks_for(self):
         today = overlay(sample("mainline"), QEMU_TODAY)
@@ -813,15 +865,34 @@ class Hardening(unittest.TestCase):
         self.assertEqual(errors[-1], INIT_ON_ALLOC + " (this build asks for it: --require hardening)")
         self.assertEqual(warnings, [])
 
-    def test_only_the_emulators_kernel_finds_the_fragment(self):
+    def test_only_the_emulators_and_the_qcm6490s_kernels_find_the_fragment(self):
         # kernel-yocto puts each FILESEXTRAPATHS directory's checksum into
         # do_kernel_metadata's signature: in phone-kernel.inc's files/, the
         # fragment changed the 6T's kernel (job wt-hardeningqemu-15b36c0885).
-        self.assertEqual(filesextrapaths("qemuarm64", "linux-yocto"), ["files-emulator", "files"])
-        for machine, recipe in (("oneplus-fajita", None), ("kario-qcom", "linux-yocto"), ("qemuarm64", None)):
+        for machine in ("qemuarm64", "kario-qcm6490"):
+            self.assertEqual(filesextrapaths(machine, "linux-yocto"), ["files-hardening", "files"], machine)
+            self.assertEqual(fragments(machine, recipe="linux-yocto")[-1:], ["phone-hardening.cfg"], machine)
+        for machine, recipe in (("oneplus-fajita", None), ("kario-qcom", "linux-yocto"), ("qemuarm64", None),
+                                ("kario-qcm6490", None)):
             dirs = filesextrapaths(machine, recipe)
             self.assertEqual(dirs, ["files"], machine)
             self.assertNotIn("phone-hardening.cfg", os.listdir(os.path.join(LINUX, *dirs)), machine)
+            self.assertNotIn("phone-hardening.cfg", fragments(machine, recipe=recipe), machine)
+
+    def test_every_image_sets_the_sysctls(self):
+        # systemd-conf's package is the machine's: an override would leave
+        # the phones' images without them, as before 2026-12-19.
+        systemd = os.path.join(ROOT, "yocto", "meta-phone", "recipes-core", "systemd")
+        bbappend = read(systemd, "systemd-conf_%.bbappend")
+        self.assertNotRegex(bbappend, r"(?m)^\S+:(qemuarm64|kario-qcm6490|oneplus-fajita|kario-qcom)\b")
+        self.assertRegex(bbappend, r'(?m)^SRC_URI \+= ".*\bfile://phone-hardening\.conf\b')
+        self.assertRegex(bbappend, r"(?m)^\tinstall -D -m0644 \$\{UNPACKDIR\}/phone-hardening\.conf "
+                                   r"\$\{D\}\$\{nonarch_libdir\}/sysctl\.d/50-phone-hardening\.conf$")
+        self.assertRegex(bbappend, r'(?m)^FILES:\$\{PN\} \+= "\$\{nonarch_libdir\}/sysctl\.d/"$')
+        settings = re.findall(r"^(-?)([\w.]+) = (\S+)$", read(systemd, "files", "phone-hardening.conf"), re.M)
+        self.assertEqual(settings, [("", "kernel.dmesg_restrict", "1"), ("", "kernel.kptr_restrict", "1"),
+                                    ("", "kernel.unprivileged_bpf_disabled", "1"),
+                                    ("-", "kernel.yama.ptrace_scope", "1")])
 
     def test_phone_hardening_cfg_makes_it_hold(self):
         cfg = fragment("phone-hardening.cfg", machine="qemuarm64", recipe="linux-yocto")
@@ -1230,16 +1301,18 @@ class AgreesWithTheCode(unittest.TestCase):
         self.assertIn("error: build: CONFIG_USB_DUMMY_HCD is not set: this build needs it besides the contract", out)
         self.assertEqual(self.contract_task(setting(sample("mainline"), "USB_DUMMY_HCD", "y"), "qemuarm64")[0], 0)
         # Each is set by a fragment the machine gets; the hardening items
-        # by phone-hardening.cfg (Hardening), which linux-yocto alone gets.
+        # by phone-hardening.cfg (Hardening), which its linux-yocto alone
+        # gets.
         frags = {}
         for name in fragments("qemuarm64", recipe="linux-yocto"):
             frags.update(fragment(name, machine="qemuarm64", recipe="linux-yocto"))
-        items = []
+        items = {}
         for f in ("phone-kernel.inc", *AFTER["linux-yocto"]):
-            for machine, value in re.findall(r'^PHONE_KERNEL_KCONFIG:append:(\w+) = "(.*)"$', read(LINUX, f), re.M):
-                self.assertEqual(machine, "qemuarm64", f)
-                items += value.split()
-        self.assertEqual(items, ["CONFIG_USB_DUMMY_HCD=y", kc.HARDEN])
+            for machine, value in re.findall(r'^PHONE_KERNEL_KCONFIG:append:([\w-]+) = "(.*)"$', read(LINUX, f), re.M):
+                items.setdefault(machine, []).extend(value.split())
+        # The QCM6490's own needs are its machine's (kario-bsp).
+        self.assertEqual(items, {"qemuarm64": ["CONFIG_USB_DUMMY_HCD=y", kc.HARDEN], "kario-qcm6490": [kc.HARDEN]})
+        items = items["qemuarm64"]
         for item in items[:-1]:
             opt, want = item[len("CONFIG_"):].split("=", 1)
             self.assertEqual(frags.get(opt), want, item)
@@ -1254,7 +1327,7 @@ class AgreesWithTheCode(unittest.TestCase):
         self.assertEqual(out.splitlines()[-1], "7 errors, 0 warnings: the contract holds, this build needs more "
                                                "(--require) (24-sku-framework.md §8.10)")
         # With the fragment in SRC_URI, each of its values landed.
-        frag = ("phone-hardening.cfg", read(LINUX, "files-emulator", "phone-hardening.cfg"))
+        frag = ("phone-hardening.cfg", read(LINUX, "files-hardening", "phone-hardening.cfg"))
         cfg = fragment("phone-hardening.cfg", machine="qemuarm64", recipe="linux-yocto")
         code, out = self.contract_task(overlay(today, cfg), "qemuarm64", fragments=[frag], recipe="linux-yocto")
         self.assertEqual((code, out.splitlines()[1:]), (0, ["0 errors, 0 warnings: the contract holds "
@@ -1266,6 +1339,34 @@ class AgreesWithTheCode(unittest.TestCase):
         code, out = self.contract_task(at(overlay(sample("mainline"), SDM845_TODAY), "7.1.0-rc1"), "oneplus-fajita")
         self.assertEqual((code, out.splitlines()[-1]), (0, "0 errors, 4 warnings: the contract holds "
                                                            "(24-sku-framework.md §8.10)"))
+
+    def test_the_qcm6490s_kernel_asks_for_the_hardening(self):
+        # kario-bsp's kario-qcm6490 (the reference phones): linux-yocto on
+        # arm64's defconfig as configured before
+        # phone-hardening.cfg, kexec_file_load starting an unsigned kernel
+        # past lockdown; the machine's own needs (kario-bsp's
+        # PHONE_KERNEL_KCONFIG) left out.
+        today = overlay(sample("mainline"), QCM6490_TODAY)
+        code, out = self.contract_task(today, "kario-qcm6490", recipe="linux-yocto")
+        self.assertEqual(code, 1)
+        self.assertEqual(re.findall(r"(?m)^error: (hardening [\w-]+): ", out),
+                         ["hardening usercopy", "hardening yama", "hardening kcore", "hardening kexec",
+                          "hardening user-ns", "hardening shadow-call-stack", "hardening init-on-alloc"])
+        self.assertIn("\nerror: hardening kexec: CONFIG_KEXEC=y; CONFIG_KEXEC_FILE=y: root may start another kernel "
+                      "without the boot loader (lockdown refuses only an unsigned one) (this build asks for it: "
+                      "--require hardening)\n", out)
+        self.assertEqual(out.splitlines()[-1], "7 errors, 0 warnings: the contract holds, this build needs more "
+                                               "(--require) (24-sku-framework.md §8.10)")
+        # With the fragment in SRC_URI, each of its values landed.
+        self.assertEqual(fragments("kario-qcm6490", recipe="linux-yocto"), fragments() + ["phone-hardening.cfg"])
+        frag = ("phone-hardening.cfg", read(LINUX, "files-hardening", "phone-hardening.cfg"))
+        cfg = fragment("phone-hardening.cfg", machine="kario-qcm6490", recipe="linux-yocto")
+        code, out = self.contract_task(overlay(today, cfg), "kario-qcm6490", fragments=[frag], recipe="linux-yocto")
+        self.assertEqual((code, out.splitlines()[1:]), (0, ["0 errors, 0 warnings: the contract holds "
+                                                            "(24-sku-framework.md §8.10)"]))
+        # Without meta-phone's bbappend's lines it only heard of them.
+        code, out = self.contract_task(today, "kario-qcm6490")
+        self.assertEqual((code, len(re.findall(r"(?m)^warning: hardening ", out))), (0, 7))
 
     def test_the_fragments_are_the_recipes_in_src_uri_order(self):
         # The QCM6490's linux-yocto: the git trees, kernel-cache, a patch and
@@ -1442,13 +1543,15 @@ class Built(unittest.TestCase):
 
     def test_the_fragments_and_source_tree_its_task_gave_it(self):
         flash = ("phone-qcm6490.cfg", "CONFIG_LEDS_QCOM_FLASH=m\n")
+        hardened = fragment("phone-hardening.cfg", machine="kario-qcm6490", recipe="linux-yocto")
         work = self.kernel("kario-qcm6490", "linux-yocto", "6.18.54+git", "linux-kario_qcm6490-standard-build",
-                           overlay(sample("mainline"), LEDS), fragments=(("phone-qcom.cfg", "CONFIG_DRM=y\n"), flash),
-                           source=True)
+                           overlay(overlay(sample("mainline"), LEDS), hardened),
+                           fragments=(("phone-qcom.cfg", "CONFIG_DRM=y\n"), flash), source=True)
         yocto = "tmp/work/kario_qcm6490-poky-linux/linux-yocto/6.18.54+git"
         code, out, _ = self.built()
         self.assertEqual((code, out.splitlines()), (1, [
-            f"{yocto}: --tier 1 --require '' --crypt '' with 2 fragments (temp/run.do_phone_kernel_contract.4242)",
+            f"{yocto}: --tier 1 --require ' hardening' --crypt '' with 2 fragments "
+            "(temp/run.do_phone_kernel_contract.4242)",
             f"W/build/{yocto}/linux-kario_qcm6490-standard-build/.config: Linux 6.18.0, tier 1",
             "error: fragment: CONFIG_LEDS_QCOM_FLASH=m (phone-qcm6490.cfg) did not land, it is not set: depends on "
             "LEDS_CLASS_FLASH [=n]",

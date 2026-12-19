@@ -316,6 +316,11 @@
       "arg": "screen_reader_on_demand"
     },
     {
+      "id": "speech_volume",
+      "label": "朗读音量",
+      "arg": "speech_volume"
+    },
+    {
       "id": "high_contrast_text",
       "label": "高对比度文字",
       "arg": "high_contrast_text"
@@ -512,6 +517,7 @@
         "g.a11y": "輔助使用",
         "screen_reader": "螢幕閱讀器",
         "screen_reader_on_demand": "朗讀方式",
+        "speech_volume": "朗讀音量",
         "high_contrast_text": "高對比文字",
         "bold_text": "粗體文字",
         "color_inversion": "色彩反轉",
@@ -605,6 +611,7 @@
         "g.a11y": "Accessibility",
         "screen_reader": "Screen reader",
         "screen_reader_on_demand": "Reading",
+        "speech_volume": "Speech volume",
         "high_contrast_text": "High-contrast text",
         "bold_text": "Bold text",
         "color_inversion": "Colour inversion",
@@ -671,7 +678,7 @@
         "g.display": "Pantalla y brillo",
         "brightness": "Brillo",
         "auto_brightness": "Brillo automático",
-        "refresh_rate": "Frecuencia de actualización",
+        "refresh_rate": "Tasa de refresco",
         "motion": "Animaciones",
         "theme": "Apariencia",
         "appearance.theme": "Tema",
@@ -698,6 +705,7 @@
         "g.a11y": "Accesibilidad",
         "screen_reader": "Lector de pantalla",
         "screen_reader_on_demand": "Lectura",
+        "speech_volume": "Volumen de voz",
         "high_contrast_text": "Texto de alto contraste",
         "bold_text": "Texto en negrita",
         "color_inversion": "Inversión de colores",
@@ -709,10 +717,10 @@
         "power_ends_call": "El botón de encendido cuelga",
         "slow_keys": "Teclas lentas",
         "sticky_keys": "Teclas persistentes",
-        "key_feedback": "Respuesta de las teclas",
+        "key_feedback": "Respuesta de teclas",
         "mono_audio": "Audio mono",
-        "audio_balance": "Balance izquierda/derecha",
-        "a11y_shortcut": "Acceso directo de accesibilidad",
+        "audio_balance": "Balance de sonido",
+        "a11y_shortcut": "Acceso directo",
         "g.more": "Más ajustes",
         "language": "Idioma",
         "region": "Región",

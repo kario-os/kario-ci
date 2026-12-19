@@ -112,9 +112,9 @@ func (p *app) switchScreen() ui.Screen {
 	if st.Lost != "" {
 		s.Body = append(s.Body, sdk.Styled(ui.StyleWarn, st.Error), sdk.Styled(ui.StyleDim, tr.T("What came in so far stays. Start again to go on.")))
 		if st.Lost == ui.SwitchLostWifi {
-			s.Actions = append(s.Actions, ui.Action{ID: "sw_hotspot", Label: tr.T("Receive over the hotspot"), Key: "h"})
+			s.Actions = append(s.Actions, ui.Action{ID: "sw_hotspot", Label: tr.T("Use hotspot"), Key: "h"})
 			s.Body = append(s.Body, sdk.Styled(ui.StyleDim, tr.T("Over Kario's hotspot the old phone does not depend on the Wi-Fi.")),
-				sdk.Button("sw_hotspot", tr.T("Receive over the hotspot"), "sw_hotspot"))
+				sdk.Button("sw_hotspot", tr.T("Use hotspot"), "sw_hotspot"))
 		}
 	}
 	if l := st.Last; l != nil {
@@ -136,10 +136,10 @@ func (p *app) switchScreen() ui.Screen {
 		case l.Undone:
 			s.Body = append(s.Body, sdk.Styled(ui.StyleOK, tr.T("Undone: what this import added was taken out")))
 		default:
-			undo := ui.Action{ID: "sw_undo", Label: tr.T("Undo this import"), Key: "u",
+			undo := ui.Action{ID: "sw_undo", Label: tr.T("Undo import"), Key: "u",
 				Confirm: tr.T("Take out everything this import added: its contacts, messages, calls and files?")}
 			s.Actions = append(s.Actions, undo)
-			s.Body = append(s.Body, ui.Node{Kind: ui.KindItem, ID: "sw_undo", Title: tr.T("Undo this import"), Actions: []ui.Action{{ID: "sw_undo", Label: undo.Label, Primary: true, Confirm: undo.Confirm}}})
+			s.Body = append(s.Body, ui.Node{Kind: ui.KindItem, ID: "sw_undo", Title: tr.T("Undo import"), Actions: []ui.Action{{ID: "sw_undo", Label: undo.Label, Primary: true, Confirm: undo.Confirm}}})
 		}
 	}
 	s.Body = append(s.Body, sdk.Styled(ui.StyleDim, tr.T("Install “Kario Switch” on the old phone (Android or iPhone), start here and scan the code with it. The data goes only between the two phones, encrypted; nothing passes through a cloud.")),
@@ -149,14 +149,14 @@ func (p *app) switchScreen() ui.Screen {
 			Actions: []ui.Action{{ID: "toggle", Label: tr.T("Switch"), Primary: true}}})
 	}
 	s.Actions = append(s.Actions, ui.Action{ID: "sw_start", Label: tr.T("Start receiving"), Key: "s"},
-		ui.Action{ID: "sw_bt", Label: tr.T("Move over Bluetooth"), Key: "b"})
+		ui.Action{ID: "sw_bt", Label: tr.T("Via Bluetooth"), Key: "b"})
 	s.Body = append(s.Body, sdk.Button("sw_start", tr.T("Start receiving"), "sw_start"))
 	if st.Error != "" && st.Lost == "" {
 		s.Body = append(s.Body, sdk.Styled(ui.StyleWarn, st.Error))
 	}
 	s.Body = append(s.Body, sdk.Section(tr.T("Over Bluetooth")),
 		sdk.Styled(ui.StyleDim, tr.T("Nothing to install on the old phone: Kario reads the contacts and the call log of an Android phone or an iPhone, and the messages of an Android phone. Photos, videos and the calendar do not come this way.")),
-		sdk.Button("sw_bt", tr.T("Move over Bluetooth"), "sw_bt"))
+		sdk.Button("sw_bt", tr.T("Via Bluetooth"), "sw_bt"))
 	return s
 }
 
@@ -206,7 +206,7 @@ func (p *app) btPickScreen() ui.Screen {
 	for _, d := range p.bt.Devices {
 		if d.Paired {
 			paired = append(paired, ui.Node{Kind: ui.KindItem, ID: "swbt:" + d.Address, Title: d.Name, Subtitle: d.Address,
-				Actions: []ui.Action{{ID: "sw_bt_go", Label: tr.T("Move from this phone"), Primary: true}}})
+				Actions: []ui.Action{{ID: "sw_bt_go", Label: tr.T("Move data"), Primary: true}}})
 		}
 	}
 	switch {

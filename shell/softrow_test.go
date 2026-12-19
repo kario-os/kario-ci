@@ -81,40 +81,7 @@ func TestTextSoftKeysWhole(t *testing.T) {
 
 // Labels cut on the text UI's narrowest row beside the left key
 // ("<language>: <catalog's directory>: <label>").
-var cutInText = []string{
-	"en: apps/settings: Agree and make the account",
-	"en: apps/settings: Receive over the hotspot",
-	"en: apps/settings: Turn off, keep its contacts",
-	"en: cts/probe: Fake system screen check",
-	"en: examples/imgproc/src: Blur on a worker thread",
-	"en: shell: No limit for the rest of today",
-	"es: apps/calendar/src: Send the invitation",
-	"es: apps/contacts: Copy e-mail address",
-	"es: apps/contacts: Undo this import",
-	"es: apps/settings: Agree and make the account",
-	"es: apps/settings: Move from this phone",
-	"es: apps/settings: Receive over the hotspot",
-	"es: apps/settings: Send a new code",
-	"es: apps/settings: Turn off, keep its contacts",
-	"es: apps/settings: Undo this import",
-	"es: cts/probe: Crash record check",
-	"es: cts/probe: Fake system screen check",
-	"es: cts/probe: File reading check",
-	"es: cts/probe: Memory limit check",
-	"es: cts/probe: Not responding check",
-	"es: cts/probe: Save image check",
-	"es: cts/probe: Start the checks",
-	"es: examples/chat-sample: Show earlier messages",
-	"es: examples/imgproc/src: Blur in TypeScript",
-	"es: examples/imgproc/src: Blur on a worker thread",
-	"es: examples/imgproc/src: Blur with native code",
-	"es: examples/pay-sample: Get the SMS code",
-	"es: examples/studio-tour/src: Delete every book",
-	"es: examples/videofeed: Download and play",
-	"es: shell: End downtime for now",
-	"es: shell: No limit for the rest of today",
-	"es: shell: ⏎ choose   1–9 pick   Esc cancel",
-}
+var cutInText []string
 
 // softHints are the hints the Shell's system screens show in place of
 // the soft keys (softHint's messages).

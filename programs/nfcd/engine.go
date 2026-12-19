@@ -25,6 +25,7 @@ import (
 	"github.com/kario-os/kario/statefile"
 	"github.com/kario-os/kario/svc"
 	"github.com/kario-os/kario/ui"
+	"golang.org/x/sys/unix"
 )
 
 // The engine decides what the phone answers a reader as. With the screen
@@ -232,6 +233,8 @@ type engine struct {
 	// was told last, once wakeTold.
 	wake           func(on bool) error
 	wakeTold, woke bool
+	// version is the last state answer's (stateRes).
+	version int64
 }
 
 func newEngine(ctl nfc.Controller, stateDir string, emit func(svc.NFCEvent)) *engine {
@@ -1500,6 +1503,24 @@ func (e *engine) state() ui.NFCState {
 		}
 	}
 	return s
+}
+
+// stateRes is state as an answer, with its version (svc.NFCStateRes). The
+// monotonic clock is the version's floor, so a restarted nfcd answers
+// above every answer of the process before it, whose last one the shell
+// may still take after it connected again.
+func (e *engine) stateRes() svc.NFCStateRes {
+	e.version = max(e.version+1, monotonicNanos())
+	return svc.NFCStateRes{NFCState: e.state(), Version: e.version}
+}
+
+// monotonicNanos is the time since the boot, not counting suspends.
+func monotonicNanos() int64 {
+	var ts unix.Timespec
+	if unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts) != nil {
+		return 0
+	}
+	return ts.Nano()
 }
 
 // forget drops the user's choices of an uninstalled app's cards (an app's

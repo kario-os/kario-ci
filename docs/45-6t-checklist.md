@@ -388,7 +388,7 @@ userdata 布局里没有 Kario 的 A/B 系统槽、dm-verity 和 RAUC（[39](39-
 ### 14.15 恢复出厂设置和防盗锁（整机，放在最后做）
 
 - 跑：先在手机上记下 `sha256sum /var/lib/phone/keystore/device.key`（只用来前后比对，不写进文档）；设一个锁屏 PIN 码，设置 › 更多设置 › 恢复出厂设置，输入 PIN 码，最后确认；手机重启。然后 `journalctl -b -u phone-wipe`、`dmesg | grep phone-wipe`、`ls -A /var/lib/phone /var/lib/iwd /var/lib/bluetooth`、`ls /var/lib/slots`，再算一次 `device.key` 的 SHA-256。自测 `--only '^恢复出厂设置（设备）'`（在临时目录里跑镜像的 `data-wipe`，不动真的数据）。
-- 应该：`phone-wipe.service` 在 `sysinit.target` 以前跑了：`phone-wipe: factory reset: emptying the data in /var/lib`，然后一行 `phone-wipe: fstrim: /var/lib: … trimmed`（存储丢弃了空闲的块），或者 `phone-wipe: fstrim failed (exit …; storage without discard?), the wipe stands: …`（两种都算通过，记下是哪一种和这次开机比平常多等了多久：丢弃整个 userdata 的空闲块可能要一会儿，[43](43-phone-partitions.md) §11.6），最后 `phone-wipe: factory reset: done`；Shell 的数据、Wi-Fi 网络、蓝牙配对都没了，`keystore/device.key`、`device-sm2.key`、`factory/` 还在、SHA-256 不变，有一份新的 `keystore/data.salt`，`/var/lib/slots/wipe` 删掉了；开机像新手机（[31](31-lock-and-biometrics.md) §11.1）。蓝牙键盘要重新配对（§14.7）。
+- 应该：`phone-wipe.service` 在 `sysinit.target` 以前跑了：`phone-wipe: factory reset: emptying the data in /var/lib`，然后一行 `phone-wipe: fstrim: /var/lib: … trimmed`（存储丢弃了空闲的块），或者 `phone-wipe: fstrim failed (exit …; storage without discard?), the wipe stands: …`（两种都算通过，记下是哪一种和这次开机比平常多等了多久：丢弃整个 userdata 的空闲块可能要一会儿，[43](43-phone-partitions.md) §11.6），最后 `phone-wipe: factory reset: done`；Shell 的数据、Wi-Fi 网络、蓝牙配对都没了，`keystore/device.key`、`device-sm2.key`、`device-p256.key`（2026-12-19 以后的镜像才有）、`factory/` 还在、SHA-256 不变，有一份新的 `keystore/data.salt`，`/var/lib/slots/wipe` 删掉了；开机像新手机（[31](31-lock-and-biometrics.md) §11.1）。蓝牙键盘要重新配对（§14.7）。
 - 防盗锁：账号服务器 2026-11-25 起在内测的云主机上，只在测的时候开。报告 011（2026-11-29，内测镜像，移动数据）上手机用邮箱验证码登录了那里的 Kario 账号（验证码邮件发到了；时钟对上以前要验证码失败，§14.10「时钟」），防盗锁开了起来（Shell 记 `anti-theft lock: armed for …`）；锁开着时恢复出厂设置、开机以后要账号解锁的那一步**未上真机**。自测的「防盗锁：……」（Shell 里模拟的账号服务器，无头）不碰硬件。6T 的持久区就在 userdata 上（A/B 布局也是，[43](43-phone-partitions.md) §3.4），重刷 userdata（[39](39-oneplus-6t.md) §6 的 `flash`）连防盗锁的记录一起没了（[31](31-lock-and-biometrics.md) §11.5 末尾）。
 - 记到：[31](31-lock-and-biometrics.md) §11 的状态行、§11.5 表（加「一加 6T」一行）；[19](19-core-apps.md) §1 表设置一行里的「恢复出厂设置……**未上真机**」。
 - 不要：手工建 `/var/lib/slots/wipe/request`，或者手工跑 `/usr/lib/phone/data-wipe`（有请求时它真的清空 `/var/lib/phone`）；在 chroot 里试（那里没有清除要的开机步骤 `phone-wipe.service`；自测的这个用例在那里自己跳过，`require-systemd`）。
@@ -2085,7 +2085,7 @@ panic 以后 ramoops 存下记录，5 秒后热重启（`CONFIG_PANIC_TIMEOUT=5`
   - Wi-Fi：WCN3990 的固件跑在基带的处理器上。正常的开机（报告 016）handover 那行之后 0.09 s 就是 ath10k 的 `qmi chip_id`，接着 `qmi fw_version`：也在这个窗口里。ath10k 只把 wlan-msa（0x8df00000，1 MiB，紧挨在 mpss 下面）分给 Wi-Fi，范围外的一律拒绝，分不到 mpss 的页；可 WCN3990 的拷贝引擎自己就是一个 DMA 主设备。
   - 其余：rmtfs 用 0xf5b00000 那块（不在 mpss 里），也是它启动基带（`rmtfs -r -P -s`）；memshare 内核和用户态里都没有。第一次开机 ext4 在扩、UFS 很忙，可 UFS、USB、QUP 都经过 SMMU，地址错了先报的是 SMMU 的错误。sdm845-mainline 关掉了加密引擎（`crypto@1dfa000`：用它会陷进 TrustZone、硬复位）。
 - 7.1-rc1 里查过：`qcom_q6v5_mss`（新 SoC；sdm845 不设 `need_pas_mem_setup`）、`qcom_q6v5.c`（2025-09 以来没变）、`drivers/net/ipa`（IMEM 那块改从设备树读，sdm845 上还是 0x146bd000、0x2000，和以前一样；其余是 IPA v5 的）、ath10k 的 QMI：没有碰 mpss 的回归。Kario 原样用 sdm845-mainline 的设备树，它和上游 7.1-rc1 在基带、IPA、Wi-Fi 和保留内存这几个节点上一样。
-- 固件：sdm845-mainline 的 firmware-oneplus-sdm845 只有 `enchilada` 一个目录，6 和 6T 共用（上游 6T 的设备树也指向它）；6T 的 MBA 每次开机都验过、跑起来了。是不是和这台 6T 自己 `modem` 分区里的同一版：第 5 步。
+- 固件：sdm845-mainline 的 firmware-oneplus-sdm845 只有 `enchilada` 一个目录，6 和 6T 共用（上游 6T 的设备树也指向它）；6T 的 MBA 每次开机都验过、跑起来了。是不是和这台 6T 自己 `modem` 分区里的同一版：第 5 步（2026-12-19 起默认的镜像用的就是分区里的那份，[39](39-oneplus-6t.md) §10.1）。
 
 所以还说不出是谁。二分的开关是内核的 `module_blacklist=`（逗号分开的模块名，内核加载模块时照它拒绝；这三个都编成了模块）：
 
@@ -2115,7 +2115,7 @@ panic 以后 ramoops 存下记录，5 秒后热重启（`CONFIG_PANIC_TIMEOUT=5`
      umount /tmp/modem
      ```
 
-     `modem_a` 也做一遍。挂不上（内核里没有 vfat）时，`dd` 出分区，在电脑上 `mount -o loop,ro`。
+     `modem_a` 也做一遍。挂不上（内核里没有 vfat）时，`dd` 出分区，在电脑上 `mount -o loop,ro`。2026-12-19 以后默认的镜像没有 `/lib/firmware/qcom/sdm845/OnePlus/enchilada/`：基带的固件就是这个分区里的（§14.135，[39](39-oneplus-6t.md) §10.1），第二条 `strings` 跳过；要比两份就用 `fajita-closedfw.yml` 的镜像。
 - 应该（怎么读）：关掉哪一个以后 10 次都不出、开着时出，就是它那条路：`ipa` 是 IPA 和基带的握手或 IPA 的 DMA，`ath10k_snoc` 是 Wi-Fi 的 MSA 握手或拷贝引擎；只有关掉 `qcom_q6v5_mss` 才不出，是基带起来以后的别的什么（rmtfs 的服务、基带自己）。关了基带还出：和基带无关，这时 mpss 不归基带，转储里的地址会在别处。几次转储的地址和路由号都一样：同一个主设备、同一块缓冲区；每次不一样：有东西在乱写。第 5 步两行一样：固件就是这台手机的那一版；不一样：记下两行，先别换（要把 `modem.mdt` 和 `modem.bNN` 合成一个 `.mbn`，还没写）。
 - 改不改：等第 3 步说清是哪条路再改那个驱动；现在什么也不改。
 - 记在：这一节和 [39](39-oneplus-6t.md) §16.21（每次开机一行：日期、镜像、第几次、出没出、上次重启、开关）；中英文一起改。
@@ -2295,7 +2295,7 @@ panic 以后 ramoops 存下记录，5 秒后热重启（`CONFIG_PANIC_TIMEOUT=5`
 - `pdc-select` 激活的配置留在 EFS 里，下次开机还是 Active，和 `/var/lib/phone-qcom/pdc-*` 的记录一致；手工激活、装的也一直留着（要退回就激活原来的那个，或照 [39](39-oneplus-6t.md) §9.1 写回备份）。userdata 布局每次 `flash` 换掉整个 userdata，记录跟着没了，`pdc-select` 会再选一次；A/B 布局刷机不动 userdata，只读那些开机留下的记录还在：第一次可写的开机以后 `rm /var/lib/phone-qcom/pdc-*`，让它再选一次（它只在读得到 SIM 卡的归属网络时选，开机那次多半读不到）。
 - 附着接入点只在第一次设（`LTE attach APN` 一行），以后的开机基带存着的就是它，telephonyd 不再设。
 - 关机：`systemctl poweroff` 时 systemd 停 rmtfs，rmtfs 先让 remoteproc 停基带，一直替它读写到它停下（`-s`），基带最后写的落进分区。按住电源键强制关机、死机后看门狗复位时基带可能写到一半；高通的做法是 `modemst1`、`modemst2` 轮流写，一份写坏还有另一份（照公开的说法，6T 上**未核实**）。
-- 基带固件：Kario 装的是 `firmware-oneplus-sdm845` 的基带固件（Nura 的那份，[39](39-oneplus-6t.md) §10），和手机 `modem` 分区里 OxygenOS 的是不是同一版**未核实**（§14.64 第 5 步）。可写以后是它写 EFS，回 OxygenOS 以后 OxygenOS 的基带读的是它写过的 EFS；不同版本的基带一般认同一份 EFS（升级基带时 EFS 不动），**未核实**；不对时照 [39](39-oneplus-6t.md) §9.1 写回备份。
+- 基带固件：Kario 装的是 `firmware-oneplus-sdm845` 的基带固件（Nura 的那份，[39](39-oneplus-6t.md) §10），和手机 `modem` 分区里 OxygenOS 的是不是同一版**未核实**（§14.64 第 5 步）；2026-12-19 起默认的镜像不装它，加载的就是 `modem` 分区里的那份（§14.135，[39](39-oneplus-6t.md) §10.1），只有 `fajita-closedfw.yml` 的开发镜像还是 Nura 的那份。可写以后是它写 EFS，回 OxygenOS 以后 OxygenOS 的基带读的是它写过的 EFS；不同版本的基带一般认同一份 EFS（升级基带时 EFS 不动），**未核实**；不对时照 [39](39-oneplus-6t.md) §9.1 写回备份。
 
 - 跑（rmtfs 可写的镜像，018 或以后的；userdata 布局；插着能打电话、没开 PIN 锁的卡）：
   1. 刷以前，手机上还是 017b（或 017）：照 [39](39-oneplus-6t.md) §3.5 新做备份、`backup-check`；记下基带固件的两个版本（§14.64 第 5 步的命令，只读）；`ssh root@172.16.42.1 "qmicli -d qrtr://0 --pdc-list-configs=software; mmcli -m any | grep -i 'initial bearer'; mmcli -m any -K | grep equipment-identifier | sha256sum | cut -c1-12" > rmtfs-017.txt`（最后一行是 IMEI 的摘要，不是号码）。
@@ -2850,7 +2850,7 @@ cat $f; echo
      ```
 
   3. 手机关机以后普通开机，看证书：`ssh root@172.16.42.1 'ls -l /var/lib/phone/factory/; grep -c "^sm2:" /var/lib/phone/factory/root.pub'`。
-- 应该：第 2 步打出 `provisioned PH-… under root …` 和 `exit=0`，手机写着已拿到证书、10 秒后关机；第 3 步有 `device.cert` 和 `device-sm2.cert`，`grep -c` 是 `1`。第 2 步要是 `exit=2`，输出里写着原因，比如 `this device has no SM2 certificate`（密钥服务没有开发用的 SM2 证书）、`the attestation is on the ed25519 chain, not the sm2 one`（测试程序不认 `alg`：镜像比这一项旧）、`a certificate request's device ID is not its Ed25519 key's`（密钥服务给的设备号不是它的公钥的）：原样记下来。
+- 应该：第 2 步打出 `provisioned PH-… under root …` 和 `exit=0`，手机写着已拿到证书、10 秒后关机；第 3 步有 `device.cert` 和 `device-sm2.cert`（2026-12-19 以后的镜像还有 `device-p256.cert`），`grep -c` 是 `1`。第 2 步要是 `exit=2`，输出里写着原因，比如 `this device has no SM2 certificate`（密钥服务没有开发用的 SM2 证书）、`the attestation is on the ed25519 chain, not the sm2 one`（测试程序不认 `alg`：镜像比这一项旧）、`a certificate request's device ID is not its Ed25519 key's`（密钥服务给的设备号不是它的公钥的）：原样记下来。
 - 记到：本节（日期、镜像、第 2、3 步的输出）；[22](22-developer-api.md) §11 这一句后面写上真机的结果；中文和英文一起改。
 - 不要：拿产品的 CA 领证书；删 `/var/lib/phone/factory/`（要再试，照 §14.24 第 5 步把它挪走）。
 
@@ -3509,7 +3509,7 @@ cat $f; echo
 
 ### 14.128 6T 上网页用 GPU 流畅不流畅：量流畅的那几页先用 softpipe 滚、再在 Adreno 630 上滚，从 `webview.log` 读（2026-12-16，第 020 轮；宿主机测试 ✓；**未上真机**）
 
-[14](14-tui-route-and-app-framework.md) §5「流畅」：开发机上照 6T 的大小、用 6T 的 Mesa（softpipe），每页滚动时每秒只有 0.5–1.8 帧，没有一个帧间隔在 25 ms 以内；按负责人的规则，6T 上的浏览器要么修好、要么先拿掉。不换镜像能走的只剩一条：网页在 Adreno 630 上合成。`PHONE_WEBVIEW_GPU=1` 时 Shell 给 phone-webview `--gpu`（Skia 用 GL 画，不设 `LIBGL_ALWAYS_SOFTWARE`），沙箱放行渲染节点。这条路在 6T 上从没跑过，§5「CPU 还是 GPU」还估计网页进程照样落到软件光栅器，因为共享内存的合成器不告诉它任何设备（按 Mesa 的代码推的，**未验证**）。2026-12-16 起 phone-webview 每一阵帧结束时往 `/run/phone/webview.log` 写一行：每秒几帧，帧间隔在 1.5 个刷新周期（25 ms）以内的比例，间隔的中位、95 分位和最长，输入等了多久才有帧，拷贝，有没有网页进程用了 GPU（§5「真机上量」）；phone-chatsrv 在 `http://127.0.0.1:8791/web-test/smooth/` 提供 `make web-smooth` 量的那几页，不用联网。要看的：四个长页面用键滚、用手指甩，先照镜像原样（softpipe），再用 GPU；GPU 那一半的行是不是写 `composed on the GPU`；甩信息流（feed）和搜索结果（search）时是不是有 95% 的间隔在 25 ms 以内。到了的话，6T 的 SKU（`sku/skus/oneplus-fajita-t9.toml`）开不开 `web_gpu = true` 由负责人定，这一项不改它。
+[14](14-tui-route-and-app-framework.md) §5「流畅」：开发机上照 6T 的大小、用 6T 的 Mesa（softpipe），每页滚动时每秒只有 0.5–1.8 帧，没有一个帧间隔在 25 ms 以内；按负责人的规则，6T 上的浏览器要么修好、要么先拿掉。不换镜像能走的只剩一条：网页在 Adreno 630 上合成。`PHONE_WEBVIEW_GPU=1` 时 Shell 给 phone-webview `--gpu`（Skia 用 GL 画，不设 `LIBGL_ALWAYS_SOFTWARE`），沙箱放行渲染节点。这条路在 6T 上从没跑过，§5「CPU 还是 GPU」还估计网页进程照样落到软件光栅器，因为共享内存的合成器不告诉它任何设备（按 Mesa 的代码推的，**未验证**）。2026-12-16 起 phone-webview 每一阵帧结束时往 `/run/phone/webview.log` 写一行：每秒几帧，帧间隔在 1.5 个刷新周期（25 ms）以内的比例，间隔的中位、95 分位和最长，输入等了多久才有帧，拷贝，有没有网页进程用了 GPU（§5「真机上量」）；phone-chatsrv 在 `http://127.0.0.1:8791/web-test/smooth/` 提供 `make web-smooth` 量的那几页，不用联网。要看的：四个长页面用键滚、用手指甩，先照镜像原样（softpipe），再用 GPU；GPU 那一半的行是不是写 `composed on the GPU`；甩信息流（feed）和搜索结果（search）时是不是有 95% 的间隔在 25 ms 以内。到了的话，6T 的 SKU（`sku/skus/oneplus-fajita-t9.toml`）开不开 `web_gpu = true` 由负责人定，这一项不改它。2026-12-19 起 phone-webview 有了在 GPU 上合成的路，6T 的 SKU 也写了 `web_gpu = true`：那以后构建的镜像做 §14.134，不做这一项。
 
 - 准备：装着本轮开发镜像的 6T（§14.16），镜像是这一改合进去以后构建的：手机上 `curl -s http://127.0.0.1:8791/web-test/smooth/ | grep -c 'href=feed'` 打出 1（打出 0：镜像更早，它的 phone-webview 也不写帧的行，这一项跑不了）。配好的蓝牙键盘（§14.7）和触摸屏；电脑上 `ssh root@172.16.42.1`（§14.1 的整机），整项在一次登录里做（后面的步骤用第 1 步的 `n`、`s`、`mark`）；`ls /run/systemd/system/phone-display.service.d/` 是空的（§14.122「准备」）；哪个应用里都没开着别的网页，做的时候也不开（它的地址会进交上去的日志）；45 分钟。第 4、7 步正常重启 Shell，所有应用都会结束：哪里都别留着没存的东西。重启后屏幕一直黑着：照 §14.122「准备」（`systemctl kill --kill-whom=all …`）。
 - 跑：
@@ -3658,7 +3658,200 @@ cat $f; echo
 - 记到：本节（日期、镜像、`report.txt` 的四张表和有的话 `answers of live fields`、每遍的秒数）；[37](37-motion.md) §9.2 的「6T（估算）」换成实测、§9.4 的最慢十条按实测排，「**未上真机**」去掉，中文和英文一起改；`build/perf-6t/` 整个交给负责人。
 - 不要：把数据放进用户自己的状态目录（只用 `/tmp/kp/sim`）；做完还停着 `phone-display`；留着 `/tmp/kp`（在内存里）；跑的时候拔线、按键或者碰屏幕（放的操作和手的混在一起，数就不对了）。
 
-### 14.131 6T 上网页里的视频：H.264、HEVC 由 Venus 解码，AAC 在 CPU 上解；B 站的手机网页、MSE 上的 DASH 和 HLS，再到真的网站（2026-12-19；宿主机测试 ✓；**未上真机**）
+### 14.131 改短的软键和标题整个显示：Copiar correo、Crear copia、Terminar ya、複製電子郵件（2026-12-18；宿主机测试 ✓；**未上真机**）
+
+[40](40-testing.md) §7「两种直板机上一个都不截，标题也量」：phone-paint 的测试在 bar-t9（240 逻辑像素宽）和 bar-qwerty（320 宽）上、四种语言里量每个软键标签和页面标题，被截的 41 个标签和 1 个标题都改短了，常用词的译法记在 `i18n/glossary.json`。6T 的屏和 bar-t9 一样是 240 逻辑像素宽（1080 像素，缩放 4.5），两种直板机里窄的那种在 6T 上看得到；bar-qwerty 和文字界面看不到，只有宿主机测试。要看的：真机的字体量出来和测试的一样，改短的字整个显示，意思看得懂。
+
+- 准备：装着合并这一项以后构建的镜像的 6T（§14.16）；设置里的粗体文字、大字号都关着；通讯录里有一个带邮箱的联系人（没有就新建一个，邮箱随便填）；15 分钟。
+- 跑：
+  1. 设置 › 语言（Idioma）选 Español。
+  2. 通讯录（Contactos）：打开那个联系人，焦点移到邮箱那一行；拍软键。
+  3. 设置（Configuración）› 我的设备（Mi dispositivo）› 备份与恢复（Copia de seguridad）：焦点移到「Crear copia」按钮上，拍软键；按下去，拍打开的那一页的标题，再返回（不用真的备份）。
+  4. 设置 › 健康使用手机（Bienestar digital）› 屏幕使用时间（Tiempo de uso）› 停用时间（Tiempo de inactividad）：选「Empezar la inactividad ahora」。回到待机界面，打开贪吃蛇（Serpiente），出来系统的「Tiempo de uso」页：焦点依次移到「15 minutos más」「Terminar esta inactividad」「Aceptar」三行上，各拍一张软键；最后在「Terminar esta inactividad」那行按中键。
+  5. 设置 › 语言（Idioma）选繁體中文，回到通讯录，焦点放在同一个联系人的邮箱那一行；拍软键。
+  6. 试完把语言换回原来的。
+- 应该：第 2 步中键「Copiar correo」，按下去复制邮箱；第 3 步中键「Crear copia」，打开的那一页标题「Copia de seguridad del teléfono」整个显示；第 4 步三行的中键依次是「15 min más」「Terminar ya」「Aceptar」，行上的字还是长的，按「Terminar ya」以后停用时间结束、贪吃蛇打开；第 5 步中键「複製電子郵件」。每个软键和标题都整个显示，结尾**没有**「…」，也不和旁边的键挤在一起；意思对得上。觉得哪个词别扭的，写下来并附上更好的说法（要和 `i18n/glossary.json` 里的说法一致，或者说明为什么词汇表该改）。
+- 记到：本节（日期、镜像、每一步的照片，哪个键或标题有「…」）；[40](40-testing.md) §7 这一段的「**未上真机**」换成结果；中文和英文一起改。真机上被截、测试却说放得下的，写下是哪个、哪种语言：说明真机的字体和 CI 的不一样。
+- 不要：开着大字号或粗体文字试（那两种还没检查，会截，是已知的）；第 3 步真的开始备份；第 4 步以后还开着停用时间（设置里看一眼「Tiempo de inactividad」是关的）；为这一项改别的设置。
+
+### 14.132 改短的列表行和计算器的键整个显示：Respuesta de teclas、Tasa de refresco、Bloquear tras apagar、Abre (（2026-12-19；宿主机测试 ✓；**未上真机**）
+
+[40](40-testing.md) §7「菜单、列表行和对话框也量，表里的也跟上」：phone-paint 的测试在 bar-t9（240 逻辑像素宽）和 bar-qwerty（320 宽）上、四种语言里量每个菜单项、列表行的标题和对话框，被截的 7 个软键标签、21 个列表行和 1 个对话框标题都改了字（应用商店涨价那行改成折行）。6T 的屏和 bar-t9 一样是 240 逻辑像素宽，看得到；bar-qwerty 只有宿主机测试。要看的：真机的字体量出来和测试的一样，改短的行和键整个显示，意思看得懂。
+
+- 准备：装着合并这一项以后构建的镜像的 6T（§14.16）；设置里的粗体文字、大字号都关着；10 分钟。
+- 跑：
+  1. 设置 › 语言（Idioma）选 Español。
+  2. 设置（Configuración）› 辅助功能（Accesibilidad）：拍「Respuesta de teclas」「Acceso directo」「Balance de sonido」三行（焦点不放在上面，行尾的值也拍进去）。
+  3. 设置 › 显示与亮度（Pantalla y brillo）：拍「Tasa de refresco」那一行；设置 › 指纹与密码（Huellas y PIN）：拍「Bloquear tras apagar」那一行。
+  4. 打开计算器（Calculadora），焦点依次移到「(」「)」两个键上，各拍一张软键。
+  5. 设置 › 语言（Idioma）选 English，回到设置 › 指纹与密码（Fingerprints and PIN），拍「Lock after screen off」那一行；计算器里焦点放在「(」上，拍软键。
+  6. 试完把语言换回原来的。
+- 应该：第 2、3、5 步的行标题整个显示，结尾**没有**「…」，和行尾的值不挤在一起；第 4 步中键「Abre (」「Cierra )」，第 5 步「Left paren」，整个显示；意思对得上。觉得哪个词别扭的，写下来并附上更好的说法（要和 `i18n/glossary.json` 里的说法一致，或者说明为什么词汇表该改）。
+- 记到：本节（日期、镜像、每一步的照片，哪一行或哪个键有「…」）；[40](40-testing.md) §7 那一段的「**未上真机**」换成结果；中文和英文一起改。真机上被截、测试却说放得下的，写下是哪个、哪种语言：说明真机的字体和 CI 的不一样。
+- 不要：开着大字号或粗体文字试（那两种还没检查，会截，是已知的）；为这一项改别的设置。
+
+### 14.133 6T 上的退路：关掉 GPU 路径，量流畅的那几页由 llvmpipe 合成，从 `webview.log` 读（2026-12-19；宿主机测试 ✓，QEMU ✓；**未上真机**）
+
+[14](14-tui-route-and-app-framework.md) §5「CPU 还是 GPU」：2026-12-19 起带网页视图的镜像里 Mesa 带 LLVM，GPU 不合成网页的地方（`web_gpu` 关着，或者 GPU 路径起不来）由 llvmpipe 合成，一个大核一个线程（6T 的四个 Gold 核）；softpipe 在 6T 的大小上每秒只有 0.5–1.8 帧（§14.128）。开发机上照 6T 的大小，llvmpipe 滚动时每秒 27–47 帧，18–84% 的间隔在 25 ms 以内（§5「流畅」，是上限：6T 的核慢）。要看的：在 6T 上一定关着 GPU 路径滚同样几页，从 `webview.log` 的帧行读，还有它写是哪个光栅器的那一行（llvmpipe、4 个线程）。这一项什么都不打开，SKU 照旧；GPU 路径是 §14.128 的事。
+
+- 准备：装着本轮开发镜像的 6T（§14.16），镜像是这一改合进去以后构建的：手机上 `ls /usr/lib/libLLVM.so.*` 列出一个文件（没有：镜像早于这一改，它的 Mesa 没有 llvmpipe，这一项做不了），`curl -s http://127.0.0.1:8791/web-test/smooth/ | grep -c 'href=feed'` 打出 1。蓝牙键盘配好（§14.7），还有触摸屏；电脑上 `ssh root@172.16.42.1`（完整镜像，§14.1），整项在一次登录里做（后面的步骤用第 2 步的 `n` 和 `mark`）；哪个应用里都没开别的网页，做的时候也不开；30 分钟。第 2、5 步干净地重启 Shell，所有应用都会结束：别留没存的东西。重启后屏幕一直黑：§14.122 的准备。
+- 跑：
+  1. 记下时间、镜像、LLVM 和各核的 capacity：
+
+     ```
+     date '+%F %T'; head -n 1 /usr/share/phone/source.txt; ls -l /usr/lib/libLLVM.so.*
+     cat /sys/devices/system/cpu/cpu*/cpu_capacity | tr '\n' ' '; echo
+     ```
+
+  2. 给 Shell 的网页进程关掉 GPU 路径（§14.1 的 drop-in，下次开机就没了），记下日志现在到哪一行：
+
+     ```
+     mkdir -p /run/systemd/system/phone-display.service.d
+     printf '[Service]\nEnvironment=PHONE_WEBVIEW_GPU=0\n' > /run/systemd/system/phone-display.service.d/webcpu.conf
+     systemctl daemon-reload && systemctl stop phone-display && systemctl start phone-display
+     mark() { echo "-- mark: $*" >> /run/phone/webview.log; }
+     n=$(cat /run/phone/webview.log 2>/dev/null | wc -l)
+     ```
+
+  3. 照 §14.128 的第 2 步做，标记用 `mark llvmpipe <页>`：浏览器里开 `http://127.0.0.1:8791/web-test/smooth/`；feed、comments、news、search 每页依次：打标记，打开等它画出来（记下秒数），按下键十次、大约两秒一次，往上甩五次，5 秒不碰，返回；然后 `mark llvmpipe anim`，开 anim，15 秒不碰，返回。
+  4. 留下这些行，看是谁合成的、网页进程有多少线程：
+
+     ```
+     tail -n +$((n+1)) /run/phone/webview.log > /tmp/smooth-llvmpipe.log; grep -c 'input, ' /tmp/smooth-llvmpipe.log
+     grep -e 'drawn on the' -e 'software rasterizer' /tmp/smooth-llvmpipe.log | sort | uniq -c
+     grep -o 'composed on[^:]*' /tmp/smooth-llvmpipe.log | sort | uniq -c
+     for p in $(pidof WPEWebProcess); do echo "$p: $(ls /proc/$p/task | wc -l) threads"; done
+     ```
+
+  5. 回到镜像的默认：
+
+     ```
+     rm /run/systemd/system/phone-display.service.d/webcpu.conf
+     systemctl daemon-reload && systemctl stop phone-display && systemctl start phone-display
+     ```
+
+  6. 在电脑上取回：`scp root@172.16.42.1:/tmp/smooth-llvmpipe.log .`；简短的记录：`grep -h -e '^-- mark' -e 'input, ' smooth-llvmpipe.log | sed 's/^phone-webview: view [0-9]*: //'`。
+- 应该：
+  - 第 1 步：一个 `libLLVM.so.22.1`，约 55 MB（QEMU 的网页镜像里是 55 364 008 字节；6T 用的是同样的包，[42](42-gpu-rendering.md) §5）；capacity 大约 `385 385 385 385 1024 1024 1024 1024`。
+  - 第 4 步：数大于 0；有 `pages drawn on the CPU (composed by Mesa's software rasterizer)` 和 `phone-webview: Mesa's software rasterizer: llvmpipe (LLVM 22.1.8, 128 bits), OpenGL ES 3.2 Mesa 26.0.5, 4 threads (LP_NUM_THREADS)`（QEMU 的网页镜像也这么写，只是线程数是它的）；每行帧行都是 `composed on the CPU`；每个网页进程不到 100 个线程。甩动那几行的每秒帧数和 25 ms 以内的间隔：按开发机的数最多 27–47 帧、18–84%，按键那几行的等待 34–52 ms；6T 的核慢，多半更少，但比 softpipe 的每秒 0.5–1.8 帧高得多。
+- 不对时：`Mesa's software rasterizer: softpipe, …`：镜像的 Mesa 不带 LLVM（镜像里没有 `yocto/kas/webview.yml` 的这一改）：记下镜像，停下。`… not known (…)`：把这一行发来，括号里是为什么。有 `the web process ended` 的行，或者页面上是「这个网页崩溃了：正在重新加载…」：记下哪一页，把第 4 步的线程数和 `grep -e 'the web process ended' -e 'thread' /tmp/smooth-llvmpipe.log` 发来（llvmpipe 的线程算在网页 uid 的 256 个任务里，§5）。2 分钟画不出页面：§14.29。
+- 记到：本节：日期、镜像、第 1 步的几行、第 4 步写光栅器的那一行和线程数，一张每页的表：载入的秒数；甩动行的每秒帧数、25 ms 以内的比例、95 分位和最慢的间隔（五行里最慢的）；按键行等待的中位数和最慢；anim 的每秒帧数。`smooth-llvmpipe.log` 交给负责人。[14](14-tui-route-and-app-framework.md) §5 里这条退路的「**未上真机**」（「CPU 还是 GPU」和「流畅」）换成 6T 上看到的，中文和英文一起改。只有退路合成时 6T 留不留浏览器，是负责人的决定，不是这一项的。
+- 不要：做完还留着 `webcpu.conf`，或者带着它用手机；做的时候开别的网站（发出去的日志里会有它们的地址）。
+
+### 14.134 6T 上网页在 Adreno 630 上合成、帧经 DMA-BUF 交出：流畅的那几页和哔哩哔哩的手机首页，GPU 和 CPU 各量一遍（2026-12-19；QEMU 的 virgl 上 ✓；**未上真机**）
+
+[14](14-tui-route-and-app-framework.md) §5「CPU 还是 GPU」：2026-12-19 起 phone-webview 有了真正在 GPU 上合成的路，WPEBackend-fdo 的 DMA-BUF 池：网页进程用 GLES 在渲染节点上把页面画进 phone-webview 用 GBM 建的缓冲，phone-webview 再把每帧拷进视图的共享内存（[42](42-gpu-rendering.md) §4.9）。6T 的 SKU 写了 `web_gpu = true`，这以后构建的镜像默认就走这条路；起不来时 phone-webview 写一行原因，照旧经共享内存、在 CPU 上合成。它只在 QEMU（virtio-gpu 加 virgl）上跑过，6T 上从没跑过。§14.128 是这一改以前的那一轮；这一改以后构建的镜像做这一项，不做 §14.128。要看的：Adreno 上 GPU 的路起没起来（开头那一行）；画面对不对；流畅的那几页和哔哩哔哩的手机首页上，GPU 那一半甩的行是不是有 95% 的间隔在 25 ms 以内、按键的行等帧是不是在 100 ms 以内；拷贝一帧多久（6T 的大小上每帧从 GPU 的缓冲读 7.8 MB；它决定要不要让渲染器直接拿 DMA-BUF 去合成，[42](42-gpu-rendering.md) §4.9）；网页进程用了多少 GPU 时间；phone-webview、网页进程和渲染器 phone-paint 每帧用多少 CPU。
+
+- 准备：装着本轮开发镜像的 6T（§14.16），镜像是这一改合进去以后构建的：手机上 `grep -ac 'frames by DMA-BUF' /usr/lib/phone/bin/phone-webview` 打出的数不是 0（是 0：镜像更早，做 §14.128）。配好的蓝牙键盘（§14.7）和触摸屏；手机连着 Wi-Fi（哔哩哔哩那一页要联网）；电脑上 `ssh root@172.16.42.1`（§14.1 的整机），整项在一次登录里做（后面的步骤用第 1 步的 `n`、`mark`、`cpu`）；`ls /run/systemd/system/phone-display.service.d/` 是空的（§14.122「准备」）；哪个应用里都没开着别的网页，做的时候也不开（它的地址会进交上去的日志）；50 分钟。第 4、7 步正常重启 Shell，所有应用都会结束：哪里都别留着没存的东西。重启后屏幕一直黑着：照 §14.122「准备」。
+- 跑：
+  1. 记下时间、镜像、GPU 的设备节点和内核里 GPU 的行，定义两个小工具，记下日志现在到哪一行：
+
+     ```
+     date '+%F %T'; head -n 1 /usr/share/phone/source.txt; ls -l /dev/dri/
+     dmesg | grep -i -e adreno -e a6xx -e zap | tail -n 5
+     mark() { echo "-- mark: $*" >> /run/phone/webview.log; }
+     cpu() { for p in /proc/[0-9]*; do c=$(cat $p/comm 2>/dev/null); case "$c" in phone-webview|WPEWebProcess|phone-paint) echo "-- cpu: $c ${p#/proc/} $(cut -d' ' -f14,15 $p/stat)";; esac; done >> /run/phone/webview.log; }
+     n=$(cat /run/phone/webview.log 2>/dev/null | wc -l)
+     ```
+
+  2. GPU 的路（镜像的默认）。浏览器里输入 `http://127.0.0.1:8791/web-test/smooth/`（带 `http://`，用蓝牙键盘打），等列表画出来，电脑上 `tail -n +$((n+1)) /run/phone/webview.log | grep -e 'WPE WebKit' -e 'no GPU path'`。feed、comments、news、search 一个一个来：
+     1. 电脑上 `mark gpu <页面>; cpu`；手机上打开这一页，等它画出来，记下几秒。
+     2. 按键盘的下方向键十下，两秒左右一下。
+     3. 往上甩五下：手指放在页面靠下的地方，快速往上划三分之一屏，还在动的时候抬起；等页面停了再甩下一下。
+     4. 什么都不碰等 5 秒；电脑上 `cpu`；返回到列表。
+
+     然后 `mark gpu anim`，打开 anim，不碰它放 15 秒（记下标题里的 `anim N`），返回。最后哔哩哔哩：`mark gpu bilibili; cpu`，地址栏输入 `https://m.bilibili.com/`，等首页画出来（记下几秒；登录、打开应用一类的提示都关掉，不登录），往上甩五下，等 5 秒，`cpu`，返回。
+  3. 留下这些行：`tail -n +$((n+1)) /run/phone/webview.log > /tmp/gpu2-gpu.log; grep -c 'input, ' /tmp/gpu2-gpu.log`。
+  4. 让网页在 CPU 上合成（§14.1 的 drop-in，重启手机就没了）：
+
+     ```
+     mkdir -p /run/systemd/system/phone-display.service.d
+     printf '[Service]\nEnvironment=PHONE_WEBVIEW_GPU=0\n' > /run/systemd/system/phone-display.service.d/webgpu.conf
+     systemctl daemon-reload && systemctl stop phone-display && systemctl start phone-display
+     n=$(cat /run/phone/webview.log 2>/dev/null | wc -l)
+     ```
+
+  5. 第 2 步再来一遍，标记写 `mark cpu <页面>`（由 llvmpipe 合成，§14.133；镜像早于 llvmpipe 那一改时是 softpipe，一页可能要一分钟才画出来；哔哩哔哩 3 分钟还画不出来就记下、返回）。
+  6. 留下这些行：`tail -n +$((n+1)) /run/phone/webview.log > /tmp/gpu2-cpu.log; grep -c 'input, ' /tmp/gpu2-cpu.log`。
+  7. 回到镜像的默认：
+
+     ```
+     rm /run/systemd/system/phone-display.service.d/webgpu.conf
+     systemctl daemon-reload && systemctl stop phone-display && systemctl start phone-display
+     ```
+
+  8. 电脑上取回：`scp 'root@172.16.42.1:/tmp/gpu2-*.log' .`；记录用的简短的行：`grep -h -e '^-- ' -e 'input, ' -e ' frames, ' -e 'WPE WebKit' -e 'no GPU path' gpu2-gpu.log gpu2-cpu.log | sed 's/^phone-webview: view [0-9]*: //'`。
+- 应该：
+  - 第 1 步：`/dev/dri/` 里有 `card0` 和 `renderD128`（`crw-rw-rw-`）；内核的行里没有 zap 加载失败一类的。
+  - 第 2 步的开头那一行：`pages drawn on the GPU (composed by the GPU: msm on /dev/dri/renderD128, frames by DMA-BUF (XR24, linear))`，没有 `no GPU path`。画面和 CPU 那一半一样：颜色对，不上下颠倒，字清楚，没有花屏。
+  - `/tmp/gpu2-gpu.log`：甩的行末尾是 `composed on the GPU (frames by DMA-BUF): WPEWebProcess N has /dev/dri/renderD128 open (msm, T ms of GPU time so far)`，T 一行比一行大；视图的第 10、100、1000……帧各有一行 `view N: M frames, X ms a frame to copy, B buffers on the GPU`，B 不超过 3。feed 和 search 甩的行的 W 到 95.0 或以上、按键的行等帧最慢 100 ms，按 [14](14-tui-route-and-app-framework.md) §5 的规则 6T 上的网页就算流畅；哔哩哔哩的行一样读。拷贝 X 在 QEMU 里没有意义（virgl 把每帧从宿主机读回来，456×512 一帧 11–12 ms），这里第一次有真的数。
+  - 第 6 步：开头那一行是 `pages drawn on the CPU (composed by Mesa's software rasterizer)`，甩的行是 `composed on the CPU: no web process has a GPU device open`，还有一行 `phone-webview: Mesa's software rasterizer: llvmpipe …`，数和 §14.133 的 llvmpipe 一样（镜像早于 llvmpipe 那一改时是 `softpipe`，数和 §14.128 的一样，每秒 0.5–2 帧）。
+  - 每帧的 CPU：同一页前后两行 `-- cpu:`，每个进程两个数（用户态、内核态，单位 10 ms）的和相减，乘 10 ms，除以这一页按键的行和甩的行的帧数加起来。
+- 不对时：
+  - 开头那一行没有，有 `phone-webview: no GPU path, frames through shared memory as without the GPU: <原因>`：GPU 的路没起来，两半量的都是 CPU；抄下原因和第 1 步内核的行，第 2 步只做 feed 一页。`Mesa renders on no GPU here` 是 Mesa 在沙箱里没找到 GPU（再抄 `journalctl -k -b --no-pager | grep -i -e landlock -e msm | tail`）；`a test frame read back …` 是 GPU 画了、读回来的不对（`upside down` 是上下颠倒：这条路在 Adreno 上会把页面画倒，所以没用它）。
+  - 页面变黑或变白、一直那样，或者页面的位置写着「这个网页崩溃了」：拍下屏幕，记下哪一页，做第 3 步，再 `grep -e 'the web process ended' -e EGL -e MESA -e drm -e 'not read' -e 'buffer on the GPU' /tmp/gpu2-gpu.log` 和 `journalctl -k -b --no-pager | grep -i -e msm -e adreno -e a6xx -e 'gpu fault' -e hangcheck | tail -30`，接着做第 4 步往下。
+  - 只在 GPU 那一半颜色不对或者上下颠倒：拍下屏幕；phone-webview 读缓冲的方式和 Adreno 写的不合（[42](42-gpu-rendering.md) §4.9），这也是答案。
+  - `a frame not read (N times)`：phone-webview 映射不了 GPU 的缓冲，那几帧没上屏；交上那几行。
+- 记到：本节：日期、镜像、第 1 步的输出、两个开头的行，一张表，每页（连哔哩哔哩）、每一半：载入几秒；甩的行的每秒几帧、25 ms 以内的比例、95 分位和最长间隔（五行里最差的）；按键的行等帧的中位和最慢；拷贝每帧几 ms；GPU 时间（这一页前后 T 的差）；phone-webview、网页进程、phone-paint 每帧的 CPU；anim 每秒几帧。[14](14-tui-route-and-app-framework.md) §5「CPU 还是 GPU」和「真机上量」里 6T 的「**未上真机**」换成看到的，[42](42-gpu-rendering.md) §4.9 写上 6T 大小上的拷贝；中文和英文一起改。`gpu2-gpu.log`、`gpu2-cpu.log` 交给负责人。GPU 的路起不来或者不流畅时，6T 留不留 `web_gpu = true` 由负责人定。
+- 不要：做完还留着 `webgpu.conf`；做的时候打开别的网站（交上去的日志里有地址）；登录哔哩哔哩；GPU 那一半写着 `no GPU path` 时把它的数当成 GPU 的记。
+
+### 14.135 不带闭源固件的镜像：协处理器的固件从手机自己的分区读，信号、通话、GPU、扬声器、蓝牙都要有（2026-12-19；宿主机测试 ✓，QEMU 上用假的分区 ✓；**未上真机**）
+
+[39](39-oneplus-6t.md) §10.1：2026-12-19 起默认的 6T 镜像不装 `firmware-oneplus-sdm845`，initramfs 在 `switch_root` 之前只读挂上这次启动的槽的 `vendor`、`modem`、`bluetooth`，把 OxygenOS 的固件链到 `/run/phone-firmware/lib`，内核先找那里。它只在 QEMU 的假分区上跑过，手机上从没跑过。要看的：设备树要的文件都链上了，蓝牙和功放的也在；基带、ADSP、CDSP、Wi-Fi、GPU、蓝牙、扬声器和带固件包的镜像一样起来；三个分区一个字节没写；分区里到底有哪些文件（[39](39-oneplus-6t.md) §10.1 第 4 条的**未核实**）。
+
+- 准备：装着本轮开发镜像的 6T，镜像是这一改以后用默认的 kas 构建的（没加 `fajita-closedfw.yml`）：手机上 `cat /sys/module/firmware_class/parameters/path` 打出 `/run/phone-firmware/lib`（空的：镜像更早或带着固件包，不做这一项）。两个槽上都是 OxygenOS 11.1.2.2（[39](39-oneplus-6t.md) §3.2）；插着能打电话的 SIM 卡；配好的蓝牙键盘（§14.7）；手边一台能打进来的电话；附近有 Wi-Fi；电脑上 `ssh root@172.16.42.1`（§14.1 的整机），整项在一次登录里做（后面的步骤用第 1 步的 `s`）；30 分钟。
+- 跑：
+  1. 记下时间、镜像、这次的槽和 initramfs 的那几行（开机以后尽早做，内核的日志会转走）：
+
+     ```
+     date '+%F %T'; head -n 1 /usr/share/phone/source.txt
+     s=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^androidboot.slot_suffix=//p'); echo "slot $s"
+     dmesg | grep 'phone-initramfs: firmware:'
+     grep phone-firmware /proc/mounts
+     ls -l /run/phone-firmware/lib /run/phone-firmware/lib/qca /run/phone-firmware/lib/qcom/sdm845/OnePlus/enchilada
+     ```
+
+  2. 分区里有什么（只要文件名；`dsp` 没挂，这里只读挂上看一眼）：
+
+     ```
+     ls -l /run/phone-firmware/parts/*/
+     ls /run/phone-firmware/parts/modem$s/image/ /run/phone-firmware/parts/bluetooth$s/image/ /run/phone-firmware/parts/vendor$s/firmware/
+     head -n 20 /run/phone-firmware/parts/modem$s/verinfo/ver_info.txt
+     mkdir -p /tmp/dsp && { mount -t ext4 -o ro,noload /dev/disk/by-partlabel/dsp$s /tmp/dsp || mount -t vfat -o ro,shortname=lower /dev/disk/by-partlabel/dsp$s /tmp/dsp; } && find /tmp/dsp | head -n 60; umount /tmp/dsp
+     ```
+
+  3. 各个协处理器和内核加载固件的行：
+
+     ```
+     for r in /sys/class/remoteproc/remoteproc*; do echo "$r $(cat $r/name) $(cat $r/firmware) $(cat $r/state)"; done
+     dmesg | grep -i -e 'firmware' -e remoteproc -e zap -e qca -e ath10k -e tfa | tail -n 40
+     ```
+
+  4. 信号和通话：状态栏有信号；`mmcli -m any | grep -e 'state' -e 'signal quality' -e 'operator name'`；打一通电话出去、接一通进来，各说十秒，通话里开免提说几句；发一条短信、收一条。
+  5. GPU：打开一个网页（6T 的网页在 GPU 上合成，§14.134），然后 `grep -e 'pages drawn on the' -e 'no GPU path' /run/phone/webview.log | tail -n 2; dmesg | grep -i -e zap -e 'gpu hw init' -e a630`。
+  6. Wi-Fi 和蓝牙：连上 Wi-Fi，打开一个网页；蓝牙键盘打一行字；`bluetoothctl show | head -n 5`。
+  7. 扬声器：设置里试听一个铃声，开着免提放一段声音。
+  8. 分区没被写：算一遍三个分区，重启，登录以后再算一遍：
+
+     ```
+     for p in vendor modem bluetooth; do sha256sum /dev/disk/by-partlabel/$p$s; done
+     ```
+
+- 应该：
+  - 第 1 步：三行 `firmware: vendor_<槽> (ext4, /dev/…) mounted read-only`、`modem_<槽> (vfat, …)`、`bluetooth_<槽> (vfat, …)`，槽和 `slot` 那一行一样；`firmware: N linked; the kernel looks in /run/phone-firmware/lib first (firmware_class.path)`；没有 `the device tree names what is not there`。`/proc/mounts` 里三个分区都是 `ro,`。`enchilada/` 里有 `a630_zap.mbn`、`mba.mbn`、`modem.mbn`、`adsp.mbn`、`cdsp.mbn`、`wlanmdsp.mbn`、`ipa_fws.mbn`、`venus.mbn`，`qca/` 里有 `crbtfw21.tlv`，顶上有 `tfa98xx.cnt`。
+  - 第 3 步：基带（`4080000.remoteproc`）、adsp、cdsp 都是 `running`；除了第 5 步说的那一次 zap，没有 `Direct firmware load for … failed`、`error -2`。
+  - 第 5 步：`pages drawn on the GPU (composed by the GPU: msm on /dev/dri/renderD128 …)`，没有 `no GPU path`。`a630_zap.mbn failed with error -2` 和 `gpu hw init failed: -2` 最多各一行，时间在 initramfs 的 `firmware:` 那几行以前（msm 绑定时还没链好，GPU 到下一次打开 card 时才起来，[42](42-gpu-rendering.md) §5）；在它们以后还有就不对。
+  - 第 4、6、7 步和带固件包的镜像一样都好。
+  - 第 8 步：重启前后三个数都一样。
+- 不对时：
+  - 有 `the device tree names what is not there: <文件>`：抄下它和第 2 步的列表；分区里的名字不一样或在别的目录，板子文件的 `[partitions] firmware` 加一行就行（[39](39-oneplus-6t.md) §10.1），交给负责人。
+  - 扬声器没声音、别的都好：`ls -l /run/phone-firmware/lib/tfa98xx.cnt; find /run/phone-firmware/parts/ -iname '*tfa*'`，抄下来。
+  - 蓝牙起不来：`dmesg | grep -i -e qca -e bluetooth | tail -n 20; ls -l /run/phone-firmware/lib/qca/ /run/phone-firmware/lib/qca/OnePlus/enchilada/`，抄下来。
+  - 第 1 步一行 `firmware:` 也没有，或者起不来：回 `fajita-closedfw.yml` 的镜像（[39](39-oneplus-6t.md) §10.1 第 3 条）先用着，交上串口的日志（[39](39-oneplus-6t.md) §7）或 `/sys/fs/pstore/` 里的。
+- 记到：本节：日期、镜像、第 1、2 步的输出（只要文件名，不要文件的内容）、第 3 步的 remoteproc 那几行，第 4–8 步每步 ✓ 或 ✗。[39](39-oneplus-6t.md) §10.1 第 4 条的**未核实**换成看到的（哪个文件在哪个分区，`tfa98xx.cnt` 在不在 `vendor` 的 `firmware/`，`dsp` 里有什么），§10.1、[43](43-phone-partitions.md) §1 的两行和 [24](24-sku-framework.md) §8.1 的「**未上真机**」换成看到的；中文和英文一起改。
+- 不要：把分区里的文件拷出手机、放进仓库或发给别人（它们是 `CLOSED` 的）；挂分区时去掉 `ro`。
+
+### 14.136 6T 上网页里的视频：H.264、HEVC 由 Venus 解码，AAC 在 CPU 上解；B 站的手机网页、MSE 上的 DASH 和 HLS，再到真的网站（2026-12-19；宿主机测试 ✓；**未上真机**）
 
 [14](14-tui-route-and-app-framework.md) §5「网页里的视频」：带 MP4 网页的镜像（2026-12-19 起开发镜像默认就是；12-28 的发布不是，它从 image-019 那条线切出来，没有这一改）在 SDM845 的 Venus 上经有状态的 V4L2 解网页的 H.264 和 HEVC（GStreamer 的 `v4l2h264dec`、`v4l2h265dec`），AAC-LC 用 FFmpeg 的 `aac` 在 CPU 上解。Shell 把解码器的节点（udev 把它归给 `phone-videodec` 组）交给浏览器的网页进程，`/dev` 里除了 GPU 的渲染节点不给别的。开发机上，下面三页在网页进程的沙箱里用一个软件的替身代替 Venus 放出来了；QEMU 没有解码器，三页都说放不了。还没有一帧是 Venus 解的。内核（`linux-sdm845` 7.1）一直编着 `CONFIG_VIDEO_QCOM_VENUS=m`，设备树要的是 `qcom/sdm845/OnePlus/enchilada/venus.mbn`，firmware-oneplus-sdm845 把这个文件装进了镜像（898156 字节）；驱动用它起不起得来，是第 1 步。
 
@@ -3681,12 +3874,12 @@ cat $f; echo
 
      ```
      tail -n +$((s+1)) /run/phone/shell.log | grep 'web process for com.phone.browser'
-     tail -n +$((n+1)) /run/phone/webview.log | grep -i -E 'v4l2|gst|venus|error|warn' | head -40
+     tail -n +$((n+1)) /run/phone/webview.log | grep -i -E 'v4l2|gst|venus|error|warn' | head -n 40
      ls -l /var/lib/phone/web/com.phone.browser/cache/gstreamer-1.0/
      ```
 
   5. 单听声音：`http://127.0.0.1:8791/web-test/sound/?aac`（一秒 660 Hz 的音，AAC-LC，MP4）和 `http://127.0.0.1:8791/web-test/sound/`（同样的音，Ogg Vorbis），各按它的 Play 按钮；记下听没听到、标题最后写什么。
-  6. 真的网站，不登录：B 站的手机站（`https://m.bilibili.com/`），一个视频的页面，放 30 秒；AcFun 的手机站（`https://m.acfun.cn/`），一个视频，30 秒；好看视频（`https://haokan.baidu.com/`），一个视频，30 秒。每个记下：放没放、画面顺不顺、有没有声音、放不了时页面说什么；放着的时候在电脑上 `top -b -n 1 | head -15`（WPEWebProcess 的 %CPU）。
+  6. 真的网站，不登录：B 站的手机站（`https://m.bilibili.com/`），一个视频的页面，放 30 秒；AcFun 的手机站（`https://m.acfun.cn/`），一个视频，30 秒；好看视频（`https://haokan.baidu.com/`），一个视频，30 秒。每个记下：放没放、画面顺不顺、有没有声音、放不了时页面说什么；放着的时候在电脑上 `top -b -n 1 | head -n 15`（WPEWebProcess 的 %CPU）。
 - 应该：
   - 第 1 步：`venus_core`、`venus_dec`、`venus_enc` 都加载了；固件 898156 字节；`dmesg` 里 venus 没有 `failed to load` 或者别的错；两个 video4linux 设备，`qcom-venus-decoder` 和 `qcom-venus-encoder`；解码器的 `/dev/videoN` 是 `crw-rw----`、属 `root phone-videodec`，编码器的不在这个组；`/etc/group` 里有 `phone-videodec:x:9820:`。
   - 第 2、3 步：每页都和上面说的一样，点了以后几秒写 `played: …`，画面在动，听得到它的音。第 2 步的描述符：有一个 WPEWebProcess 开着解码器的 `/dev/videoN`（它有 GPU 的话还有 `/dev/dri/renderD128`），没有别的 `/dev/video*`。

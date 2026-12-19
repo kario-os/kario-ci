@@ -19,9 +19,10 @@ import (
 // fakeAudiod is phone-audiod as the script's audio step sees it: the
 // streams its state answers with, and the stream events it sends.
 type fakeAudiod struct {
-	hub *wire.Hub
-	mu  sync.Mutex
-	now []audio.Stream
+	hub     *wire.Hub
+	mu      sync.Mutex
+	now     []audio.Stream
+	volumes map[string]float64
 	// held, when set, runs inside the next state call before it answers:
 	// what happened while a stalled guest held the answer up.
 	held func()
@@ -40,7 +41,7 @@ func (f *fakeAudiod) handle(method string, _ json.RawMessage) (any, error) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return map[string]any{"streams": append([]audio.Stream{}, f.now...)}, nil
+	return map[string]any{"streams": append([]audio.Stream{}, f.now...), "volumes": f.volumes}, nil
 }
 
 func (f *fakeAudiod) event(s audio.Stream) {
@@ -127,6 +128,25 @@ func TestAStreamThatEndedHoldsThePhoneNoLonger(t *testing.T) {
 	c.audioStream(click)
 	if !c.soundPlaying() {
 		t.Error("the next audiod's stream a5 does not hold the phone awake")
+	}
+}
+
+// audio-volume waits for phone-audiod's mixer to have the category at the
+// level; audio idle does not wait for the speech service's voice, as it
+// does not for a notification sound.
+func TestAudioVolumeStep(t *testing.T) {
+	r, f := audioRunner(t)
+	f.mu.Lock()
+	f.volumes = map[string]float64{audio.Speech: 0.2, audio.Notify: 0}
+	f.now = []audio.Stream{{ID: "a9", App: "system", Name: "speech", Category: audio.Speech, State: ui.PlayPlaying}}
+	f.mu.Unlock()
+	if err := r.step("audio-volume", "speech 0.2 3000"); err != nil {
+		t.Error(err)
+	}
+	mustFail(t, r, "audio-volume", "speech 0.7 300", "the voice is at 0.2")
+	mustFail(t, r, "audio-volume", "speech", "no level")
+	if err := r.step("audio", "idle 3000"); err != nil {
+		t.Error(err)
 	}
 }
 

@@ -247,6 +247,11 @@ const (
 	// apps only.
 	CapSystemUpdate = "system.update"
 
+	// The open-source licences of the software the system carries, the
+	// list (Licenses) or one entry's texts (LicensesArgs); system apps
+	// only.
+	CapSystemLicenses = "system.licenses"
+
 	// Wi-Fi (iwd) and Bluetooth (BlueZ) for Settings; system apps only. The
 	// state calls start a scan when the last one is old; Bluetooth pairing
 	// asks the user to compare the code in a system dialog.
@@ -584,6 +589,7 @@ var CapLevels = map[string]int{
 	CapSpeechSay:          2,
 	CapSpeechStop:         2,
 	CapContactsSpeedDial:  2,
+	CapSystemLicenses:     2,
 }
 
 // Manifest permissions.
@@ -1357,7 +1363,8 @@ type AuthConfirmArgs struct {
 	Payload string `json:"payload"`
 	// Alg picks the key's algorithm when it is first created: "" for
 	// Ed25519, "sm2" for SM2 with SM3 digests (the Chinese national
-	// standards). A key keeps it.
+	// standards), "p256" for ECDSA P-256 with SHA-256 digests (what every
+	// TEE has). A key keeps it.
 	Alg string `json:"alg,omitempty"`
 	// BioKey offers a fingerprint as well: a match signs with this
 	// biometric-bound key instead, the payment PIN still signs with Key.
@@ -1371,8 +1378,8 @@ type AuthConfirmArgs struct {
 // KeyProof is returned by signing operations: the signature plus the chain a
 // relying server needs: root -> device cert -> app key cert -> signature.
 type KeyProof struct {
-	// Alg is the app key's algorithm ("" Ed25519, "sm2"); the app key
-	// certificate binds it.
+	// Alg is the app key's algorithm ("" Ed25519, "sm2", "p256"); the app
+	// key certificate binds it.
 	Alg        string `json:"alg,omitempty"`
 	Digest     string `json:"digest"`
 	Sig        string `json:"sig"`
@@ -1499,7 +1506,7 @@ type SignArgs struct {
 }
 
 // AttestArgs: Alg "sm2" attests on the device's SM2 chain (the Chinese
-// national standards).
+// national standards), "p256" with its P-256 key.
 type AttestArgs struct {
 	Nonce string `json:"nonce"`
 	Alg   string `json:"alg,omitempty"`
@@ -1920,6 +1927,41 @@ type KeepaliveUse struct {
 // UpdateArgs: system.update's action (status | check | install | pause | reboot | tonight | cancel_tonight).
 type UpdateArgs struct {
 	Action string `json:"action"`
+}
+
+// LicensesArgs: system.licenses. Package, a package of the list: its
+// entry alone, with its texts; none, the whole list.
+type LicensesArgs struct {
+	Package string `json:"package,omitempty"`
+}
+
+// Licenses: system.licenses' answer. Entries: the packages of one recipe
+// (Name) with the same version, licence and texts in one entry, in the
+// order of their names. Texts: the asked entry's, in the order of its
+// Files.
+type Licenses struct {
+	Entries []LicenseEntry `json:"entries"`
+	Texts   []string       `json:"texts,omitempty"`
+}
+
+// LicenseEntry: Withheld, the licence (a vendor's firmware's) does not let
+// its texts go with the system: its name alone, no Files.
+type LicenseEntry struct {
+	Name     string        `json:"name"`
+	Version  string        `json:"version,omitempty"`
+	License  string        `json:"license"`
+	Packages []string      `json:"packages"`
+	Files    []LicenseFile `json:"files,omitempty"`
+	Withheld bool          `json:"withheld,omitempty"`
+}
+
+// LicenseFile: a text by its path in the software's source, or the
+// licence's name for the licence's own text. Notice: a NOTICE file
+// (Apache 2.0 §4(d)).
+type LicenseFile struct {
+	Name   string `json:"name"`
+	Size   int    `json:"size"`
+	Notice bool   `json:"notice,omitempty"`
 }
 
 // WebControlArgs: web.control on the web node Node of screen Screen. Op is

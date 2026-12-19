@@ -39,7 +39,7 @@ const a11yGroup = groupPrefix + "a11y"
 
 // a11yRows are the page's rows, each under the heading before it.
 func a11yRows() []string {
-	return []string{ui.SettingScreenReader, ui.SettingReaderOnDemand,
+	return []string{ui.SettingScreenReader, ui.SettingReaderOnDemand, ui.SettingSpeechVolume,
 		ui.SettingLargeText, ui.SettingHighContrast, ui.SettingBoldText, ui.SettingColorInversion, ui.SettingColorCorrection, ui.SettingMagnification,
 		ui.SettingKeyRepeatDelay, ui.SettingKeyRepeatRate, ui.SettingLongPress, ui.SettingPowerEndsCall, ui.SettingSlowKeys, ui.SettingStickyKeys,
 		ui.SettingKeyFeedback, ui.SettingMonoAudio, ui.SettingAudioBalance,
@@ -65,7 +65,7 @@ func a11yHeading(row string) string {
 // a11yNote is what the page says after a section: what it cannot do yet.
 func a11yNote(row string) string {
 	switch row {
-	case ui.SettingReaderOnDemand:
+	case ui.SettingSpeechVolume:
 		return tr.T("No voice yet: the phone has no speech engine, so the reader writes what it would say into the system log")
 	case ui.SettingKeyFeedback:
 		return tr.T("The timing takes effect on the phone's own keypad; in a computer's terminal the terminal repeats keys")
@@ -218,6 +218,8 @@ func (p *app) a11yRow(id string) (ui.Node, bool) {
 			mode, sub = tr.T("On demand"), tr.T("Silent until you hold both volume keys: then it reads the item")
 		}
 		return choice(tr.T("Reading"), sub, mode), true
+	case ui.SettingSpeechVolume:
+		return p.speechVolumeRow(), true
 	case ui.SettingHighContrast:
 		return toggle(tr.T("High-contrast text"), tr.T("Text in black or white, the colours of states darker or lighter"), a.HighContrast), true
 	case ui.SettingBoldText:
@@ -261,12 +263,32 @@ func (p *app) a11yRow(id string) (ui.Node, bool) {
 		return toggle(tr.T("Mono audio"), tr.T("Both channels together, for one ear or one earphone"), a.Mono), true
 	case ui.SettingAudioBalance:
 		return ui.Node{Kind: ui.KindItem, ID: id, Title: tr.T("Left/right balance"), Subtitle: tr.T("← towards the left · → towards the right, in steps of 10%"),
-			Trailing: balanceName(a.Balance), Actions: []ui.Action{{ID: "right", Label: tr.T("Towards the right"), Primary: true, Key: "right"},
-				{ID: "left", Label: tr.T("Towards the left"), Key: "left"}}}, true
+			Trailing: balanceName(a.Balance), Actions: []ui.Action{{ID: "right", Label: tr.T("To the right"), Primary: true, Key: "right"},
+				{ID: "left", Label: tr.T("To the left"), Key: "left"}}}, true
 	case ui.SettingA11yShortcut:
 		return choice(tr.T("Accessibility shortcut"), tr.T("Both volume keys at once; held, they read the focused item"), shortcutName(a.Shortcut)), true
 	}
 	return ui.Node{}, false
+}
+
+// speechVolumeRow is the speech volume's row, on the sound page and under
+// the screen reader's heading.
+func (p *app) speechVolumeRow() ui.Node {
+	return ui.Node{Kind: ui.KindItem, ID: ui.SettingSpeechVolume, Title: tr.T("Speech volume"),
+		Subtitle: tr.T("The voice of the screen reader and of reading aloud; never below %d%%", int(math.Round(ui.MinSpeechVolume*100))),
+		Trailing: pct(p.s.Settings.SpeechVolume), Actions: []ui.Action{
+			{ID: "up", Label: tr.T("Louder"), Primary: true, Key: "right"}, {ID: "down", Label: tr.T("Quieter"), Key: "left"}}}
+}
+
+// stepSpeechVolume is a press on the speech volume's row, kept at once as
+// the other volumes are.
+func (p *app) stepSpeechVolume(up bool) {
+	step := -0.1
+	if up {
+		step = 0.1
+	}
+	p.s.Settings.SpeechVolume = max(ui.MinSpeechVolume, clamp(p.s.Settings.SpeechVolume+step))
+	p.set(ui.SettingSpeechVolume, p.s.Settings.SpeechVolume)
 }
 
 // step moves through choices from cur, by +1 or -1, wrapping.
@@ -297,6 +319,8 @@ func (p *app) a11yAction(e sdk.ActionEvent) bool {
 		on := !*p.s.PowerEndsCall
 		p.s.PowerEndsCall = &on
 		p.set(e.Node, map[bool]float64{true: 1, false: 0}[on])
+	case e.Node == ui.SettingSpeechVolume:
+		p.stepSpeechVolume(e.Action == "up")
 	case by == 0:
 		return true
 	case e.Node == ui.SettingLargeText:

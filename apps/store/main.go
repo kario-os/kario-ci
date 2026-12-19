@@ -165,7 +165,7 @@ func (pg *page) version(id string) string {
 }
 
 func (pg *page) screen() ui.Screen {
-	s := ui.Screen{ID: "main", Title: tr.T("App Store"), Busy: pg.fetching > 0, Actions: []ui.Action{{ID: "refresh", Label: tr.T("Refresh"), Key: "r"}}}
+	s := ui.Screen{ID: "main", Title: tr.T("App store"), Busy: pg.fetching > 0, Actions: []ui.Action{{ID: "refresh", Label: tr.T("Refresh"), Key: "r"}}}
 	s.Body = append(s.Body, sdk.Section(tr.T("Ready to install")))
 	files, _ := filepath.Glob(filepath.Join(pg.downloads, "*.phoneapp"))
 	sort.Strings(files)

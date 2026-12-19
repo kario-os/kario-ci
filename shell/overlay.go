@@ -261,7 +261,7 @@ func (c *Core) globalEntries() []menuEntry {
 		}
 	}
 	if away {
-		es = append([]menuEntry{{group: tr.T("System"), label: tr.T("Back to the call"), key: "R", run: func() { c.returnToCall() }}}, es...)
+		es = append([]menuEntry{{group: tr.T("System"), label: tr.T("Back to call"), key: "R", run: func() { c.returnToCall() }}}, es...)
 	}
 	return es
 }

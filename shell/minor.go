@@ -180,14 +180,15 @@ func (c *Core) minorRefusal(a *App) error {
 }
 
 // minorRefuses: minor mode keeps calls and messages to and from the
-// number out.
+// number out. The SOS's contacts, which the parent set (sos.go), pass as
+// the emergency numbers do.
 func (c *Core) minorRefuses(number string) bool {
 	p := c.minor()
 	if !p.On || c.emergencyNumber(strings.TrimSpace(number)) {
 		return false
 	}
 	key := ui.NumberKey(number)
-	return key == "" || !slices.ContainsFunc(p.Contacts, func(x minorContact) bool { return ui.NumberKey(x.Number) == key })
+	return key == "" || !slices.ContainsFunc(p.Contacts, func(x minorContact) bool { return ui.NumberKey(x.Number) == key }) && c.sosContactAt(key) < 0
 }
 
 // minorRecipients refuses a message to a number minor mode does not allow
@@ -203,7 +204,7 @@ func (c *Core) minorRecipients(to string) error {
 }
 
 // smsOnly tells phone-smsd the numbers minor mode allows, the emergency
-// numbers among them.
+// numbers and the SOS's contacts (sos.go) among them.
 func (c *Core) smsOnly() {
 	if !c.sms.up {
 		return
@@ -213,6 +214,9 @@ func (c *Core) smsOnly() {
 	if p.On {
 		numbers := slices.Clone(c.emergencyNumbers())
 		for _, x := range p.Contacts {
+			numbers = append(numbers, x.Number)
+		}
+		for _, x := range c.settings.SOSContacts {
 			numbers = append(numbers, x.Number)
 		}
 		args["numbers"] = numbers
@@ -366,7 +370,11 @@ func (c *Core) minorSetting(args ui.SettingArgs, done func(error)) bool {
 			}, done)
 		}
 	case minorGuarded[args.Key] && p.On:
-		c.parentGate(tr.T("A parent's PIN is needed for this in minor mode."), func() { done(c.settingsSet(args.Key, args.Value)) }, done)
+		c.parentGate(tr.T("A parent's PIN is needed for this in minor mode."), func() {
+			if !c.devModeSetting(args, done) {
+				done(c.settingsSet(args.Key, args.Value))
+			}
+		}, done)
 	default:
 		return false
 	}

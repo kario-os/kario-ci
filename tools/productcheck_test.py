@@ -61,6 +61,18 @@ def write(path, text):
         f.write(text)
 
 
+def license_manifest(listing, licences=None):
+    """Yocto's license.manifest of an image's package listing: each package
+    of its own recipe, MIT but where licences says."""
+    out = ""
+    for line in listing.splitlines():
+        if line.strip():
+            name, _, version = line.split()[:3]
+            out += (f"PACKAGE NAME: {name}\nPACKAGE VERSION: {version}\nRECIPE NAME: {name}\n"
+                    f"LICENSE: {(licences or {}).get(name, 'MIT')}\n\n")
+    return out
+
+
 def tree(names):
     """A flattened device tree (version 17) with an enabled node loading
     each of names: what phone-fw-check.py reads of the SKU's tree."""
@@ -424,12 +436,14 @@ class ProductCheckTest(unittest.TestCase):
         write(self.key, KEY)
 
     def build(self, ident, manifest=MANIFEST, passwd=PASSWD, shadow=SHADOW, qa=None, config=CONFIG,
-              efi=f"MZ...{KEY}...kario.factory=1", files=None, links=None):
+              efi=f"MZ...{KEY}...kario.factory=1", files=None, links=None, licences=None, initramfs=None):
         """A build's work directory; qa: the image's do_image_qa log (the
         module check's pass, and phone-fwcheck's strict pass on a board
         with [firmware]); files: the image's files besides /etc/passwd,
         /etc/shadow and the system bus's system.conf (None: left out); its
-        image has the services of tools/svcaccess.py, files changing theirs."""
+        image has the services of tools/svcaccess.py, files changing theirs;
+        its licence manifest each package's licence, MIT but where licences
+        says; initramfs: an initramfs of those packages, {name: licence}."""
         files = {BUS_CONF: SYSTEM_CONF, **(files or {})}
         machine = productcheck.board_of(ident)["machine"]
         if qa is None:
@@ -438,6 +452,15 @@ class ProductCheckTest(unittest.TestCase):
         deploy = os.path.join(tmp, "deploy", "images", machine)
         image = os.path.join(deploy, f"phone-image-{machine}.rootfs")
         write(image + ".manifest", manifest)
+        lic = os.path.join(tmp, "deploy", "licenses", machine.replace("-", "_"))
+        write(os.path.join(lic, f"phone-image-{machine}.rootfs", "license.manifest"), license_manifest(manifest, licences))
+        if initramfs is not None:
+            listing = "".join(f"{name} armv8a 1.0\n" for name in initramfs)
+            write(os.path.join(deploy, f"phone-initramfs-{machine}.manifest"), listing)
+            write(os.path.join(lic, f"phone-initramfs-{machine}", "license.manifest"), license_manifest(listing, initramfs))
+        else:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(os.path.join(deploy, f"phone-initramfs-{machine}.manifest"))
         root = os.path.join(self.tmp, "rootfs")
         shutil.rmtree(root, ignore_errors=True)
         files, passwd = service_files(ident, files or {}, passwd)
@@ -537,13 +560,62 @@ class ProductCheckTest(unittest.TestCase):
                               r"/run/phone/hal-audio/hal-audio\.sock: no phone-hal-audio\.service in the image; "
                               r"phone-nfcd: the NFC controller \(raw NCI\): sku\.json's nfc names no node \(netlink\); "
                               r"phone-nfcd: the eSE's SPI: sku\.json's nfc_ese names no node \(none\)$")
-        self.assertRegex(out, r"(?m)^  -     firmware: none: a whole phone's images are flashed as they are "
-                              r"\(yocto/fajita-flash\.sh\)$")
+        self.assertRegex(out, r"(?m)^  ok    firmware: no package under CLOSED or Proprietary in "
+                              r"build/tmp/deploy/licenses/oneplus_fajita/phone-image-oneplus-fajita\.rootfs/"
+                              r"license\.manifest: the coprocessors' firmware is the phone's own, linked from its "
+                              r"partitions at boot \(\[partitions\] firmware\)$")
         self.assertRegex(out, r'(?m)^  -     abl: the bootloader checks no vbmeta \(\[boot\] avb = "initramfs"\)')
-        self.assertRegex(out, rf"(?m)^productcheck: {PHONE} passes 8 checks \(2 not for this board\){ENG}$")
+        self.assertRegex(out, rf"(?m)^productcheck: {PHONE} passes 9 checks \(1 not for this board\){ENG}$")
         self.assertFalse(os.path.exists(os.path.join(sku.OUT, PHONE)))
         # No [firmware], no phone-fwcheck in its images: not asked for.
         self.assertNotIn("phone-fwcheck", out)
+
+    # The 6T's image is handed on without its coprocessors' firmware, which
+    # phone-initramfs links from the phone's own partitions at boot
+    # (39-oneplus-6t.md §10): no package under a CLOSED or Proprietary
+    # licence in it or in its initramfs, the zap shader's old place.
+    def test_closed_firmware_in_the_6ts_image_is_refused(self):
+        sdm845 = {"firmware-oneplus-sdm845": "CLOSED"}
+        self.build(PHONE, initramfs={"busybox": "GPL-2.0-only", "phone-ota-init": "MIT"})
+        rc, out = self.check(PHONE)
+        self.assertEqual(rc, 0, out)
+        self.assertRegex(out, r"(?m)^  ok    firmware: no package under CLOSED or Proprietary in \S+/phone-image-"
+                              r"oneplus-fajita\.rootfs/license\.manifest, build/tmp/deploy/licenses/oneplus_fajita/"
+                              r"phone-initramfs-oneplus-fajita/license\.manifest: ")
+        for case, build, why in (
+                ("in the image", {"manifest": MANIFEST + "firmware-oneplus-sdm845 all 19\n", "licences": sdm845},
+                 r"build/tmp/deploy/licenses/oneplus_fajita/phone-image-oneplus-fajita\.rootfs/license\.manifest has "
+                 r"firmware-oneplus-sdm845 \(CLOSED\)"),
+                ("in the initramfs", {"initramfs": {"busybox": "GPL-2.0-only", **sdm845}},
+                 r"\S+/phone-initramfs-oneplus-fajita/license\.manifest has firmware-oneplus-sdm845 \(CLOSED\)"),
+                ("in both", {"manifest": MANIFEST + "firmware-oneplus-sdm845 all 19\n", "licences": sdm845,
+                             "initramfs": sdm845},
+                 r"\S+\.rootfs/license\.manifest has firmware-oneplus-sdm845 \(CLOSED\); \S+/phone-initramfs-"
+                 r"oneplus-fajita/license\.manifest has firmware-oneplus-sdm845 \(CLOSED\)"),
+                ("Proprietary, with another", {"manifest": MANIFEST + "vendor-blobs armv8a 1\n",
+                                              "licences": {"vendor-blobs": "Proprietary & MIT"}},
+                 r"\S+ has vendor-blobs \(Proprietary & MIT\)")):
+            with self.subTest(case=case):
+                out = self.refused(PHONE, "firmware", why + r": the coprocessors' firmware is the phone's own, "
+                                   r"linked from its partitions at boot \(\[partitions\] firmware\), not the image's$",
+                                   **build)
+                self.assertRegex(out, rf"(?m)^productcheck: {PHONE} fails 1 of 9 checks{ENG}$")
+        # A name alone is no licence.
+        self.build(PHONE, manifest=MANIFEST + "closed-captions armv8a 1\n", licences={"closed-captions": "MIT"})
+        self.assertEqual(self.check(PHONE)[0], 0)
+        # A board whose image holds its coprocessors' firmware (the
+        # QCM6490's [firmware]) keeps its vendor's packages.
+        self.build(AB, manifest=MANIFEST + "firmware-qcm6490 all 1\n", licences={"firmware-qcm6490": "CLOSED"})
+        rc, out = self.check(AB, "--package")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("CLOSED", out)
+        # No licence manifest: refused, not passed.
+        self.build(PHONE)
+        os.remove(os.path.join(self.work, "build/tmp/deploy/licenses/oneplus_fajita/phone-image-oneplus-fajita.rootfs/"
+                                          "license.manifest"))
+        rc, out = self.check(PHONE)
+        self.assertEqual(rc, 1, out)
+        self.assertRegex(out, r"(?m)^  FAIL  firmware: cannot read \S+/license\.manifest: ")
 
     # make product VERSION= (tools/version-conf.py): os-release's
     # IMAGE_VERSION, from PHONE_VERSION as About phone's version is.
@@ -554,7 +626,7 @@ class ProductCheckTest(unittest.TestCase):
         self.assertRegex(out, r"(?m)^  ok    version: 0\.6\.0, as asked \(IMAGE_VERSION in "
                               r"build/tmp/deploy/images/oneplus-fajita/phone-image-oneplus-fajita\.rootfs\.ext4: "
                               r"/usr/lib/os-release\)$")
-        self.assertRegex(out, rf"(?m)^productcheck: {PHONE} passes 8 checks \(2 not for this board\){ENG}$")
+        self.assertRegex(out, rf"(?m)^productcheck: {PHONE} passes 9 checks \(1 not for this board\){ENG}$")
         rc, out = self.check(PHONE)
         self.assertEqual(rc, 0, out)
         self.assertRegex(out, r"(?m)^  ok    version: 0\.6\.0 \(IMAGE_VERSION in \S+\.rootfs\.ext4: /usr/lib/os-release\)$")
@@ -568,7 +640,7 @@ class ProductCheckTest(unittest.TestCase):
             with self.subTest(case=case):
                 out = self.refused(PHONE, "version", rf"{carried}, not 0\.6\.0 \(--version\) \(IMAGE_VERSION in "
                                    r"\S+\.rootfs\.ext4: /usr/lib/os-release\)$", "--version", "0.6.0", files=files)
-                self.assertRegex(out, rf"(?m)^productcheck: {PHONE} fails 1 of 8 checks{ENG}$")
+                self.assertRegex(out, rf"(?m)^productcheck: {PHONE} fails 1 of 9 checks{ENG}$")
 
     # QEMU's A/B build deploys its ext4 only as the slot image.
     def test_the_slot_image_is_read_where_there_is_no_plain_ext4(self):
@@ -633,7 +705,7 @@ class ProductCheckTest(unittest.TestCase):
             with self.subTest(pkg=pkg):
                 out = self.refused(PHONE, "packages", rf"\S+/phone-image-oneplus-fajita\.rootfs\.manifest has {pkg}$",
                                    manifest=MANIFEST + f"{pkg} armv8a 0.1\n")
-                self.assertRegex(out, rf"(?m)^productcheck: {PHONE} fails 1 of 8 checks{ENG}$")
+                self.assertRegex(out, rf"(?m)^productcheck: {PHONE} fails 1 of 9 checks{ENG}$")
 
     def test_the_bring_up_probe_is_refused(self):
         for pkg in ("phone-fw-boardprobe", "phone-sku-boardprobe"):
@@ -691,7 +763,7 @@ class ProductCheckTest(unittest.TestCase):
                 ("ssh", f"phone-devssh@.service: dropbear {args}; none started at boot; dropbear.socket, "
                         "dropbear@.service masked; no keys in the image; dev (2000) in no other group")):
             self.assertRegex(out, rf"(?m)^  ok    {name}: {re.escape(said)}")
-        self.assertRegex(out, rf"(?m)^productcheck: {PHONE} passes 8 checks")
+        self.assertRegex(out, rf"(?m)^productcheck: {PHONE} passes 9 checks")
         line = re.search(r"(?m)^ExecStart=.*$", DEVSSH_UNIT)[0]
         unit = f"{UNITS}/phone-devssh@.service"
         for case, files in (
@@ -842,7 +914,7 @@ class ProductCheckTest(unittest.TestCase):
                                "phone-qcom-uicc.socket, and yocto/kas/phone-fajita.yml pins kario-bsp at "
                                f"{BSP_PIN['tag']} ({BSP_PIN['commit'][:12]}): publish kario-bsp with the change and "
                                "repin (scripts/kario-bsp.py repin)")
-        self.assertRegex(self.check(PHONE)[1], rf"(?m)^productcheck: {PHONE} fails 1 of 8 checks{ENG}$")
+        self.assertRegex(self.check(PHONE)[1], rf"(?m)^productcheck: {PHONE} fails 1 of 9 checks{ENG}$")
         said = self.services(PHONE, "FAIL", files={uicc: UICC.replace("SocketMode=0660", "SocketMode=0600")})
         self.assertIn("phone-qcom-uicc.socket says SocketGroup=phone-telephonyd, SocketMode=0600 and no SocketUser= "
                       "(root:phone-telephonyd 0600); ", said)
@@ -1201,7 +1273,7 @@ class ProductCheckTest(unittest.TestCase):
                            manifest=MANIFEST + "dropbear armv8a 2025.88\n")
         # Every problem at once.
         self.assertRegex(out, r"(?m)^  FAIL  packages: ")
-        self.assertRegex(out, rf"(?m)^productcheck: {PHONE} fails 2 of 8 checks{ENG}$")
+        self.assertRegex(out, rf"(?m)^productcheck: {PHONE} fails 2 of 9 checks{ENG}$")
 
     def test_a_package_short_of_a_flashed_image_is_refused(self):
         image = self.build(AB)
@@ -1304,7 +1376,7 @@ class ProductCheckTest(unittest.TestCase):
                               r"\(O=Example, CN=Product kernel modules, SHA-256 [0-9a-f]{16}\); no vbmeta deployed: ")
         self.assertRegex(out, r"(?m)^  -     rollback: no RAUC in \S+ \(/etc/rauc/system\.conf, "
                               r"/usr/lib/rauc/system\.conf\): no update bundle installs$")
-        self.assertRegex(out, rf"(?m)^productcheck: {PHONE} passes 11 checks \(3 not for this board\)$")
+        self.assertRegex(out, rf"(?m)^productcheck: {PHONE} passes 12 checks \(2 not for this board\)$")
 
     def test_development_keys_are_refused(self):
         img = EXT4.removesuffix(".ext4")

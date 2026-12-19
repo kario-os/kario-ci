@@ -24,8 +24,9 @@ import (
 
 // CA is the certifier's signing keys (Ed25519 and SM2) and their roots in
 // root.pub form. Key is an ed25519.PrivateKey or a crypto.Signer holding
-// one (an HSM's); SM2 is the key itself, as PKCS#11 has no standard SM2
-// mechanism to reach one in an HSM with.
+// one (an HSM's), and certifies the devices' P-256 keys too; SM2 is the key
+// itself, as PKCS#11 has no standard SM2 mechanism to reach one in an HSM
+// with.
 type CA struct {
 	Key  crypto.Signer
 	SM2  *gm.PrivateKey
@@ -65,11 +66,12 @@ func LoadCA(dir string) (*CA, error) {
 }
 
 // CSR is what a device's keystore hands the station to certify: its ID and
-// public keys.
+// public keys (no P-256 key from a keystore older than it).
 type CSR struct {
-	DeviceID     string `json:"device_id"`
-	DevicePub    string `json:"device_pub"`
-	DevicePubSM2 string `json:"device_pub_sm2"`
+	DeviceID      string `json:"device_id"`
+	DevicePub     string `json:"device_pub"`
+	DevicePubSM2  string `json:"device_pub_sm2"`
+	DevicePubP256 string `json:"device_pub_p256,omitempty"`
 }
 
 // ErrCSRBar refuses a CSR with a "|" in a field (CheckCSR).
@@ -80,16 +82,17 @@ var ErrCSRBar = errors.New(`a certificate request cannot hold "|"`)
 var ErrCSRDeviceID = errors.New("a certificate request's device ID is not its Ed25519 key's")
 
 // CheckCSR is the rule for what a device asks the certifier to sign, kept
-// by Certify, VerifyPossession and VerifyPossessionSM2. A device
-// certificate joins the device ID and a key with "|", so an SM2 key
-// "Y|<key>" of device "PH-x" would be certified as key <key> of device
-// "PH-x|Y": no field holds one. The device ID is DeviceIDFor the Ed25519
-// key, given in standard base64 as the keystore gives it: relying parties
-// (pushgw's takeover rule, antitheft's binding) trust the certified ID, so
-// a unit certified under another's ID would stand in for it. A keystore's
-// ID is "PH-" and hex, its keys base64.
+// by Certify, VerifyPossession, VerifyPossessionSM2 and
+// VerifyPossessionP256. A device certificate joins the device ID and a
+// key with "|", so an SM2 or P-256 key "Y|<key>" of device "PH-x" would be
+// certified as key <key> of device "PH-x|Y": no field holds one. The
+// device ID is DeviceIDFor the Ed25519 key, given in standard base64 as
+// the keystore gives it: relying parties (pushgw's takeover rule,
+// antitheft's binding) trust the certified ID, so a unit certified under
+// another's ID would stand in for it. A keystore's ID is "PH-" and hex,
+// its keys base64.
 func CheckCSR(csr CSR) error {
-	for _, f := range []string{csr.DeviceID, csr.DevicePub, csr.DevicePubSM2} {
+	for _, f := range []string{csr.DeviceID, csr.DevicePub, csr.DevicePubSM2, csr.DevicePubP256} {
 		if strings.Contains(f, "|") {
 			return ErrCSRBar
 		}
@@ -103,9 +106,10 @@ func CheckCSR(csr CSR) error {
 
 // DeviceCerts are a device's certificates and the roots they chain to.
 type DeviceCerts struct {
-	Cert    string `json:"cert"`
-	CertSM2 string `json:"cert_sm2"`
-	Root    string `json:"root"`
+	Cert     string `json:"cert"`
+	CertSM2  string `json:"cert_sm2"`
+	CertP256 string `json:"cert_p256,omitempty"`
+	Root     string `json:"root"`
 }
 
 // ProvisionApp is the app the device's attestation names when a station
@@ -137,6 +141,12 @@ func AttestFor(sock, nonce string) (*ui.Attestation, error) { return attestFor(s
 // AttestForSM2 is AttestFor on the SM2 chain: the device's SM2 key signs.
 func AttestForSM2(sock, nonce string) (*ui.Attestation, error) {
 	return attestFor(sock, nonce, AlgSM2)
+}
+
+// AttestForP256 is AttestFor on the P-256 chain: the device's P-256 key
+// signs.
+func AttestForP256(sock, nonce string) (*ui.Attestation, error) {
+	return attestFor(sock, nonce, AlgP256)
 }
 
 func attestFor(sock, nonce, alg string) (*ui.Attestation, error) {
@@ -192,6 +202,19 @@ func VerifyPossessionSM2(csr CSR, a *ui.Attestation, nonce string) error {
 	return verifyPossession(csr, a, nonce, AlgSM2, csr.DevicePubSM2)
 }
 
+// VerifyPossessionP256 is VerifyPossessionSM2 for the CSR's P-256 key: it
+// proves the key held, and that it vouches for the unit's two other keys.
+// ProvisionMsg does not name the P-256 key, so the Ed25519 key does not
+// vouch for it: a station holding the CA checks both the unit's keys
+// itself, but a CA certifying the P-256 key of a unit that a station it
+// does not trust relays needs ProvisionMsg to name it first.
+func VerifyPossessionP256(csr CSR, a *ui.Attestation, nonce string) error {
+	if csr.DevicePubP256 == "" {
+		return errors.New("the request names no P-256 key")
+	}
+	return verifyPossession(csr, a, nonce, AlgP256, csr.DevicePubP256)
+}
+
 func verifyPossession(csr CSR, a *ui.Attestation, nonce, alg, pub string) error {
 	if err := CheckCSR(csr); err != nil {
 		return err
@@ -241,25 +264,33 @@ func (ca *CA) Certify(csr CSR) (DeviceCerts, error) {
 	return ca.CertifySecurity(csr, ui.SecuritySoftware)
 }
 
-// CertifySecurity signs the device's keys, stating one level for both
-// chains (CertifyLevels).
+// CertifySecurity signs the device's keys, stating one level for every
+// chain (CertifyLevels): the P-256 key's too where the CSR names one.
 func (ca *CA) CertifySecurity(csr CSR, security string) (DeviceCerts, error) {
-	return ca.CertifyLevels(csr, Levels{Ed25519: security, SM2: security})
+	lv := Levels{Ed25519: security, SM2: security}
+	if csr.DevicePubP256 != "" {
+		lv.P256 = security
+	}
+	return ca.CertifyLevels(csr, lv)
 }
 
 // Levels are where the station had a device's keys made (ui.Security*),
-// each chain's own: what its Ed25519 and its SM2 certificate state. A TEE
-// that keeps only the Ed25519 key is tee on that chain and software on
-// the other, as InstallCert checks each chain against Backend.DeviceLevel.
+// each chain's own: what its Ed25519, its SM2 and its P-256 certificate
+// state. A TEE that keeps only the Ed25519 key is tee on that chain and
+// software on the others, as InstallCert checks each chain against
+// Backend.DeviceLevel. P256 empty certifies no P-256 key: a station that
+// has not checked the unit holds it (VerifyPossessionP256) leaves it so.
 type Levels struct {
-	Ed25519, SM2 string
+	Ed25519, SM2, P256 string
 }
 
 // CertifyLevels signs the device's keys, each chain's certificate stating
 // its own level, refusing a CSR that breaks CheckCSR: a "|", or a device
-// ID that is not its Ed25519 key's; a level left empty is refused too.
-// The level is the station's word and what verifiers answer (Judge);
-// software keys get the certificates they always got.
+// ID that is not its Ed25519 key's; an Ed25519 or SM2 level left empty is
+// refused too. The P-256 key is certified, by the Ed25519 CA key, only
+// with a P256 level and a key in the CSR. The level is the station's word
+// and what verifiers answer (Judge); software keys get the certificates
+// they always got.
 func (ca *CA) CertifyLevels(csr CSR, lv Levels) (DeviceCerts, error) {
 	if err := CheckCSR(csr); err != nil {
 		return DeviceCerts{}, err
@@ -272,7 +303,13 @@ func (ca *CA) CertifyLevels(csr CSR, lv Levels) (DeviceCerts, error) {
 	if err != nil {
 		return DeviceCerts{}, err
 	}
-	return DeviceCerts{Cert: cert, CertSM2: certSM2, Root: ca.Root}, nil
+	var certP256 string
+	if lv.P256 != "" && csr.DevicePubP256 != "" {
+		if certP256, err = SignDeviceCertP256Security(ca.Key, csr.DeviceID, csr.DevicePubP256, lv.P256); err != nil {
+			return DeviceCerts{}, err
+		}
+	}
+	return DeviceCerts{Cert: cert, CertSM2: certSM2, CertP256: certP256, Root: ca.Root}, nil
 }
 
 // InstallCerts hands the keystore behind sock its certificates.
@@ -282,7 +319,7 @@ func InstallCerts(sock string, c DeviceCerts) error {
 		return err
 	}
 	defer cl.Close()
-	return cl.Call(svc.KeyInstallCert, map[string]string{"cert": c.Cert, "cert_sm2": c.CertSM2, "root": c.Root}, nil)
+	return cl.Call(svc.KeyInstallCert, map[string]string{"cert": c.Cert, "cert_sm2": c.CertSM2, "cert_p256": c.CertP256, "root": c.Root}, nil)
 }
 
 // Provision certifies the device behind the keystore socket with a CA at
