@@ -1,0 +1,46 @@
+# The cache of apt's .deb files that run.yml's jobs restore (ops/cirun in
+# kario-internal, README.md). A run/* branch restores only its own caches and
+# the default branch's, and every run is a new branch: cirun.sh keeps this
+# file and apt.sh (.github/cirun/apt.sh) on kario-ci's default branch and, for
+# a run's package list without a recent cache, asks for one here through
+# workflow_dispatch (cirun.py's seed_caches). It never fails, so it never
+# mails the owner: a list whose files did not all come is not cached, and a
+# later cirun asks again.
+name: apt-cache
+
+on:
+  workflow_dispatch:
+    inputs:
+      key:
+        description: The cache's key, less this run's number (cirun.py's apt_key)
+        required: true
+      apt:
+        description: The packages, separated by spaces
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The packages' .deb files
+        id: debs
+        timeout-minutes: 30
+        continue-on-error: true
+        env:
+          APT: ${{ inputs.apt }}
+          APT_BUDGET: 1500
+        run: bash .github/cirun/apt.sh download
+      - uses: actions/cache/save@v4
+        if: steps.debs.outputs.ok == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        with:
+          path: ~/.cache/cirun-apt
+          key: ${{ inputs.key }}-${{ github.run_id }}

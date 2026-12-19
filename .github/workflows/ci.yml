@@ -1,0 +1,22 @@
+# kario-ci's .github/workflows/ci.yml on its default branch (ops/cirun in
+# kario-internal, README.md): GitHub dispatches a workflow only when a file of
+# its name is on the default branch, and then runs the file of the branch it
+# is dispatched on. cirun.sh --ci pushes a kario tree about to be published to
+# pre/<name> and dispatches ci.yml there, so the run is kario's own
+# .github/workflows/ci.yml on that tree, as on kario's main and dev after the
+# publish. Dispatched here, on the default branch, it tests nothing.
+name: platform
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stand-in:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Nothing to test here
+        run: echo "kario's CI runs on the pre/ branches (cirun.sh --ci); this branch holds no kario tree"
