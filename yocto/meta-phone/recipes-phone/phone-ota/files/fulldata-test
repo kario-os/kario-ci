@@ -1,0 +1,229 @@
+#!/bin/sh
+# One boot of the full data partition test (yocto/qemu-fulldata.sh,
+# 19-core-apps.md §1.6) on the A/B disk, whose data partition (/var/lib)
+# is a file system of its own, chosen by phone.fulldata-test=<step> on the
+# kernel command line; then the machine powers off.
+# fill: the apps the test uses opened while there is room (an app's first
+# start records its uid and makes its data directory); one file in the
+# calculator's data directory written as the calculator, in its sandbox,
+# until the kernel refuses it (ENOSPC: what ext4 keeps for root is left);
+# then the same file written on by root until root is refused too, as the
+# system's own writes can leave the partition: smsd, the services and the
+# Shell write as root, and only then does a message stay with telephonyd.
+# A Shell on the full partition; the services that keep their state in
+# /var/lib/phone restarted on it, and a new Shell; then the power cut, as
+# when the battery comes out.
+# free: after the initramfs's check (the host reads its lines), still
+# full: three long messages come and the last at least is held (smsd's log
+# takes what still fits in its last block); the Shell removes the file
+# (app-file-drop, as the calculator would), and the storage notice, the
+# messages and the camera come back without a restart. Each check says
+# PASS or FAIL with its name; the host wants every name to pass once.
+step=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^phone.fulldata-test=//p')
+app=com.phone.calc
+fill=/var/lib/phone/apps/$app/fulldata.fill
+services="telephonyd smsd pushd nfcd keystored imed"
+# say <text>: "PHONE-FULLDATA: <text>" for the host, straight to the
+# console as the next lines of the console file fulldata-test.txt
+# (console-file, as ota-test's say).
+said=/tmp/fulldata-test.txt
+: > $said
+say() {
+	from=$(($(wc -l < $said) + 1))
+	echo "PHONE-FULLDATA: $*" >> $said
+	/usr/libexec/phone/console-file fulldata-test.txt $said $from > /dev/console
+}
+# check <name> <what> <wrong>: PASS, or FAIL with what is wrong where
+# <wrong> says something.
+check() {
+	if [ -z "$3" ]; then
+		say "$1: PASS ($2)"
+	else
+		say "$1: FAIL ($2; wrong:$3)"
+	fi
+}
+# room: the data partition's KiB free for apps (statfs's f_bavail: what
+# the Shell reads), free for root (f_bfree: df's used is f_blocks less it)
+# and in all (f_blocks).
+room() {
+	df -P -k /var/lib | awk 'NR == 2 { print $4, $2 - $3, $2 }'
+}
+# owner <path>: its owner's uid; kib <file>: its size in KiB, 0 for none.
+owner() {
+	ls -lnd "$1" 2> /dev/null | awk '{ print $3 }'
+}
+kib() {
+	ls -ln "$1" 2> /dev/null | awk 'END { printf "%d\n", $5 / 1024 }'
+}
+# shell <name> <script> <what>: a Shell on the system's services runs
+# /usr/share/phone/<script>.script; a failure names its line and shows the
+# screen it left.
+shell() {
+	if phone-shell --services system --script /usr/share/phone/$2.script --timeout-scale 4 > /tmp/$1.log 2>&1; then
+		say "$1: PASS ($3)"
+	else
+		say "$1: FAIL ($3; wrong: $(grep -a -m3 -e FAIL -e 'line ' /tmp/$1.log | tr '\n' ' '))"
+		sed -n '/^  screen:/,/^  processes:/p' /tmp/$1.log | head -n 32 | while IFS= read -r l; do say "  $l"; done
+	fi
+}
+# fill_root: the file written on by root until root is refused too: the
+# last blocks ext4 lets root have. What dd said in /tmp/fill-root.txt.
+fill_root() {
+	dd if=/dev/zero bs=1M >> "$fill" 2> /tmp/fill-root.txt
+	dd if=/dev/zero bs=1k >> "$fill" 2>> /tmp/fill-root.txt
+	sync
+}
+# services: each service that keeps its state in /var/lib/phone as systemd
+# has it, "<name>:<ActiveState>:<MainPID>:<NRestarts>".
+services() {
+	for s in $services; do
+		echo "$s:$(systemctl show -p ActiveState --value phone-$s):$(systemctl show -p MainPID --value phone-$s):$(systemctl show -p NRestarts --value phone-$s)"
+	done
+}
+# exits <journalctl's options>: systemd's lines of those services ending
+# or failing in that part of the journal, each once with how many times; a
+# clean stop logs none of them.
+exits() {
+	# shellcheck disable=SC2046 # a -u for each unit
+	journalctl -q -o cat "$@" $(for s in $services; do echo "-u phone-$s.service"; done) |
+		grep -a -e 'Main process exited' -e 'Failed with result' -e 'Scheduled restart job' -e 'Start request repeated' |
+		sed 's/restart counter is at [0-9]*/restart counter is at N/' | sort | uniq -c | sed 's/^ *\([0-9]*\) \(.*\)$/\2 (\1 times)/'
+}
+# why <service>: the last lines it said itself in this boot's journal (why
+# it ended), not systemd's.
+why() {
+	journalctl -q -b -o cat -u phone-$1.service | grep -a -v -e '^phone-[a-z]*\.service: ' -e '^Start' -e '^Stop' | tail -n 2 | tr '\n' ' '
+}
+# storage_log: what the Shells said of the partition (storage.go's level
+# changes) in this boot's Shell log.
+storage_log() {
+	say "shell: $(grep -a -o 'storage: .*' /run/phone/shell.log 2> /dev/null | tr '\n' ';')"
+}
+
+case "$step" in
+fill)
+	# shellcheck disable=SC2046 # room's three numbers
+	set -- $(room)
+	say "data partition: $1 KiB free for apps, $2 KiB for root, of $3 KiB; logs on $(df -P -k /var/log/ | awk 'NR == 2 { print $1 " " $6 }')"
+	shell apps fulldata-apps "while there is room: the calculator, the camera and Messages opened, each with its uid and data directory"
+	uid=$(owner /var/lib/phone/apps/$app)
+	wrong=
+	if [ "${uid:-0}" -ge 10000 ]; then
+		# The calculator's own sandbox (shell/sandbox.go's appPolicy):
+		# its uid, Landlock with its data directory the only one it
+		# writes, seccomp; dd from the image's code.
+		policy="{\"uid\": $uid, \"namespaces\": false, \"data_dir\": \"/var/lib/phone/apps/$app\", \"code\": [\"/usr\", \"/bin\", \"/lib\"], \"read_only\": [\"/etc\", \"/proc\"], \"read_files\": [], \"net\": false}"
+		/usr/lib/phone/bin/phone-sandbox "$policy" "$(command -v dd)" if=/dev/zero of="$fill" bs=1M > /tmp/fill-app.txt 2>&1
+		sync
+	else
+		wrong=" the calculator's data directory is not an app's (owner ${uid:-none});"
+	fi
+	# shellcheck disable=SC2046 # room's three numbers
+	set -- $(room)
+	app_kib=$(kib "$fill")
+	grep -aq 'No space left on device' /tmp/fill-app.txt 2> /dev/null || wrong="$wrong dd ended without ENOSPC: $(tail -n 2 /tmp/fill-app.txt 2> /dev/null | tr '\n' ' ');"
+	# dd writes whole pages, and ext4 reserves a page's four 1 KiB
+	# blocks before it takes the page: up to 3 KiB can stay free.
+	[ "$1" -lt 4 ] || wrong="$wrong $1 KiB still free for apps;"
+	[ "$2" -gt 0 ] || wrong="$wrong nothing left for root;"
+	[ "$(owner "$fill")" = "$uid" ] || wrong="$wrong $fill is not the calculator's;"
+	check app-full "as the calculator (uid $uid, in its sandbox) until ENOSPC: $app_kib KiB written; $1 KiB free for apps, $2 KiB for root" "$wrong"
+	fill_root
+	# shellcheck disable=SC2046 # room's three numbers
+	set -- $(room)
+	wrong=
+	grep -aq 'No space left on device' /tmp/fill-root.txt || wrong="$wrong dd ended without ENOSPC: $(tail -n 2 /tmp/fill-root.txt | tr '\n' ' ');"
+	[ "$1" = 0 ] || wrong="$wrong $1 KiB free for apps;"
+	if dd if=/dev/zero of=/var/lib/fulldata.probe bs=4k count=1 2> /dev/null && sync; then
+		wrong="$wrong root could still write 4 KiB;"
+	fi
+	rm -f /var/lib/fulldata.probe
+	check root-full "then as root, the same file: $(($(kib "$fill") - app_kib)) KiB more until ENOSPC; $1 KiB free for apps, $2 KiB free for root (what ext4 keeps for its own metadata); a 4 KiB write as root refused" "$wrong"
+	shell shell-full fulldata-full "a Shell on the full partition: the storage notice says full with 0 B free, the camera refuses before its viewfinder with the sentence, Messages and telephonyd answer"
+	# The services restarted on the full partition, each as systemctl
+	# restart does it; half a minute for one that fails at its start to
+	# be started again by systemd (NRestarts). The journal is read from
+	# after the restarts: an old instance's stop comes before.
+	wrong=
+	for s in $services; do
+		systemctl restart phone-$s || wrong="$wrong systemctl restart phone-$s failed;"
+	done
+	sleep 1
+	since=$(date +%s)
+	sleep 30
+	restarted=$(services)
+	shell shell-again fulldata-full "the Shell started again on the full partition, after the services' restart: the same"
+	after=$(services)
+	for l in $after; do
+		case $l in
+		*:active:*:0) ;;
+		*) wrong="$wrong $l ($(why "${l%%:*}"));" ;;
+		esac
+	done
+	[ "$after" = "$restarted" ] || wrong="$wrong changed while the Shell ran: $(echo $restarted) then $(echo $after);"
+	e=$(exits --since "@$since")
+	[ -z "$e" ] || wrong="$wrong $(echo "$e" | tr '\n' ';')"
+	check restarted "phone-$(echo $services | sed 's/ /, phone-/g') restarted on the full partition, each running since, never restarted by systemd: $(echo $after)" "$wrong"
+	storage_log
+	say "power cut"
+	sleep 1
+	echo o > /proc/sysrq-trigger
+	sleep 10
+	;;
+free)
+	# Not yet the services' or the Shell's: what the boot freed (files
+	# deleted while open at the cut), filled again as root.
+	# shellcheck disable=SC2046 # room's three numbers
+	set -- $(room)
+	freed=$2
+	fill_root
+	# shellcheck disable=SC2046 # room's three numbers
+	set -- $(room)
+	wrong=
+	[ -e "$fill" ] || wrong="$wrong $fill is gone;"
+	[ "$1" = 0 ] || wrong="$wrong $1 KiB free for apps;"
+	check still-full "after the power cut and the initramfs's check: $(kib "$fill") KiB in the file; $1 KiB free for apps; root had $freed KiB, $2 KiB once written on again (what ext4 keeps for its own metadata)" "$wrong"
+	wrong=
+	[ ! -e /var/lib/slots/data-check ] || wrong="$wrong $(tr '\n' ' ' < /var/lib/slots/data-check);"
+	check no-repair "no repair recorded for the Shell to tell (/var/lib/slots/data-check, written only for a check that repaired or could not)" "$wrong"
+	before=$(services)
+	wrong=
+	for l in $before; do
+		case $l in
+		*:active:*:0 | keystored:inactive:0:0 | imed:inactive:0:0) ;;
+		*) wrong="$wrong $l ($(why "${l%%:*}"));" ;;
+		esac
+	done
+	e=$(exits -b)
+	[ -z "$e" ] || wrong="$wrong $(echo "$e" | tr '\n' ';')"
+	check services "the services started on the full partition, none ended or restarted this boot (keystored and imed start at their first request): $(echo $before)" "$wrong"
+	shell shell-free fulldata-free "still full: the storage notice, messages held by telephonyd and the notice that says so, the camera's refusal; the file removed from the Shell, with no restart: the storage notice gone, the messages in and their notices shown, a photo taken"
+	held=$(journalctl -q -b -o cat -u phone-smsd.service | grep -a 'not stored: .*no space left on device')
+	check held "smsd could not store a message and left it with telephonyd, $(echo "$held" | grep -c .) times: $(echo "$held" | tail -n 1)" "$([ -n "$held" ] || echo ' smsd logged no message it could not store')"
+	after=$(services)
+	wrong=
+	for l in $after; do
+		case $l in
+		*:active:*:0 | keystored:inactive:0:0 | imed:inactive:0:0) ;;
+		*) wrong="$wrong $l ($(why "${l%%:*}"));" ;;
+		esac
+	done
+	for l in $before; do
+		case $l in
+		*:active:*) echo "$after" | grep -qxF "$l" || wrong="$wrong $l before the Shell;" ;;
+		esac
+	done
+	e=$(exits -b)
+	[ -z "$e" ] || wrong="$wrong $(echo "$e" | tr '\n' ';')"
+	check kept "the same processes before and after the file went, none restarted (keystored and imed start at their first request): $(echo $after)" "$wrong"
+	# shellcheck disable=SC2046 # room's three numbers
+	set -- $(room)
+	wrong=
+	[ ! -e "$fill" ] || wrong="$wrong $fill still there;"
+	[ "$1" -gt $(($3 / 2)) ] || wrong="$wrong only $1 KiB free for apps;"
+	check room "the file removed: $1 KiB free for apps of $3 again, without a restart" "$wrong"
+	storage_log
+	;;
+esac
+/usr/libexec/phone/console-file fulldata-test.txt $said end > /dev/console
+systemctl poweroff

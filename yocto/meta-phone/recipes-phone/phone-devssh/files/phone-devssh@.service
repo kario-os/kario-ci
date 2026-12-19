@@ -1,0 +1,25 @@
+[Unit]
+Description=SSH for the developer account on the trusted USB cable (%i)
+# The user image's only SSH server (27-usb-typec.md §4.2), which the Shell
+# starts while developer mode is on and the computer on the cable is
+# trusted, and stops otherwise: the developer account alone (-G dev), never
+# root (-w), never a password (-s), the keys the person holding the phone
+# allowed (-D, the Shell's), on the cable's address (-p: no start without
+# it) and bound to its link (-l). On a board whose data is encrypted no
+# instance starts where phone-datakeys held the template back, the
+# account's home (dev/) not being as datacrypt's list has it
+# (phone-datakeys.conf, docs/43 §11.3).
+Wants=dropbearkey.service
+After=dropbearkey.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/sbin/dropbear -F -E -w -s -G dev -D /var/lib/phone/devkeys -p 10.71.0.1:22 -l %i -r /var/lib/dropbear/dropbear_rsa_host_key
+Restart=on-failure
+RestartSec=1
+# The sessions' commands too: after the apps the low-memory killer ends,
+# never before the system's services.
+OOMScoreAdjust=500
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all, nor for the sessions (docs/17 §5.7).
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory

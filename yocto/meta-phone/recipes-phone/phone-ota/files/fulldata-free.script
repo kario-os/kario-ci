@@ -1,0 +1,72 @@
+# The full data partition test's Shell after the power cut (fulldata-test
+# free), the partition still full: three long messages come, from three
+# numbers. smsd appends each to its log, and an append that fits in what
+# is left of the log's last block needs no new block: of three lines this
+# long (each above a third of a 1 KiB block, QEMU's), the third never fits,
+# so it at least is held by telephonyd and a notice says so. Then the file
+# is removed, as the calculator would remove it, and with no restart the
+# messages come in, the storage notice goes and the camera takes a photo.
+
+== 断电重启以后存储空间还是满的：通知说已满；来了三条长短信，至少最后一条存不下，telephonyd 留着，通知说有短信还没收下；相机还是不开取景框
+key f4
+at sys.idle 60000
+key up
+at sys.notifs
+wait 设置 · 存储空间已满 60000
+wait 只剩 0 B 可用
+key f4
+at sys.idle
+tel sms 13800000041 满时第一条：存储空间满了的时候来的短信，要等腾出地方以后才能收下。写得长一点，好让这条短信在短信的记录里多占一些地方；三条这么长的短信，一块磁盘上的地方装不下，至少最后一条会先留在电话服务那里。
+tel sms 13800000042 满时第二条：存储空间满了的时候来的短信，要等腾出地方以后才能收下。写得长一点，好让这条短信在短信的记录里多占一些地方；三条这么长的短信，一块磁盘上的地方装不下，至少最后一条会先留在电话服务那里。
+tel sms 13800000043 满时第三条：存储空间满了的时候来的短信，要等腾出地方以后才能收下。写得长一点，好让这条短信在短信的记录里多占一些地方；三条这么长的短信，一块磁盘上的地方装不下，至少最后一条会先留在电话服务那里。
+key up
+at sys.notifs
+wait 短信 · 有短信还没收下 60000
+wait 存储空间已满，新短信存不下
+gone 满时第三条 100
+key f4
+at sys.idle
+type /
+type 相机
+key enter
+wait 拍照 30000
+key enter
+wait 无法拍照：存储空间不够：0 B 可用 30000
+gone 按 OK 拍照 100
+key f4
+at sys.idle
+
+== 删掉计算器写满的那个文件，不重启：留着的短信收下、照常通知，telephonyd 放手；存储空间的通知自己消失；相机能拍照，短信里有那三条短信
+app-file-drop com.phone.calc fulldata.fill
+tel pending 0 60000
+key up
+at sys.notifs
+wait 满时第一条 30000
+wait 满时第二条 30000
+wait 满时第三条 30000
+gone 有短信还没收下 60000
+gone 存储空间已满 60000
+type x
+wait 没有通知
+key f4
+at sys.idle
+type /
+type 相机
+key enter
+wait 拍照 30000
+key enter
+wait 按 OK 拍照 30000
+key enter
+wait 已保存到图片 30000
+key f4
+at sys.idle
+photo-drop 相机拍摄
+type /
+type 短信
+key enter
+at com.phone.messages/list 30000
+wait 满时第一条 30000
+wait 满时第二条 30000
+wait 满时第三条 30000
+key f4
+at sys.idle

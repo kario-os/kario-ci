@@ -1,0 +1,52 @@
+# Overlay for a user image (make product, 27-usb-typec.md §4.2), whatever
+# the overlays before it say: no bring-up aids (PHONE_BRINGUP = "0": no USB
+# console, no SSH over the cable, no login on a debug UART,
+# 39-oneplus-6t.md §7), no kernel messages on the panel (PHONE_BOOT_LOG =
+# "0"), root locked and no SSH server of the development images' (none of
+# their ssh-server-dropbear, allow-empty-password, empty-root-password,
+# allow-root-login), and no phone.debug=hold (ab-debug.yml). The one SSH
+# server is phone-devssh's, for the developer account alone, which the
+# Shell starts in developer mode on the trusted cable; dropbear's own units
+# are neither enabled nor startable. A coprocessor's firmware missing from
+# the image fails the build, even where the machine names no firmware
+# package (PHONE_FIRMWARE_STRICT: the image's firmware check, which only
+# phone-qcm6490.yml gives an image, 24-sku-framework.md §8.1). No example
+# app's server: phone-fw only recommends the chat sample's (phone-fw-chatsrv).
+# No bring-up probe either, nor the plan it reads (phone-fw-boardprobe,
+# phone-sku-boardprobe; 46-qcm6490-checklist.md §1.5).
+# The sources of every target recipe under a GPL or LGPL licence are archived as
+# fetched, patches and the kernel's configuration fragments with them
+# (archiver.bbclass's original mode; phone-sources.bbclass adds what it
+# leaves out and an index), and the recipe with its includes and classes
+# (the recipe mode, phone-sources.bbclass's do_ar_recipe: the public
+# layers' files only, PHONE_SOURCES_LAYERS, which a product's kas file
+# extends with :append), for
+# tools/sourcepkg.py to collect with the licences (24-sku-framework.md
+# §8.5); not linux-firmware's: its recipe's licence names GPL, the
+# firmware an image installs is not under it (tools/sourcepkg.py refuses
+# a package of it that is).
+# tools/productcheck.py and tools/sourcepkg.py check what comes out.
+# Usage (VERSION=: a release's version, tools/version-conf.py):
+#   make product SKU=oneplus-fajita-t9 KASFILE=yocto/kas/phone-fajita.yml [VERSION=0.6.0]
+header:
+  version: 14
+
+local_conf_header:
+  # Last in local.conf: kas writes these sections in the order of their
+  # names, and every other overlay's (zzz-sku the latest) sorts before.
+  zzzz-product: |
+    PHONE_BRINGUP = "0"
+    PHONE_BOOT_LOG = "0"
+    IMAGE_FEATURES:remove:pn-phone-image = "ssh-server-dropbear allow-empty-password empty-root-password allow-root-login"
+    PHONE_IMAGE_PACKAGES:append = " phone-devssh"
+    SYSTEMD_AUTO_ENABLE:pn-dropbear = "disable"
+    PHONE_ABBOOT_CMDLINE:remove = "phone.debug=hold"
+    PHONE_FIRMWARE_STRICT = "1"
+    BAD_RECOMMENDATIONS += "phone-fw-chatsrv phone-fw-boardprobe phone-sku-boardprobe"
+    INHERIT += "archiver phone-sources"
+    ARCHIVER_MODE[src] = "original"
+    ARCHIVER_MODE[recipe] = "1"
+    COPYLEFT_LICENSE_INCLUDE = "GPL* LGPL*"
+    COPYLEFT_LICENSE_EXCLUDE = "CLOSED Proprietary"
+    COPYLEFT_RECIPE_TYPES = "target"
+    COPYLEFT_PN_EXCLUDE = "linux-firmware"

@@ -1,0 +1,87 @@
+header:
+  version: 14
+
+# The web view (WPE WebKit and phone-webview: web nodes, 14 §5), what an
+# image needs to show pages and nothing else. A SKU with web = true
+# includes it through its generated overlay (tools/sku.py); web.yml adds
+# what the QEMU web image compares and measures with.
+repos:
+  meta-openembedded:
+    url: https://git.openembedded.org/meta-openembedded
+    branch: wrynose
+    layers:
+      meta-oe:
+
+  # The commit the QEMU web image was built and tested with (WPE 2.52.6).
+  meta-webkit:
+    url: https://github.com/Igalia/meta-webkit
+    branch: wrynose
+    commit: 0546cc09a47bf900fc663026fc9e05d52cd9663f
+
+local_conf_header:
+  zz-web: |
+    PREFERRED_PROVIDER_virtual/wpebackend = "wpebackend-fdo"
+    # WPE renders through Mesa's EGL on its Wayland platform (wpebackend-fdo):
+    # Mesa gets back what phone-qemuarm64.yml's gpu section leaves out, its
+    # recipe's defaults for this distribution.
+    PACKAGECONFIG:append:pn-mesa = " video-codecs x11 vulkan wayland zink virtio"
+    # Only what a chat page needs plus video: WPE 2.52 image decoders include
+    # GStreamer headers unconditionally, and "video" is what pulls GStreamer in.
+    # Accessibility, WebRTC, inspector and speech stay off.
+    PACKAGECONFIG:pn-wpewebkit = "dfg-jit gbm jit unified-builds video woff2 wpe-legacy-api"
+    # PulseAudio would pull in bash (GPLv3, kept out of the image): pages play
+    # sound through the ALSA sink, and of GStreamer's good and bad plugins only
+    # those wpewebkit itself depends on are installed, not every plugin.
+    PACKAGECONFIG:remove:pn-gstreamer1.0-plugins-good = "pulseaudio"
+    PACKAGECONFIG:remove:pn-mpg123 = "pulseaudio"
+    # DejaVu Sans comes from meta-phone (the renderers' fallback face); meta-oe's
+    # full DejaVu recipe ships a package of the same name, so its mono and serif
+    # faces stay out (pages fall back to Noto CJK).
+    PREFERRED_RPROVIDER_ttf-dejavu-sans = "ttf-dejavu-sans"
+    RRECOMMENDS:wpewebkit:remove = "gstreamer1.0-plugins-good-meta gstreamer1.0-plugins-bad-meta ttf-dejavu-sans-mono ttf-dejavu-serif"
+    # WebKit unified sources need up to ~5.5 GB per compiler and the build user's
+    # cgroup is capped at 48 GB; 24 jobs got OOM-killed.
+    PARALLEL_MAKE:pn-wpewebkit = "-j 8"
+    PHONE_IMAGE_PACKAGES:append = " phone-webview"
+  # Video in pages (14-tui-route-and-app-framework.md §5): progressive WebM,
+  # VP8 and VP9 (the good set's matroska and vpx) with Vorbis or Opus sound
+  # (the base set's vorbis and opus; oe-core builds base without opus): the
+  # royalty-free formats, which every image with the web view has. MP4 is
+  # zz-web-video-mp4's. opus changes gstreamer1.0-plugins-base, which
+  # wpewebkit builds against, so WebKit is built again once. meta-webkit's
+  # libvpx 1.10.0 (2021) outranks meta-oe's 1.16.0 by layer priority; the
+  # decoder reads any page's video.
+  zz-web-video: |
+    PREFERRED_VERSION_libvpx = "1.16.%"
+    PACKAGECONFIG:append:pn-gstreamer1.0-plugins-good = " vpx"
+    PACKAGECONFIG:append:pn-gstreamer1.0-plugins-base = " opus"
+    PHONE_IMAGE_PACKAGES:append = " gstreamer1.0-plugins-good-matroska gstreamer1.0-plugins-good-vpx \
+        gstreamer1.0-plugins-base-vorbis gstreamer1.0-plugins-base-opus"
+  # MP4 in pages (14 §5; the owner's decision of 2026-12-19): bilibili's
+  # mobile pages (progressive MP4, H.264 with AAC sound), players with DASH
+  # over MSE (wpewebkit's mediasource, with which meta-webkit has wpewebkit
+  # depend on isomp4) and HLS (AcFun's). H.264 and HEVC
+  # are the SoC's video decoder's (venus: stateful V4L2, the good set's
+  # video4linux2 with v4l2h264dec and v4l2h265dec), whose nodes the Shell
+  # gives an app's web process (phone-webview-videodec: their group); a
+  # phone without one says it cannot play them, as WebKit then claims no
+  # MP4. AAC is FFmpeg's decoder through gst-libav, the plugin's one element
+  # (gstreamer1.0-libav_%.bbappend). Of the bad set, built with nothing it
+  # does not need: the H.264 and H.265 parsers the V4L2 decoders take their
+  # stream through (videoparsersbad), HLS (hls, its AES through OpenSSL's
+  # libcrypto, which the image has) and MPEG-TS's demuxer. Without libgudev
+  # the V4L2 plugin opens /dev/video0 to 255 itself: through it, it would
+  # ask udev and /sys, which the web process's sandbox has not. H.264,
+  # HEVC and AAC need patent licences, which are the product maker's to
+  # obtain (24-sku-framework.md): all of it is this section, which an image
+  # leaves out with yocto/kas/web-no-mp4.yml, and then plays WebM alone, as
+  # before.
+  zz-web-video-mp4: |
+    PACKAGECONFIG:append:pn-wpewebkit = " mediasource"
+    PACKAGECONFIG:remove:pn-gstreamer1.0-plugins-good = "gudev"
+    PACKAGECONFIG:pn-gstreamer1.0-plugins-bad = "${GSTREAMER_ORC} hls openssl"
+    EXTRA_OECONF:append:pn-ffmpeg = " --enable-decoder=aac"
+    LICENSE_FLAGS_ACCEPTED += "commercial_gstreamer1.0-libav"
+    PHONE_IMAGE_PACKAGES:append = " gstreamer1.0-plugins-good-isomp4 gstreamer1.0-plugins-good-video4linux2 \
+        gstreamer1.0-plugins-bad-videoparsersbad gstreamer1.0-plugins-bad-hls gstreamer1.0-plugins-bad-mpegtsdemux \
+        gstreamer1.0-libav phone-webview-videodec"

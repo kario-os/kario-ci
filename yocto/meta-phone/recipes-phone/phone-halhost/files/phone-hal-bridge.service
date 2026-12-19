@@ -1,0 +1,41 @@
+[Unit]
+Description=Phone HAL host: the bridge from Kario's Go programs to the fake HAL service
+Wants=phone-hal-servicemanager.service
+After=phone-hal-servicemanager.service systemd-tmpfiles-setup.service
+StartLimitIntervalSec=0
+
+[Service]
+# Its socket in a runtime directory of its own (/run/phone is root's), under
+# its old name too (phone-halhost-tmpfiles.conf); root's alone (0700), as
+# the Shell is its only client.
+ExecStart=/usr/bin/phone-hal-bridge --device /dev/binderfs/hal --socket /run/phone/hal-bridge/hal-bridge.sock
+RuntimeDirectory=phone/hal-bridge
+# A user of its own (docs/17 §5.8): the device by the phone-hal group, which
+# the servicemanager's unit gives it; no capability, nothing writable but
+# its runtime directory, no network, no device but binder's.
+User=phone-hal-bridge
+SupplementaryGroups=phone-hal
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+PrivateNetwork=yes
+DevicePolicy=closed
+DeviceAllow=char-binder rw
+# Among the other system services for the kernel's OOM killer (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=always
+RestartSec=1
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all (docs/17 §5.7).
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# Sockets: AF_UNIX alone (its own, the Shell's). No namespaces, and a
+# service's system calls: any other fails with EPERM.
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

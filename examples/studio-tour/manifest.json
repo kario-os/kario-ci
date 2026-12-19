@@ -1,0 +1,45 @@
+{
+  "id": "com.example.studiotour",
+  "name": "读书记录",
+  "icon": "读",
+  "icon_image": "icon.png",
+  "description": "Kario Studio 讲解用的示例：记下每本书读到了第几页",
+  "version": "1.0",
+  "min_platform": 2,
+  "runtime": "js",
+  "main": "main.js",
+  "permissions": [
+    "camera"
+  ],
+  "purposes": {
+    "camera": "拍书的封面"
+  },
+  "privacy": {
+    "local": [
+      "photos"
+    ]
+  },
+  "locales": {
+    "zh-Hant": {
+      "name": "讀書紀錄",
+      "description": "Kario Studio 講解用的範例：記下每本書讀到了第幾頁",
+      "purposes": {
+        "camera": "拍書的封面"
+      }
+    },
+    "en": {
+      "name": "Reading log",
+      "description": "Kario Studio's walkthrough app: the page you are on in each book",
+      "purposes": {
+        "camera": "Photograph a book's cover"
+      }
+    },
+    "es": {
+      "name": "Diario de lectura",
+      "description": "La app del recorrido de Kario Studio: en qué página vas de cada libro",
+      "purposes": {
+        "camera": "Fotografiar la cubierta de un libro"
+      }
+    }
+  }
+}

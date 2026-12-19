@@ -1,0 +1,78 @@
+[Unit]
+Description=Phone push service (the device's one connection to the push gateway)
+After=phone-pushgw.service phone-keystored.socket phone-factory-gate.service
+Wants=phone-pushgw.service phone-keystored.socket
+# Its socket is systemd's (phone-pushd.socket): /run/phone is root's, and
+# phone-pushd is not (docs/17 §5.8). Started at boot all the same: it holds
+# the gateway connection that wakes the apps.
+Requires=phone-pushd.socket
+After=phone-pushd.socket
+# Never given up for good: the Shell on the screen wants it
+# (phone-display.service).
+StartLimitIntervalSec=0
+# Not in factory mode: no user data path (docs/31 §13).
+ConditionPathExists=!/run/phone/factory/on
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# The push gateway: the simulated one on this device, unless the product
+# layer names the cloud's (phone-services, /usr/share/phone/services.env).
+Environment=PHONE_PUSH_GATEWAY=https://127.0.0.1:8790 PHONE_PUSH_GATEWAY_CERT=/var/lib/phone/pushgw-tls/cert.pem
+EnvironmentFile=-/usr/share/phone/services.env
+# As root ("+"), before each start: what an image whose pushd ran as root
+# left at the state directory's top (the push identity the gateway knows
+# the phone by among it) moves into pushd/, and pushd/'s files get its
+# owner. phone-pushd can neither read root's files nor remove them from
+# the top. A move that fails (no room even for root) fails the start.
+ExecStartPre=+/usr/bin/phone-pushd --state-dir /var/lib/phone --move-state
+ExecStart=/usr/bin/phone-pushd --run-dir /run/phone --state-dir /var/lib/phone --gateway ${PHONE_PUSH_GATEWAY} --gateway-cert ${PHONE_PUSH_GATEWAY_CERT}
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=on-failure
+RestartSec=1
+# It pets the watchdog only where its requests and the gateway's messages
+# pass (sdwatch.Watch): held up there for a minute, it is aborted
+# (SIGABRT, the stacks go to the journal) and started again (docs/17 §5.6).
+WatchdogSec=60s
+NotifyAccess=main
+TimeoutAbortSec=10s
+# A user of its own (phone-fw's recipe), whose group, phone-pushd,
+# keystored's socket lets in for the push identity's attestation alone
+# (docs/17 §5.8). Its directory is its own (systemd hands it over before
+# the start, and the boot's tmpfiles.d what an older image left in it as
+# root); the simulated gateway's certificate is readable by its group
+# (phone-tmpfiles.conf). No capability.
+User=phone-pushd
+# The network, keystored's socket and its own directory: nothing else is
+# writable, and the device key (keystore/) and the factory identity
+# (factory/) are not there at all: its attestation is keystored's, over
+# its socket (docs/17 §5.7).
+ProtectSystem=strict
+ProtectHome=yes
+StateDirectory=phone/pushd
+StateDirectoryMode=0700
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# The kernel's tunables (core_pattern) run what is written there outside
+# every sandbox: read-only (/proc/sys; /sys/kernel by path, as systemd
+# leaves /sys as it was without a network namespace of its own, read-only
+# root or not). No device: it opens none (docs/17 §5.8).
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ReadOnlyPaths=/sys/kernel
+PrivateDevices=yes
+NoNewPrivileges=yes
+# Sockets: AF_UNIX (its own, keystored's, the journal's) and IP, to the
+# gateway (by its name or address) and the resolver. No namespaces, and a
+# service's system calls: any other fails with EPERM (the move above, as
+# root, is left out of all three).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

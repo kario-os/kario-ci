@@ -1,0 +1,69 @@
+#!/bin/sh
+# RAUC's boot loader backend (bootloader=custom in system.conf) where the
+# bootloader keeps the A/B slot in AOSP's bootloader_control in misc
+# (U-Boot's boot control: phone-bootctl), 43-phone-partitions.md; kario-bsp's
+# rauc-abl does the same over phone-abslot for ABL's GPT attributes.
+# phone-initramfs wrote the slots as phone-ota's boot state
+# (/var/lib/slots/boot) at boot, the slot it started among them; each change
+# here writes them again, so that the Shell and the delta hook read the
+# slots where they do on the emulator's disk. The slot running is the one
+# written at boot: once set-primary raised the other's priority,
+# bootloader_control no longer tells it.
+# The boot state is read and written with slot-choose: whole, with an md5=
+# line and a copy (boot.bak), each synced before its rename. With neither
+# copy whole the slot running is the one whose dm-verity device is open,
+# else phone-bootctl's.
+# While the slot running is on trial (not yet marked successful), the one
+# marked successful is what the bootloader falls back to and is not marked
+# bad: RAUC marks the slot it writes bad before writing anything, so an
+# install over it stops there. $dir/install-on-trial lets the next one
+# through (removed then, and when a slot is marked good), as in rauc-boot.
+#   get-primary | set-primary <slot> | get-state <slot> | set-state <slot> good|bad | get-current
+dir=${PHONE_SLOTS:-/var/lib/slots}
+f=$dir/boot
+# PHONE_BOOTCTL may carry options (the tests name a misc image with --misc).
+bootctl=${PHONE_BOOTCTL:-phone-bootctl}
+# shellcheck source=/dev/null
+. "${PHONE_SLOT_CHOOSE:-/usr/lib/phone/slot-choose}"
+state_read "$f" || state_read "$f.bak" || booted=$(state_running)
+
+slots() {
+	# shellcheck disable=SC2086
+	$bootctl ${booted:+--booted "$booted"} slots
+}
+
+# save: phone-bootctl's lines, read as an older system's boot state, into
+# the boot state and its copy.
+save() {
+	slots > "$f.new" && state_read "$f.new" && state_save "$f"
+}
+
+# shellcheck disable=SC2086
+case "$1" in
+get-primary) slots | sed -n 's/^slot=//p' ;;
+set-primary) $bootctl set-active "$2" > /dev/null && save ;;
+get-state) $bootctl get-state "$2" ;;
+set-state)
+	case "$3" in
+	good)
+		rm -f "$dir/install-on-trial"
+		$bootctl mark-good "$2" > /dev/null
+		;;
+	bad)
+		run=${booted:-$($bootctl booted)}
+		if [ "$run" != "$2" ] && [ "$($bootctl get-state "$2")" = good ] && [ "$($bootctl get-state "$run")" != good ] &&
+			! rm "$dir/install-on-trial" 2> /dev/null; then
+			echo "slot $run is on trial and slot $2 is the one to go back to: not marked bad, nothing written; mark this system good first (rauc status mark-good), or create $dir/install-on-trial to write slot $2 once" >&2
+			exit 1
+		fi
+		$bootctl mark-unbootable "$2" > /dev/null
+		;;
+	*) exit 1 ;;
+	esac && save
+	;;
+get-current) if [ -n "$booted" ]; then echo "$booted"; else $bootctl booted; fi ;;
+*)
+	echo "usage: $0 get-primary | set-primary <slot> | get-state <slot> | set-state <slot> good|bad | get-current" >&2
+	exit 1
+	;;
+esac

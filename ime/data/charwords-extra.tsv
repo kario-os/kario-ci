@@ -1,0 +1,251 @@
+# Words for the screen reader's character list (charwords.tsv) chosen by
+# hand: tools/imedict/charwords.py takes the word given here before its
+# frequency rule. Fields: character, a common word holding it (two
+# characters where possible) that a listener understands at once; for a
+# financial numeral the word for capital (the reader says "capital's" and
+# the numeral, as the words holding it sound like the plain numeral's
+# words); - for no word (the character is read alone). TestCharWords checks
+# the result and a deny list. Hand-written for Kario, Apache-2.0 like the
+# rest of Kario.
+#
+# The word of zh.tsv.gz is vulgar, violent, sexual, an insult or a disease.
+挨	挨近
+艾	艾草
+棒	棒球
+暴	暴雨
+笨	笨重
+逼	逼迫
+鳖	瓮中捉鳖
+勃	蓬勃
+潮	潮流
+巢	鸟巢
+扯	拉扯
+痴	痴迷
+赤	赤道
+疮	千疮百孔
+逗	逗号
+扼	扼要
+饿	饥饿
+肺	肺部
+抚	抚养
+肝	肝脏
+宫	宫殿
+勾	打勾
+秽	污秽
+妓	艺妓
+奸	奸诈
+贱	贵贱
+茎	根茎
+窥	窥探
+狼	野狼
+蕾	花蕾
+撩	撩起
+卵	卵石
+裸	裸机
+虐	肆虐
+呕	呕心沥血
+啪	噼里啪啦
+劈	劈开
+掐	掐断
+禽	家禽
+乳	乳牙
+桑	桑树
+骚	牢骚
+杀	杀毒
+傻	傻瓜
+煞	煞费苦心
+呻	无病呻吟
+屎	屎壳郎
+琐	琐碎
+秃	光秃秃
+屠	屠夫
+吐	谈吐
+丸	药丸
+袭	抄袭
+腺	甲状腺
+泻	倾泻
+腥	腥味
+刑	刑法
+凶	吉凶
+胸	胸怀
+畜	牲畜
+哑	沙哑
+炎	炎热
+吟	吟诗
+淫	淫雨霏霏
+砸	搞砸
+灶	炉灶
+渣	残渣
+贞	忠贞
+肿	臃肿
+猪	猪肉
+诛	口诛笔伐
+#
+# The word of zh.tsv.gz is a person's name, a form of address or part of a
+# name: a surname is said with "surname" (姓), a character with no other
+# word is read alone.
+敖	姓敖
+柏	柏树
+碧	碧绿
+扁	扁平
+彪	彪悍
+斌	-
+蔡	姓蔡
+曹	姓曹
+茨	-
+崔	姓崔
+邓	姓邓
+蒂	根深蒂固
+藩	藩篱
+菲	菲律宾
+冯	姓冯
+弗	自愧弗如
+甫	皇甫
+镐	镐头
+郭	姓郭
+翰	翰林
+亨	大亨
+贾	姓贾
+蒋	姓蒋
+靖	-
+驹	马驹
+娟	娟秀
+钧	千钧一发
+柯	姓柯
+孔	孔雀
+奎	-
+磊	磊落
+俐	伶俐
+琳	琳琅满目
+刘	姓刘
+卢	姓卢
+鲁	鲁莽
+吕	姓吕
+玛	玛瑙
+孟	姓孟
+娜	-
+蔫	发蔫
+妮	-
+帕	手帕
+潘	姓潘
+裴	姓裴
+彭	姓彭
+萍	浮萍
+乾	乾坤
+乔	乔迁
+琼	琼浆玉液
+茹	含辛茹苦
+莎	-
+僧	僧人
+舜	尧舜
+斯	斯文
+朔	扑朔迷离
+汤	汤圆
+谭	姓谭
+藤	藤蔓
+涛	波涛
+陀	陀螺
+韦	姓韦
+沃	肥沃
+吴	姓吴
+熙	熙熙攘攘
+湘	湘江
+翔	飞翔
+阎	姓阎
+彦	-
+杨	杨树
+瑶	瑶族
+姚	姓姚
+耶	耶路撒冷
+庸	平庸
+雍	雍容
+咏	歌咏
+袁	姓袁
+岳	岳父
+詹	姓詹
+樟	樟树
+赵	姓赵
+朱	姓朱
+兹	-
+#
+# The word of zh.tsv.gz is no word, slang, a slur, a dated brand or a title,
+# where a plain common word exists.
+斑	斑马
+被	被子
+苯	甲苯
+丙	甲乙丙丁
+床	起床
+戴	穿戴
+恩	感恩
+浩	浩瀚
+剑	宝剑
+肋	肋骨
+鹿	鹿角
+驴	毛驴
+眉	眉毛
+谜	谜语
+霓	霓虹
+磐	磐石
+扑	扑克
+娶	嫁娶
+瑞	瑞士
+萨	菩萨
+塞	塞车
+杉	杉树
+旺	兴旺
+雅	优雅
+倚	倚靠
+悠	悠闲
+杖	拐杖
+竹	竹子
+庄	村庄
+#
+# Readings: a word reading the character as it is commonly read, where
+# zh.tsv.gz's single-character frequencies mislead the rule or where the
+# readings differ only in tone (zh.tsv.gz has no tones).
+辟	开辟
+蚌	河蚌
+恶	恶劣
+干	干净
+更	更加
+咖	咖啡
+累	劳累
+埋	埋头
+茄	茄子
+散	散步
+苔	青苔
+纤	纤维
+削	削皮
+栅	栅栏
+粘	粘贴
+仔	仔细
+#
+# Surnames zh.tsv.gz has only alone (闫 and 覃 are GB 2312 level 2).
+卞	姓卞
+狄	姓狄
+翟	姓翟
+龚	姓龚
+郝	姓郝
+靳	姓靳
+匡	姓匡
+廖	姓廖
+聂	姓聂
+祁	姓祁
+邱	姓邱
+阮	姓阮
+薛	姓薛
+尹	姓尹
+俞	姓俞
+邹	姓邹
+闫	姓闫
+覃	姓覃
+#
+# Financial numerals: "capital".
+捌	大写
+佰	大写
+贰	大写
+玖	大写
+柒	大写
+仟	大写
+叁	大写
+壹	大写

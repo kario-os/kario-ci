@@ -1,0 +1,31 @@
+# The full data partition test's first Shell (fulldata-test fill), while
+# there is room: the apps the test uses opened once, so that each has its
+# uid and its data directory (an app's first start writes both).
+
+== 存储空间满之前：计算器、相机、短信各打开一次，还没有存储空间的通知
+key f4
+at sys.idle 60000
+type /
+type 计算器
+key enter
+wait ÷ 30000
+key f4
+at sys.idle
+type /
+type 相机
+key enter
+wait 拍照 30000
+key f4
+at sys.idle
+type /
+type 短信
+key enter
+at com.phone.messages/list 30000
+wait 没有短信 30000
+key f4
+at sys.idle
+key up
+at sys.notifs
+gone 存储空间 100
+key f4
+at sys.idle

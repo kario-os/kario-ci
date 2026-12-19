@@ -1,0 +1,9 @@
+[Unit]
+Description=Socket of phone-smsd (made by systemd: /run/phone is root's, and phone-smsd is not)
+
+[Socket]
+ListenStream=/run/phone/smsd.sock
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

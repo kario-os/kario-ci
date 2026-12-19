@@ -1,0 +1,624 @@
+{
+  "sku": "ref-flip-qcm6490-4g",
+  "board": "qcm6490-flip",
+  "name": "QCM6490 翻盖参考机主板（开放设计，SG560D-CE 模组，主线设备树）",
+  "modem": "modemmanager",
+  "dtb": "qcm6490-kario-flip.dtb",
+  "overlay": [
+    "sku_panel_in",
+    "sku_outer",
+    "sku_lid"
+  ],
+  "parts": [
+    {
+      "kind": [
+        "modem",
+        "gnss"
+      ],
+      "name": "QCM6490 modem (MPSS) and its GNSS",
+      "bus": "soc",
+      "compatible": "qcom,sc7280-mpss-pas",
+      "drivers": [
+        "drivers/remoteproc/qcom_q6v5_pas.c"
+      ]
+    },
+    {
+      "kind": [
+        "mobile-data"
+      ],
+      "name": "QCM6490 IPA (mobile data)",
+      "bus": "soc",
+      "compatible": "qcom,sc7280-ipa",
+      "drivers": [
+        "drivers/net/ipa/ipa_main.c"
+      ]
+    },
+    {
+      "kind": [
+        "gpu"
+      ],
+      "name": "Adreno 643",
+      "bus": "soc",
+      "compatible": "qcom,adreno",
+      "drivers": [
+        "drivers/gpu/drm/msm/adreno/adreno_device.c"
+      ]
+    },
+    {
+      "kind": [
+        "display"
+      ],
+      "name": "QCM6490 display controller (DPU), the inner panel's",
+      "bus": "soc",
+      "compatible": "qcom,sc7280-dpu",
+      "drivers": [
+        "drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c"
+      ]
+    },
+    {
+      "kind": [
+        "display"
+      ],
+      "name": "Sharp LS013B7DH05 memory LCD, the outer display (144 x 168, 1 bit), on spi10",
+      "bus": "spi",
+      "compatible": "sharp,ls013b7dh05",
+      "on": {
+        "spi": "spi10"
+      },
+      "drivers": [
+        "drivers/gpu/drm/tiny/sharp-memory.c"
+      ]
+    },
+    {
+      "kind": [
+        "video-codec"
+      ],
+      "name": "QCM6490 video codec (Venus)",
+      "bus": "soc",
+      "compatible": "qcom,sc7280-venus",
+      "drivers": [
+        "drivers/media/platform/qcom/venus/core.c"
+      ]
+    },
+    {
+      "kind": [
+        "wifi"
+      ],
+      "name": "WCN6750 Wi-Fi 6E",
+      "bus": "soc",
+      "compatible": "qcom,wcn6750-wifi",
+      "drivers": [
+        "drivers/net/wireless/ath/ath11k/ahb.c"
+      ]
+    },
+    {
+      "kind": [
+        "bluetooth"
+      ],
+      "name": "WCN6750 Bluetooth 5.2",
+      "bus": "uart",
+      "compatible": "qcom,wcn6750-bt",
+      "drivers": [
+        "drivers/bluetooth/hci_qca.c"
+      ]
+    },
+    {
+      "kind": [
+        "sound-card"
+      ],
+      "name": "QCM6490 sound card (LPASS, the ADSP's APR firmware)",
+      "bus": "soc",
+      "compatible": "fairphone,fp5-sndcard",
+      "drivers": [
+        "sound/soc/qcom/sm8250.c"
+      ]
+    },
+    {
+      "kind": [
+        "codec",
+        "headphone-jack"
+      ],
+      "name": "WCD9370 codec, 3.5 mm jack with MBHC detection",
+      "bus": "soundwire",
+      "compatible": "qcom,wcd9370-codec",
+      "drivers": [
+        "sound/soc/codecs/wcd937x.c",
+        "sound/soc/codecs/wcd-mbhc-v2.c"
+      ]
+    },
+    {
+      "kind": [
+        "amplifier"
+      ],
+      "name": "MAX98357A loudspeaker amplifier",
+      "bus": "i2s",
+      "compatible": "maxim,max98357a",
+      "on": {
+        "i2s": "primary_mi2s"
+      },
+      "drivers": [
+        "sound/soc/codecs/max98357a.c"
+      ]
+    },
+    {
+      "kind": [
+        "camera"
+      ],
+      "name": "Sony IMX258 13 MP on two CSI-2 lanes over the hinge (outside of the upper half)",
+      "bus": "csi",
+      "compatible": "sony,imx258",
+      "on": {
+        "i2c": "cci0_i2c0"
+      },
+      "facing": "back",
+      "drivers": [
+        "drivers/media/i2c/imx258.c"
+      ]
+    },
+    {
+      "kind": [
+        "focus"
+      ],
+      "name": "DW9714 voice coil (the camera's focus, QR codes at 10 cm)",
+      "bus": "i2c",
+      "compatible": "dongwoon,dw9714",
+      "on": {
+        "i2c": "cci0_i2c0"
+      },
+      "drivers": [
+        "drivers/media/i2c/dw9714.c"
+      ]
+    },
+    {
+      "kind": [
+        "camera-receiver"
+      ],
+      "name": "QCM6490 CAMSS (CSI-2 receiver, raw Bayer)",
+      "bus": "soc",
+      "compatible": "qcom,sc7280-camss",
+      "drivers": [
+        "drivers/media/platform/qcom/camss/camss.c"
+      ]
+    },
+    {
+      "kind": [
+        "isp"
+      ],
+      "name": "QCM6490 Spectra ISP",
+      "bus": "soc",
+      "drivers": []
+    },
+    {
+      "kind": [
+        "flash"
+      ],
+      "name": "PM8350C flash LED (the camera's)",
+      "bus": "spmi",
+      "compatible": "qcom,spmi-flash-led",
+      "drivers": [
+        "drivers/leds/flash/leds-qcom-flash.c"
+      ]
+    },
+    {
+      "kind": [
+        "light",
+        "proximity"
+      ],
+      "name": "Vishay VCNL4040 light and proximity (inner face, by the earpiece)",
+      "bus": "i2c",
+      "compatible": "vishay,vcnl4040",
+      "on": {
+        "i2c": "i2c9"
+      },
+      "address": 96,
+      "drivers": [
+        "drivers/iio/light/vcnl4000.c"
+      ]
+    },
+    {
+      "kind": [
+        "accelerometer"
+      ],
+      "name": "Bosch BMA400 accelerometer (step counter)",
+      "bus": "i2c",
+      "compatible": "bosch,bma400",
+      "on": {
+        "i2c": "i2c9"
+      },
+      "address": 20,
+      "drivers": [
+        "drivers/iio/accel/bma400_i2c.c"
+      ]
+    },
+    {
+      "kind": [
+        "haptics"
+      ],
+      "name": "TI DRV2605L with an LRA",
+      "bus": "i2c",
+      "compatible": "ti,drv2605l",
+      "on": {
+        "i2c": "i2c9"
+      },
+      "address": 90,
+      "drivers": [
+        "drivers/input/misc/drv260x.c"
+      ]
+    },
+    {
+      "kind": [
+        "nfc"
+      ],
+      "name": "NXP SN220 NFC controller with eSE and SWP, if the structure allows it (NXP's nxpnfc driver, out of tree)",
+      "bus": "i2c",
+      "on": {
+        "i2c": "i2c9",
+        "spi": "spi10"
+      },
+      "address": 40,
+      "drivers": []
+    },
+    {
+      "kind": [
+        "lid"
+      ],
+      "name": "TI DRV5032 Hall switch (lid, SW_LID) on GPIO 90, its magnet in the upper half",
+      "bus": "gpio",
+      "compatible": "gpio-keys",
+      "drivers": [
+        "drivers/input/keyboard/gpio_keys.c"
+      ]
+    },
+    {
+      "kind": [
+        "fingerprint"
+      ],
+      "name": "Capacitive area sensor as the OK key's surface (8 x 8 mm in a 12 mm cap), matching on its USB 2.0 full-speed MCU (libfprint in a sandboxed process)",
+      "bus": "usb",
+      "on": {
+        "usb": "usb_2"
+      },
+      "drivers": []
+    },
+    {
+      "kind": [
+        "usb-host"
+      ],
+      "name": "QCM6490 second USB 2.0 controller (usb_2), the fingerprint sensor's",
+      "bus": "soc",
+      "compatible": "qcom,snps-dwc3",
+      "drivers": [
+        "drivers/usb/dwc3/dwc3-qcom.c"
+      ]
+    },
+    {
+      "kind": [
+        "power-switch"
+      ],
+      "name": "Fingerprint sensor's load switch on GPIO 83, switched from user space",
+      "bus": "gpio",
+      "compatible": "regulator-output",
+      "drivers": [
+        "drivers/regulator/userspace-consumer.c",
+        "drivers/regulator/fixed.c"
+      ]
+    },
+    {
+      "kind": [
+        "charger",
+        "fuel-gauge",
+        "typec"
+      ],
+      "name": "PM7250B charger, fuel gauge and USB-C through pmic_glink",
+      "bus": "soc",
+      "compatible": "qcom,qcm6490-pmic-glink",
+      "drivers": [
+        "drivers/soc/qcom/pmic_glink.c",
+        "drivers/power/supply/qcom_battmgr.c",
+        "drivers/usb/typec/ucsi/ucsi_glink.c"
+      ]
+    },
+    {
+      "kind": [
+        "rtc"
+      ],
+      "name": "PMK8350 RTC",
+      "bus": "spmi",
+      "compatible": "qcom,pmk8350-rtc",
+      "drivers": [
+        "drivers/rtc/rtc-pm8xxx.c"
+      ]
+    },
+    {
+      "kind": [
+        "keyboard-backlight"
+      ],
+      "name": "PM8350C LPG (the outer display's VCOM and front light, keyboard backlight, backlight PWM)",
+      "bus": "spmi",
+      "compatible": "qcom,pm8350c-pwm",
+      "drivers": [
+        "drivers/leds/rgb/leds-qcom-lpg.c"
+      ]
+    },
+    {
+      "kind": [
+        "backlight"
+      ],
+      "name": "Inner panel's backlight: pwm-backlight on a PWM-dimmed boost LED driver",
+      "bus": "pwm",
+      "compatible": "pwm-backlight",
+      "drivers": [
+        "drivers/video/backlight/pwm_bl.c"
+      ]
+    },
+    {
+      "kind": [
+        "buttons"
+      ],
+      "name": "PMK8350 power key and volume down (KPDPWR, RESIN)",
+      "bus": "spmi",
+      "compatible": "qcom,pmk8350-pwrkey",
+      "drivers": [
+        "drivers/input/misc/pm8941-pwrkey.c"
+      ]
+    },
+    {
+      "kind": [
+        "buttons"
+      ],
+      "name": "Volume up on a GPIO",
+      "bus": "gpio",
+      "compatible": "gpio-keys",
+      "drivers": [
+        "drivers/input/keyboard/gpio_keys.c"
+      ]
+    }
+  ],
+  "keypad": {
+    "chip": "tca8418",
+    "compatible": "ti,tca8418",
+    "bus": "i2c9",
+    "address": 52,
+    "codes": [
+      1,
+      14,
+      28,
+      59,
+      60,
+      62,
+      63,
+      103,
+      105,
+      106,
+      108,
+      512,
+      513,
+      514,
+      515,
+      516,
+      517,
+      518,
+      519,
+      520,
+      521,
+      522,
+      523
+    ]
+  },
+  "keys": [
+    {
+      "key": "0",
+      "code": 512
+    },
+    {
+      "key": "1",
+      "code": 513
+    },
+    {
+      "key": "2",
+      "code": 514
+    },
+    {
+      "key": "3",
+      "code": 515
+    },
+    {
+      "key": "4",
+      "code": 516
+    },
+    {
+      "key": "5",
+      "code": 517
+    },
+    {
+      "key": "6",
+      "code": 518
+    },
+    {
+      "key": "7",
+      "code": 519
+    },
+    {
+      "key": "8",
+      "code": 520
+    },
+    {
+      "key": "9",
+      "code": 521
+    },
+    {
+      "key": "back",
+      "code": 1
+    },
+    {
+      "key": "call",
+      "code": 63
+    },
+    {
+      "key": "clear",
+      "code": 14
+    },
+    {
+      "key": "down",
+      "code": 108
+    },
+    {
+      "key": "end",
+      "code": 62
+    },
+    {
+      "key": "left",
+      "code": 105
+    },
+    {
+      "key": "ok",
+      "code": 28
+    },
+    {
+      "key": "pound",
+      "code": 523
+    },
+    {
+      "key": "power",
+      "code": 116
+    },
+    {
+      "key": "right",
+      "code": 106
+    },
+    {
+      "key": "soft-left",
+      "code": 59
+    },
+    {
+      "key": "soft-right",
+      "code": 60
+    },
+    {
+      "key": "star",
+      "code": 522
+    },
+    {
+      "key": "up",
+      "code": 103
+    },
+    {
+      "key": "vol-down",
+      "code": 114
+    },
+    {
+      "key": "vol-up",
+      "code": 115
+    }
+  ],
+  "switches": {
+    "lid": "Lid"
+  },
+  "display": {
+    "width": 480,
+    "height": 640,
+    "compatible": [
+      "densitron,dmt028vghmcmi-1a",
+      "sitronix,st7701"
+    ]
+  },
+  "outer": {
+    "width": 144,
+    "height": 168,
+    "drm_driver": "sharp_memory_display",
+    "compatible": [
+      "sharp,ls013b7dh05"
+    ]
+  },
+  "backlight": "backlight",
+  "light_sensor": "vcnl4000",
+  "leds": {
+    "torch": "white:flash",
+    "keyboard": "white:kbd_backlight"
+  },
+  "firmware": {
+    "dir": "qcom/qcm6490/kario-ref",
+    "files": {
+      "remoteproc_mpss": "modem.mbn",
+      "remoteproc_adsp": "adsp.mbn",
+      "remoteproc_cdsp": "cdsp.mbn",
+      "remoteproc_wpss": "wpss.mbn",
+      "gpu_zap_shader": "a660_zap.mbn",
+      "ipa": "ipa_fws.mbn",
+      "venus": "venus.mbn"
+    }
+  },
+  "audio": {
+    "card": "hw:0",
+    "verb": "HiFi",
+    "pcms": [
+      "plughw:0,0",
+      "plughw:0,2"
+    ],
+    "controls": [
+      "RX_RX0 Digital Volume",
+      "RX_COMP1 Switch",
+      "ADC1 Volume",
+      "PRI_MI2S_RX Audio Mixer MultiMedia1",
+      "MultiMedia2 Mixer TX_CODEC_DMA_TX_3",
+      "TX_AIF1_CAP Mixer DEC0",
+      "ADC1 Switch",
+      "TX DEC0 MUX",
+      "TX SMIC MUX0",
+      "ADC1_MIXER Switch",
+      "RX_CODEC_DMA_RX_0 Audio Mixer MultiMedia3",
+      "RX_MACRO RX0 MUX",
+      "HPHL Switch",
+      "RX_CODEC_DMA_RX_0 Voice Mixer VoiceMMode1",
+      "VoiceMMode1 Capture Mixer TX_CODEC_DMA_TX_3",
+      "RX_EAR Mode Switch",
+      "RX HPH Mode",
+      "RX INT0 DEM MUX",
+      "RDAC3_MUX",
+      "EAR_RDAC Switch",
+      "RX INT0_1 MIX1 INP0",
+      "PRI_MI2S_RX Voice Mixer VoiceMMode1"
+    ]
+  },
+  "usb": {
+    "host": true,
+    "device": "qcom,sc7280-dwc3",
+    "phy": "qcom,sc7280-usb-hs-phy",
+    "controller": "a600000.usb"
+  },
+  "rtc": {
+    "read_only": true
+  },
+  "watchdog": {
+    "max_timeout": 32,
+    "runtime": "30s",
+    "pretimeout": "10s"
+  },
+  "suspend": true,
+  "unverified": [
+    "ims",
+    "gnss",
+    "backlight",
+    "keyboard_backlight",
+    "light_sensor",
+    "input.lid",
+    "rtc.offset",
+    "usb.host",
+    "usb.vbus_ma",
+    "usb.device",
+    "usb.phy",
+    "wiring.keypad_irq",
+    "wiring.panel_vcc",
+    "wiring.panel_iovcc",
+    "wiring.outer_enable",
+    "wiring.outer_vcom",
+    "wiring.lid_gpio",
+    "partitions.part",
+    "firmware.files",
+    "audio",
+    "watchdog.runtime",
+    "watchdog.pretimeout",
+    "watchdog.reboot",
+    "leds.torch"
+  ]
+}

@@ -1,0 +1,145 @@
+# The gestures smoothness is judged on, each a scene (paint/src/play.rs)
+# timed apart (docs/37-motion.md §2.15): opening a page, flicking a list,
+# Back dragged from the left edge, the notification centre pulled down
+# from the status bar, switching apps. Played into phone-paint on a panel
+# (tools/perf/host.sh --gestures, PHONE_PAINT_HEADLESS=vblank), so each
+# scene's frames are the live display's steps at 60 Hz. A scene ends once
+# its motion has settled (the sleeps); what puts things back between
+# scenes is no scene's.
+
+# Past the boot animation (1.5 s), which a drag from the top does not pull.
+wait sys.idle 90000
+sleep 2500
+
+# The notification centre pulled down on standby, Back to put it away.
+scene shade
+drag 50% 6 50% 60% 250
+wait sys.notifs
+sleep 500
+scene -
+key esc
+wait sys.idle
+sleep 300
+scene shade
+drag 50% 6 50% 60% 250
+wait sys.notifs
+sleep 500
+scene -
+key esc
+wait sys.idle
+sleep 300
+scene shade
+drag 50% 6 50% 60% 250
+wait sys.notifs
+sleep 500
+scene -
+key esc
+wait sys.idle
+sleep 300
+scene shade
+drag 50% 6 50% 60% 250
+wait sys.notifs
+sleep 500
+scene -
+key esc
+wait sys.idle
+sleep 300
+
+# Opening a page: Settings from the menu (cold the first time), then a
+# sub-page of it; Back dragged from the left edge out of it.
+key enter
+wait sys.menu
+scene open
+open settings
+wait com.phone.settings/root 10000
+sleep 500
+scene open
+key enter
+wait com.phone.settings/g.device
+sleep 400
+scene back
+drag 4 50% 70% 50% 200
+wait com.phone.settings/root
+sleep 600
+scene open
+key enter
+wait com.phone.settings/g.device
+sleep 400
+scene back
+drag 4 50% 70% 50% 200
+wait com.phone.settings/root
+sleep 600
+scene open
+key enter
+wait com.phone.settings/g.device
+sleep 400
+scene back
+drag 4 50% 70% 50% 200
+wait com.phone.settings/root
+sleep 600
+scene open
+key enter
+wait com.phone.settings/g.device
+sleep 400
+scene back
+drag 4 50% 70% 50% 200
+wait com.phone.settings/root
+sleep 600
+scene -
+
+# Flicking a list: Settings' list flung up and down, each fling let run
+# out.
+key down 2
+sleep 500
+scene flick
+drag 50% 80% 50% 40% 100
+sleep 1500
+drag 50% 40% 50% 80% 100
+sleep 1500
+drag 50% 80% 50% 40% 100
+sleep 1500
+drag 50% 40% 50% 80% 100
+sleep 1500
+drag 50% 80% 50% 40% 100
+sleep 1500
+drag 50% 40% 50% 80% 100
+sleep 1500
+scene -
+
+# Switching apps: the task list (F3), then the app under the one on top
+# (Settings and Contacts in turn).
+key f4
+wait sys.idle
+key enter
+wait sys.menu
+open contacts
+wait com.phone.contacts/list 10000
+sleep 500
+scene switch
+key f3
+wait sys.tasks
+key down
+key enter
+wait com.phone.settings/
+sleep 500
+key f3
+wait sys.tasks
+key down
+key enter
+wait com.phone.contacts/
+sleep 500
+key f3
+wait sys.tasks
+key down
+key enter
+wait com.phone.settings/
+sleep 500
+key f3
+wait sys.tasks
+key down
+key enter
+wait com.phone.contacts/
+sleep 500
+scene -
+key f4
+wait sys.idle

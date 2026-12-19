@@ -1,0 +1,451 @@
+id = "qcm6490-ref"
+name = "QCM6490 参考机主板（开放设计，SG560D-CE 模组，主线设备树）"
+soc = "QCM6490（SC7280 家族）"
+# The open reference phones' board (24-sku-framework.md §9): a QCM6490
+# module (Quectel SG560D-CE: the SoC, its PMICs, memory, the modem's RF,
+# Wi-Fi/Bluetooth and GNSS on one LGA) on a carrier of our own. Its
+# machine, kario-qcm6490, is another layer's (kario-bsp's
+# meta-kario-qcm6490, §8.7.6, §9.12): the machine's checks run when a
+# kario-bsp that has it is given. Its tree is the carrier's own,
+# qcm6490-kario-ref.dts (kario-bsp's kernel patch, which kario-qcm6490
+# builds beside the Fairphone 5's): the overlay is made for it, and its
+# labels checked against it by sku.py check where the kernel tree has it
+# (kario-qcm6490's kernel source as PHONE_KERNEL_SRC) and by the build's
+# fdtoverlay.
+machine = "kario-qcm6490"
+# The kas file its images build with (the SKU's overlay names the machine):
+# make yocto-build SKU=<its SKU> takes it.
+kas = "phone-qcm6490.yml"
+dtb = "qcm6490-kario-ref.dtb"
+modem = "modemmanager"
+# VoLTE: calls need it. The module's China variant has no GSM, and China
+# Unicom, the one network here with WCDMA, has switched 3G off
+# (24-sku-framework.md §9.2.3).
+ims = "81voltd"
+gnss = "modemmanager"
+gpu = true
+# The display and the Adreno 643 are one DRM device (msm), as on the 6T, so
+# no gpu_render; gpu_driver is its kernel driver, which an image on the GPU
+# path needs Mesa's driver for (freedreno; 42-gpu-rendering.md §5).
+# phone-paint stays off the GPU (paint_gpu, off by default).
+gpu_driver = "msm"
+# A power key of its own on the top edge (PMK8350's KPDPWR); the end key
+# is a key of the keypad.
+power_key = true
+# pwm-backlight on the LPG's fourth PWM, as Qualcomm's QCM6490 IDP drives
+# its panel's; the keyboard's on an LPG channel (leds-qcom-lpg names it by
+# colour and function); the light sensor's IIO device (vcnl4000 for every
+# chip of that driver).
+backlight = "backlight"
+keyboard_backlight = "white:kbd_backlight"
+light_sensor = "vcnl4000"
+# The NFC controller of [[part]] as phone-nfcd opens it: the raw NCI
+# device NXP's nxpnfc driver makes (kario-bsp builds it; mainline's
+# nxp-nci keeps NCI in the kernel, which has no card emulation;
+# 24-sku-framework.md §9.14, 30-nfc.md §6.4 and §8.2).
+nfc = "nci:/dev/nxp-nci"
+# The SN220's eSE on its own SPI, as phone-nfcd reaches it for apps
+# (eSE1): the node of NXP's p73 driver (kario-bsp's nxpnfc; 30-nfc.md
+# §6.4, 24-sku-framework.md §9.14.6).
+nfc_ese = "spi:/dev/p73"
+# Values of the design, none yet on a built board.
+unverified = ["ims", "gnss", "backlight", "keyboard_backlight", "light_sensor", "leds.notify", "leds.torch", "rtc.offset",
+              "usb.host", "usb.vbus_ma", "usb.device", "usb.phy", "wiring.keypad_irq", "wiring.panel_vcc", "wiring.panel_iovcc", "partitions.part",
+              "firmware.files", "audio", "nfc", "nfc_ese", "watchdog.runtime", "watchdog.pretimeout", "watchdog.reboot"]
+
+# The other LPG channel: one white LED (an RGB one would take three, and
+# the keyboard's backlight and the panel's PWM would not fit). The torch is
+# the PM8350C flash LED of [[part]] in torch mode (leds-qcom-flash), named
+# by its device tree node (white, function flash). kario-bsp's carrier
+# tree enables pm8350c_flash with one LED on the first channel at 100 mA,
+# the design's until the schematic; pin-ba7192f, the kario-bsp this tree
+# pins, has it (images built at pin-21a0a4f have no torch)
+# (24-sku-framework.md §9.3.1).
+[leds]
+notify = "white:status"
+torch = "white:flash"
+
+# The USB-C port is a host too (ucsi_glink's Type-C port switches usb_1's
+# role); PM7250B's OTG boost gives the devices 500 mA on VBUS.
+[usb]
+host = true
+vbus_ma = 500
+# usb_1 (sc7280.dtsi): the flattened DWC3 node and its 7 nm Synopsys HS
+# PHY, built in for the initramfs' USB console (tools/sku.py USB_BUILD).
+device = "qcom,sc7280-dwc3"
+phy = "qcom,sc7280-usb-hs-phy"
+
+# PMK8350's RTC (rtc-pm8xxx): read-only on mainline (the carrier's tree,
+# as the Fairphone 5's, sets no allow-set-time).
+# The volume keys of the parts below, which the line's test has pressed.
+[input]
+keys = ["vol-up", "vol-down"]
+
+[rtc]
+read_only = true
+offset = true
+
+# The hardware watchdog as systemd arms it. On Qualcomm's boot chain the
+# hypervisor (Gunyah) owns the SoC's APSS watchdog: sc7280.dtsi keeps its
+# node "reserved" and the carrier's tree leaves it so. kario-bsp
+# backports Linux 7.2's driver for Gunyah's own watchdog over SMCCC
+# (gunyah_wdt, built in, 2026-12-15): 1 to 32 s (milliseconds in 16 bits,
+# those above 0x8000 reserved), so max_timeout is its 32; it would refuse
+# systemd's 10 min for a reboot, so the 6T's 30 s for the run-time and
+# reboot watchdogs. Gunyah's watchdog has no bark, so no pretimeout: for
+# this one systemd logs "failed to read pretimeout governor" at boot and
+# runs the watchdog on its full 30 s, nothing else. It stays, as the 6T's
+# 10 s before the bite where the kernel's governor panics
+# (phone-pstore.cfg), until it is known whether the board might get
+# qcom_wdt instead, which has the bark (GIC SPI 0): where the boot chain
+# leaves the watchdog to Linux and the carrier's tree enables the node, as
+# ChromeOS's SC7280 boards do (20-bit counters on the 32764 Hz sleep clock:
+# 0xfffff / 32764 = 32 s). Where the boot chain offers neither there is no
+# watchdog device: systemd goes on without one and logs a warning once the
+# boot's first transaction is done. Which one it offers is Quectel's to
+# say (24-sku-framework.md §9.3).
+[watchdog]
+max_timeout = 32
+runtime = "30s"
+pretimeout = "10s"
+reboot = "30s"
+
+# The sound card as the carrier's sound node and kario-bsp's profile (ucm,
+# which sku.py check holds these values to) make it (24-sku-framework.md
+# §9.13): the ADSP's APR firmware routes media and the call (q6routing;
+# q6voice, kario-bsp's patches, not in mainline yet). The node lists the
+# front ends first, so the PCMs are 0 MultiMedia1 to the amplifier on
+# PRI_MI2S_RX, 1 MultiMedia2 from the WCD9370's microphone, 2 MultiMedia3
+# to the earpiece on RX_CODEC_DMA_RX_0 and 3 VoiceMMode1, which q6voiced
+# holds open in a call. No headphones yet (20-audio.md §12.6).
+[audio]
+pcm = "plughw:0,0"
+card = "hw:0"
+verb = "HiFi"
+device = "Speaker"
+call_verb = "Voice Call"
+earpiece = "Earpiece"
+earpiece_pcm = "plughw:0,2"
+call_speaker = "Speaker1"
+call_speaker_pcm = "plughw:0,0"
+call_mic = "Mic"
+ucm = "Kario/qcm6490/qcm6490.conf"
+
+# The buses the module's pads bring out, as Quectel's catalog (V8.5, p.
+# 47, SG560D's column; 24-sku-framework.md §9.2.1) counts them: 8 I2C
+# ("for cameras, touch panels, sensors": the cameras' CCI counted among
+# them), one SPI, two I2S, two USB (the USB-C port's USB 3.1 and a USB 2.0
+# host). Which of the SoC's buses and pins they are is in its hardware
+# design manual (NDA, not seen), so the parts' on labels are sc7280.dtsi's
+# as the carrier's tree takes them, as [wiring]'s, and the I2S one the
+# LPASS interface's name.
+# This board takes 3 I2C (i2c9, cci0_i2c0, cci1_i2c0), spi10, the PRIMARY
+# MI2S and the USB-C port. The catalog's counts are every variant's, so
+# name gives none: -CE here, -EM for an overseas version (§9.2.3).
+[module]
+name = "Quectel SG560D"
+i2c = 8
+spi = 1
+i2s = 2
+usb = 2
+
+# Where the SKU's modules connect, as device tree labels of the base tree.
+# The keypad (and the sensors, NFC and haptics of [[part]]) share i2c9
+# (GPIO 36/37), which the carrier's tree enables for them; its interrupt
+# is GPIO 77, as the flip's: a pin the SoC's PDC wakes it by
+# (sc7280_pdc_map, sku.py check), free in that tree and outside the QUP
+# pins. The panel takes the Fairphone 5's DSI wiring, whose rails the
+# carrier's tree has: reset GPIO 44, VCC from L11C (2.8 V), IOVCC from
+# L12C (1.65 V, inside the ST7701's 1.65-3.3 V).
+[wiring]
+keypad_bus = "i2c9"
+keypad_irq = "tlmm 77 8"    # GPIO 77, IRQ_TYPE_LEVEL_LOW
+panel_dsi = "mdss_dsi"
+panel_dsi_out = "mdss_dsi0_out"
+panel_reset = "tlmm 44 1"   # GPIO 44, GPIO_ACTIVE_LOW
+panel_vcc = "vreg_l11c"
+panel_iovcc = "vreg_l12c"
+dsi_vdda = "vreg_l6b"
+
+# The module's coprocessors' signed firmware (24-sku-framework.md §8.1,
+# §9.12): the modem, the ADSP (battery, charging, sound), the CDSP, WPSS
+# (Wi-Fi), the GPU's zap shader, IPA (mobile data) and Venus, by the
+# labels of their nodes in sc7280.dtsi. The overlay points each node's
+# firmware-name at dir in /lib/firmware, where the carrier's tree names
+# the same files (the Fairphone 5's, qcom/qcm6490/fairphone5/); a
+# product's private layer installs the files there (the machine's
+# PHONE_QCM6490_FIRMWARE), and the image check phone-fwcheck lists them.
+# The file names are Qualcomm's, as the Fairphone 5's: Quectel's set may
+# name them otherwise.
+[firmware]
+dir = "qcom/qcm6490/kario-ref"
+
+[firmware.files]
+remoteproc_mpss = "modem.mbn"
+remoteproc_adsp = "adsp.mbn"
+remoteproc_cdsp = "cdsp.mbn"
+remoteproc_wpss = "wpss.mbn"
+gpu_zap_shader = "a660_zap.mbn"
+ipa = "ipa_fws.mbn"
+venus = "venus.mbn"
+
+# The bootloader is Kario's build of Qualcomm's ABL with Kario's AVB key in
+# it (43-phone-partitions.md §8.8): it checks the slot's vbmeta and the
+# vbmeta_system that chains from it, so the A/B layout writes both pairs.
+[boot]
+avb = "bootloader"
+
+# The three reference phones' one table (43-phone-partitions.md §8.8.3):
+# Kario's rows with the design's sizes, the module's own as Quectel's
+# partition.xml will name them (not seen yet: unverified).
+[partitions]
+layout = "ab"
+slots = "abl"
+part = [
+    { name = "boot", ab = true, role = "boot", size = 67108864 },
+    { name = "vbmeta", ab = true, role = "vbmeta", size = 65536 },
+    { name = "vbmeta_system", ab = true, role = "vbmeta_system", size = 65536 },
+    { name = "super", role = "super", size = 8589934592 },
+    { name = "system", ab = true, role = "root", super = true, size = 2147483648 },
+    { name = "state", role = "state", size = 16777216 },
+    { name = "userdata", role = "data" },
+    { name = "misc", role = "misc" },
+    { name = "persist", role = "efs" },
+    { name = "modemst1", role = "efs" },
+    { name = "modemst2", role = "efs" },
+    { name = "fsg", role = "efs" },
+    { name = "fsc", role = "efs" },
+    { name = "modem", ab = true, role = "firmware" },
+    { name = "xbl", ab = true, role = "firmware" },
+    { name = "abl", ab = true, role = "firmware" },
+    { name = "tz", ab = true, role = "firmware" },
+    { name = "frp", role = "android" },
+    { name = "devinfo", role = "android" },
+]
+
+# The hardware beyond the fields above, each with the mainline driver that
+# binds it (sku.py parts lists them; §9 has their status).
+[[part]]
+kind = ["modem", "gnss"]
+name = "QCM6490 modem (MPSS) and its GNSS"
+bus = "soc"
+compatible = "qcom,sc7280-mpss-pas"
+driver = "drivers/remoteproc/qcom_q6v5_pas.c"
+
+[[part]]
+kind = "mobile-data"
+name = "QCM6490 IPA (mobile data)"
+bus = "soc"
+compatible = "qcom,sc7280-ipa"
+driver = "drivers/net/ipa/ipa_main.c"
+
+[[part]]
+kind = "gpu"
+name = "Adreno 643"
+bus = "soc"
+compatible = "qcom,adreno"
+driver = "drivers/gpu/drm/msm/adreno/adreno_device.c"
+
+[[part]]
+kind = "display"
+name = "QCM6490 display controller (DPU)"
+bus = "soc"
+compatible = "qcom,sc7280-dpu"
+driver = "drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c"
+
+[[part]]
+kind = "video-codec"
+name = "QCM6490 video codec (Venus)"
+bus = "soc"
+compatible = "qcom,sc7280-venus"
+driver = "drivers/media/platform/qcom/venus/core.c"
+
+[[part]]
+kind = "wifi"
+name = "WCN6750 Wi-Fi 6E"
+bus = "soc"
+compatible = "qcom,wcn6750-wifi"
+driver = "drivers/net/wireless/ath/ath11k/ahb.c"
+
+[[part]]
+kind = "bluetooth"
+name = "WCN6750 Bluetooth 5.2"
+bus = "uart"
+compatible = "qcom,wcn6750-bt"
+driver = "drivers/bluetooth/hci_qca.c"
+
+[[part]]
+kind = "sound-card"
+name = "QCM6490 sound card (LPASS, the ADSP's APR firmware)"
+bus = "soc"
+compatible = "fairphone,fp5-sndcard"
+driver = "sound/soc/qcom/sm8250.c"
+
+[[part]]
+kind = ["codec", "headphone-jack"]
+name = "WCD9370 codec, 3.5 mm jack with MBHC detection"
+bus = "soundwire"
+compatible = "qcom,wcd9370-codec"
+driver = ["sound/soc/codecs/wcd937x.c", "sound/soc/codecs/wcd-mbhc-v2.c"]
+
+[[part]]
+kind = "amplifier"
+name = "MAX98357A loudspeaker amplifier"
+bus = "i2s"
+on = { i2s = "primary_mi2s" }
+compatible = "maxim,max98357a"
+driver = "sound/soc/codecs/max98357a.c"
+
+[[part]]
+kind = "camera"
+facing = "back"
+name = "Sony IMX258 13 MP"
+bus = "csi"
+on = { i2c = "cci0_i2c0" }
+compatible = "sony,imx258"
+driver = "drivers/media/i2c/imx258.c"
+
+[[part]]
+kind = "focus"
+name = "DW9714 voice coil (back camera's focus)"
+bus = "i2c"
+on = { i2c = "cci0_i2c0" }
+compatible = "dongwoon,dw9714"
+driver = "drivers/media/i2c/dw9714.c"
+
+[[part]]
+kind = "camera"
+facing = "front"
+name = "OmniVision OV8858 8 MP"
+bus = "csi"
+on = { i2c = "cci1_i2c0" }
+compatible = "ovti,ov8858"
+driver = "drivers/media/i2c/ov8858.c"
+
+[[part]]
+kind = "camera-receiver"
+name = "QCM6490 CAMSS (CSI-2 receiver, raw Bayer)"
+bus = "soc"
+compatible = "qcom,sc7280-camss"
+driver = "drivers/media/platform/qcom/camss/camss.c"
+
+[[part]]
+kind = "isp"
+name = "QCM6490 Spectra ISP"
+bus = "soc"
+driver = "none"
+
+[[part]]
+kind = "flash"
+name = "PM8350C flash LED (back camera)"
+bus = "spmi"
+compatible = "qcom,spmi-flash-led"
+driver = "drivers/leds/flash/leds-qcom-flash.c"
+
+# The parts' addresses on i2c9, which phone-boardprobe asks while the
+# tree has no node for them: the VCNL4040's and the DRV2605L's are fixed
+# in the chips, the BMA400's is its SDO pin's (0x14 tied low, 0x15 high:
+# the schematic decides).
+[[part]]
+kind = ["light", "proximity"]
+name = "Vishay VCNL4040 light and proximity"
+bus = "i2c"
+on = { i2c = "i2c9" }
+address = 0x60
+compatible = "vishay,vcnl4040"
+driver = "drivers/iio/light/vcnl4000.c"
+
+[[part]]
+kind = "accelerometer"
+name = "Bosch BMA400 accelerometer (step counter)"
+bus = "i2c"
+on = { i2c = "i2c9" }
+address = 0x14
+compatible = "bosch,bma400"
+driver = "drivers/iio/accel/bma400_i2c.c"
+
+[[part]]
+kind = "haptics"
+name = "TI DRV2605L with an LRA"
+bus = "i2c"
+on = { i2c = "i2c9" }
+address = 0x5a
+compatible = "ti,drv2605l"
+driver = "drivers/input/misc/drv260x.c"
+
+# NFC (24-sku-framework.md §9.14, the owner's decision of 2026-12-13): an
+# NCI 2.0 controller and a secure element (NXP's JCOP) on one die, with
+# SWP to the SIM, so a card in the eSE or in an operator's SIM (T-Union
+# transit, UnionPay, e-CNY's hard wallet) answers a reader by itself.
+# No mainline driver: NXP's nxpnfc (GPL, out of tree, kario-bsp) binds
+# "nxp,sn-nci" and makes /dev/nxp-nci (nfc above); its eSE driver the
+# SPI device /dev/p73. The design's wiring, as the carrier's tree has it
+# (nfc@28, ese@0), none of it on a built board (NXP's datasheet is under
+# NDA, §9.14.5 lists what to ask):
+#   NCI host interface: i2c9 at 0x28 (the keypad's bus).
+#   IRQ: GPIO 89, level high (nxpnfc requests IRQF_TRIGGER_HIGH; it wakes
+#     the phone for a reader): a pin the SoC's PDC wakes it by
+#     (sc7280_pdc_map), outside the QUP pins.
+#   VEN (enable, reset): GPIO 92, active high.
+#   DWL_REQ: none (nxpnfc: the SN220 needs no firmware download pin).
+#   eSE: SPI on spi10 (GPIO 40 to 43): the module's one SPI ([module]),
+#     the flip's outer display's, free on the candybars.
+#   SWP1: the nano-SIM socket's C6 (a six-contact socket with C6 routed);
+#     SWP2: a second SIM socket's C6, if there is one.
+#   Clock: NXP's reference design decides (a 27.12 MHz crystal, or the
+#     module's clock gated by CLKREQ on GPIO 91).
+#   Power: VBAT straight from the battery, VDD(PAD) from an always-on
+#     1.8 V rail; the SIM's VCC through the SN220's SIM switch as NXP's
+#     reference design has it.
+#   Antenna: a coil on a ferrite sheet behind the back cover, clear of the
+#     battery's and camera's metal, its EMC filter and matching network
+#     beside the SN220, tuned on the built phone.
+[[part]]
+kind = "nfc"
+name = "NXP SN220 NFC controller with eSE and SWP (NXP's nxpnfc driver, out of tree)"
+bus = "i2c"
+on = { i2c = "i2c9", spi = "spi10" }
+address = 0x28
+driver = "none"
+
+[[part]]
+kind = ["charger", "fuel-gauge", "typec"]
+name = "PM7250B charger, fuel gauge and USB-C through pmic_glink"
+bus = "soc"
+compatible = "qcom,qcm6490-pmic-glink"
+driver = ["drivers/soc/qcom/pmic_glink.c", "drivers/power/supply/qcom_battmgr.c", "drivers/usb/typec/ucsi/ucsi_glink.c"]
+
+[[part]]
+kind = "rtc"
+name = "PMK8350 RTC"
+bus = "spmi"
+compatible = "qcom,pmk8350-rtc"
+driver = "drivers/rtc/rtc-pm8xxx.c"
+
+[[part]]
+kind = ["led", "keyboard-backlight"]
+name = "PM8350C LPG (notification LED, keyboard backlight, backlight PWM)"
+bus = "spmi"
+compatible = "qcom,pm8350c-pwm"
+driver = "drivers/leds/rgb/leds-qcom-lpg.c"
+
+[[part]]
+kind = "backlight"
+name = "Panel backlight: pwm-backlight on a PWM-dimmed boost LED driver"
+bus = "pwm"
+compatible = "pwm-backlight"
+driver = "drivers/video/backlight/pwm_bl.c"
+
+[[part]]
+kind = "buttons"
+name = "PMK8350 power key and volume down (KPDPWR, RESIN)"
+bus = "spmi"
+compatible = "qcom,pmk8350-pwrkey"
+driver = "drivers/input/misc/pm8941-pwrkey.c"
+
+[[part]]
+kind = "buttons"
+name = "Volume up on a GPIO"
+bus = "gpio"
+compatible = "gpio-keys"
+driver = "drivers/input/keyboard/gpio_keys.c"

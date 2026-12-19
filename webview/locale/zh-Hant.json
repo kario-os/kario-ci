@@ -1,0 +1,22 @@
+{
+  ": ": "：",
+  "Choose file": "選擇檔案",
+  "Insecure connection": "連線不安全",
+  "No network: turn on Wi-Fi or mobile data.": "沒有網路：請開啟 Wi-Fi 或行動數據。",
+  "Reloading it…": "正在重新載入…",
+  "Reloading stopped.": "已停止重新載入。",
+  "The phone could not look up the site's address: check that it is online (Wi-Fi or mobile data).": "手機查不了這個網站的位址：請確認手機已連上網路（Wi-Fi 或行動數據）。",
+  "The site did not answer in time.": "網站沒有及時回應。",
+  "The site refused the connection.": "網站拒絕了連線。",
+  "The site's address was not found: check the address.": "找不到這個網站的位址：請檢查網址。",
+  "The site's certificate does not fit the phone's date: check the date and time.": "網站的憑證與手機的日期不符：請檢查日期和時間。",
+  "The site's certificate is for another site.": "網站的憑證屬於另一個網站。",
+  "The site's certificate is not from an authority this phone trusts.": "網站的憑證不是這支手機信任的機構簽發的。",
+  "This app may not use this network: check its mobile data setting.": "這個應用程式不能使用目前的網路：請檢查它的行動數據設定。",
+  "This page cannot be opened": "無法開啟這個網頁",
+  "This page crashed": "這個網頁當掉了",
+  "This page crashed repeatedly": "這個網頁多次當掉",
+  "This page used too much memory": "這個網頁佔用的記憶體太多",
+  "This phone's system cannot make secure (https) connections.": "這支手機的系統無法建立安全（https）連線。",
+  "This site's certificate is not trusted, so it was not opened.": "這個網站的憑證不可信，所以沒有開啟。"
+}

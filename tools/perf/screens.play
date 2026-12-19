@@ -1,0 +1,92 @@
+# The typical screens the CPU renderer's costs are profiled on
+# (docs/23-renderer-protocol.md §11), each a scene (paint/src/play.rs):
+# the home screens (the main menu opened from standby, the focus moved
+# over its grid), a list scrolled with the keys, pages pushed and popped,
+# a message typed on the 9-key pad. Played into phone-paint on a panel
+# (tools/perf/host.sh --vblank --play), so each scene's frames are the
+# live display's steps at 60 Hz. Apps start cold outside the scenes.
+
+wait sys.idle 90000
+sleep 2500
+
+# Home: the main menu from standby, the focus over its grid, back.
+scene home
+key enter
+wait sys.menu
+key right 3
+key down 2
+key left 3
+key up 2
+key f4
+wait sys.idle
+sleep 300
+key enter
+wait sys.menu
+key right 3
+key down 2
+key left 3
+key up 2
+scene -
+
+# A list scrolled with the keys: Contacts, down and up again.
+open contacts
+wait com.phone.contacts/list 10000
+sleep 500
+scene scroll
+key down 15
+key up 15
+key down 15
+key up 15
+scene -
+key f4
+wait sys.idle
+
+# Pages pushed and popped: Settings, a sub-page and one under it.
+key enter
+wait sys.menu
+open settings
+wait com.phone.settings/root 10000
+sleep 500
+scene page
+key enter
+wait com.phone.settings/g.device
+key enter
+wait com.phone.settings/about
+key esc
+wait com.phone.settings/g.device
+key esc
+wait com.phone.settings/root
+key enter
+wait com.phone.settings/g.device
+key enter
+wait com.phone.settings/about
+key esc
+wait com.phone.settings/g.device
+key esc
+wait com.phone.settings/root
+scene -
+key f4
+wait sys.idle
+
+# Typing: a new SMS on the 9-key pad, then erased (no draft left).
+key enter
+wait sys.menu
+open messages
+wait com.phone.messages/list 10000
+key down 3
+key f2
+wait com.phone.messages/new
+sleep 500
+scene type
+type 13800000000
+key down
+type 4433555555666
+key 0
+type 9666777555
+key backspace 16
+key up
+key backspace 11
+scene -
+key esc until com.phone.messages/list
+key f4
+wait sys.idle

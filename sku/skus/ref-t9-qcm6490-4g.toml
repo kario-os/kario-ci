@@ -1,0 +1,17 @@
+# The open reference phone with the number pad (24-sku-framework.md §9):
+# a portrait screen over a T9 candybar, on the same board as
+# ref-qwerty-qcm6490-4g.
+id = "ref-t9-qcm6490-4g"
+board = "qcm6490-ref"
+display = "dmt028"
+keypad = "t9-v1"
+memory = "4g"
+product = "ref"
+
+# The battery (28-battery.md §13.1): the least cell the design takes (the
+# owner, 2026-12-05: 24-sku-framework.md §9.6) and its target, a week of
+# light use, which needs deep standby (§13.3). The standby report measures
+# a night against it.
+[battery]
+capacity_mah = 2500
+use_target_days = 7

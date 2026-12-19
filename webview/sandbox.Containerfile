@@ -1,0 +1,75 @@
+# Development machines only (make web-sandbox-test, make web-smooth): the
+# web view's container with GStreamer's base (GL included) and good plugins
+# for WebKit's video, three of the bad set's and, as a test-only stand-in,
+# gst-libav (below; no ugly ones). Its first stage keeps Debian's Mesa
+# (llvmpipe, make web-smooth's localhost/phone-webview-llvmpipe).
+FROM localhost/phone-webview-dev AS llvmpipe
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gstreamer1.0-plugins-base gstreamer1.0-gl gstreamer1.0-plugins-good gstreamer1.0-alsa \
+        libgstreamer-plugins-bad1.0-0 gstreamer1.0-libav \
+    && mkdir /usr/lib/kario-gst-bad && cd /tmp && apt-get download gstreamer1.0-plugins-bad \
+    && dpkg-deb -x gstreamer1.0-plugins-bad_*.deb /tmp/bad \
+    && for p in videoparsersbad hls mpegtsdemux; do \
+           f=$(find /tmp/bad -name libgst$p.so) && test -n "$f" && cp $f /usr/lib/kario-gst-bad/ \
+           && ! ldd /usr/lib/kario-gst-bad/libgst$p.so | grep 'not found' || { echo "no $p plugin, or its libraries"; exit 1; }; done \
+    && rm -rf /tmp/bad gstreamer1.0-plugins-bad_*.deb /var/lib/apt/lists/*
+# The plugins the phone image has (yocto/kas/webview.yml; its manifest of
+# 2026-12-16): the base set as oe-core builds it (with opus, which
+# webview.yml adds; not the X11 sinks or pango, which a web view never
+# uses), of the good set those wpewebkit depends on and WebM's demuxer and
+# VP8/VP9 decoders (matroska, vpx); and the MP4 pages' (zz-web-video-mp4):
+# the MP4 demuxer, the V4L2 decoders' plugin (no decoder here: no device),
+# the H.264 and H.265 parsers, HLS and the MPEG-TS demuxer. So no H.264,
+# HEVC, AV1 or AAC decoder. GST_PLUGIN_SYSTEM_PATH_1_0=/usr/lib/kario-gst-phone
+# gives a web view these alone, /usr/lib/kario-gst-phone-webm those of an
+# image without MP4 pages (yocto/kas/web-no-mp4.yml). kariosink is not
+# among them: as on the phone it is in gstreamer-1.0 beside phone-webview
+# (here /w, make webview-dev's build), which puts it on its web processes'
+# GST_PLUGIN_PATH. /usr/lib/kario-gst-standin is Debian's gst-libav alone,
+# a stand-in for the phone's video decoder (its avdec_h264 and avdec_h265
+# for Venus's v4l2h264dec and v4l2h265dec) and AAC decoder (avdec_aac,
+# FFmpeg's aac, as the phone's): for tests only, never in an image, whose
+# gst-libav has FFmpeg's AAC decoder alone (gstreamer1.0-libav_%.bbappend).
+RUN d=/usr/lib/kario-gst-phone-webm && mkdir $d \
+    && for f in $(dpkg -L libgstreamer1.0-0 | grep '/gstreamer-1.0/libgst[^/]*\.so$'); do ln -s $f $d/; done \
+    && g=$(dirname $(dpkg -L gstreamer1.0-plugins-base | grep '/libgstplayback\.so$')) \
+    && for p in adder alsa app audioconvert audiomixer audiorate audioresample audiotestsrc basedebug compositor dsd \
+                encoding gio ogg opengl opus overlaycomposition pbtypes playback rawparse subparse tcp theora \
+                typefindfunctions videoconvertscale videorate videotestsrc volume vorbis \
+                audiofx audioparsers autodetect avi deinterlace interleave matroska vpx; do \
+           test -e $g/libgst$p.so && ln -s $g/libgst$p.so $d/ || { echo "no $p plugin in $g"; exit 1; }; done \
+    && cp -a $d /usr/lib/kario-gst-phone \
+    && for p in isomp4 video4linux2; do \
+           test -e $g/libgst$p.so && ln -s $g/libgst$p.so /usr/lib/kario-gst-phone/ || { echo "no $p plugin in $g"; exit 1; }; done \
+    && ln -s /usr/lib/kario-gst-bad/* /usr/lib/kario-gst-phone/ \
+    && mkdir /usr/lib/kario-gst-standin && ln -s $g/libgstlibav.so /usr/lib/kario-gst-standin/
+# A handset to WebKit, as the image says (yocto base-files).
+RUN echo CHASSIS=handset > /etc/machine-info
+
+# The OnePlus 6T's Mesa in place of Debian's. Mesa 26 as oe-core builds it
+# for the phone (yocto/kas/phone-qemuarm64.yml's gpu section plus
+# webview.yml's additions): softpipe, virgl and zink, EGL, GLES and GBM on
+# the Wayland platform, no LLVM (so no llvmpipe), no
+# EGL_WL_bind_wayland_display (Mesa 26's default) and no Vulkan loader in
+# the image. freedreno is left out: nothing in the sandbox can open the GPU
+# it drives.
+FROM llvmpipe
+ARG MESA=26.0.5
+ARG MESA_SHA256=d229c9937d9a25ca0a8958c59f425174563d300ec42acbea2dbe84a055023368
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        curl xz-utils g++ meson ninja-build bison flex python3-mako python3-yaml python3-packaging \
+        libdrm-dev libexpat1-dev zlib1g-dev wayland-protocols libwayland-egl-backend-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -sfLo /tmp/mesa.tar.xz https://archive.mesa3d.org/mesa-$MESA.tar.xz \
+    && echo "$MESA_SHA256  /tmp/mesa.tar.xz" | sha256sum -c - \
+    && tar -C /tmp -xJf /tmp/mesa.tar.xz \
+    && cd /tmp/mesa-$MESA \
+    && meson setup build --prefix=/usr --libdir=lib/x86_64-linux-gnu --buildtype=release -Doptimization=2 -Db_ndebug=true \
+        -Dplatforms=wayland -Dgallium-drivers=softpipe,virgl,zink -Dvulkan-drivers= -Dllvm=disabled \
+        -Dopengl=true -Degl=enabled -Dgles1=enabled -Dgles2=enabled -Dgbm=enabled -Dglx=disabled \
+        -Dglvnd=disabled -Dexpat=enabled -Dxmlconfig=enabled -Dzlib=enabled -Dvideo-codecs= \
+    && ninja --quiet -C build \
+    && cd /usr/lib/x86_64-linux-gnu && rm -rf dri libvulkan.so* libEGL* libGLESv2* libgbm* libgallium-* \
+        /usr/share/glvnd/egl_vendor.d/50_mesa.json \
+    && ninja --quiet -C /tmp/mesa-$MESA/build install \
+    && rm -rf /tmp/mesa-$MESA /tmp/mesa.tar.xz && ldconfig

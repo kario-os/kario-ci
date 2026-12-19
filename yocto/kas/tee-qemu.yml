@@ -1,0 +1,43 @@
+# OP-TEE on the emulator (31-lock-and-biometrics.md §12.7): meta-arm's
+# qemuarm64-secureboot, QEMU's virt machine with its secure world (TF-A,
+# OP-TEE as the secure OS, U-Boot as the normal world's firmware, which
+# boots the kernel runqemu hands it, above OP-TEE's shared memory: meta-phone's
+# dynamic-layers/meta-arm u-boot bbappend), optee-client (libteec and
+# tee-supplicant) and phone-tee: Kario's TA and phone-tee-test, which the
+# selftest's tee-ta step runs. Not in the default build: make
+# yocto-tee-test builds and boots the image with this overlay after the
+# SKU's, whose machine it replaces, so the deploy directory and the
+# image's name are qemuarm64-secureboot's. phone-keystored, finding the
+# TA, keeps the Ed25519 device key in it (its TEE backend, the selftest's
+# keystore-tee step); the rest of its keys, and so the level, stay
+# software.
+header:
+  version: 14
+
+machine: qemuarm64-secureboot
+
+repos:
+  # At the commit the image was built and tested with (2026-12-13):
+  # TF-A 2.14.1, OP-TEE 4.9.0, optee-client 4.9.0. meta-arm needs its
+  # toolchain layer beside it.
+  meta-arm:
+    url: https://git.yoctoproject.org/meta-arm
+    branch: wrynose
+    commit: 673e8d7c5dcd14de58092eb73e6ecc5eee5c1735
+    layers:
+      meta-arm:
+      meta-arm-toolchain:
+
+local_conf_header:
+  tee-qemu: |
+    PHONE_IMAGE_PACKAGES:append = " optee-client phone-tee"
+    # The machine's fTPM, an early TA on wolfSSL (GPL-3.0), is left out.
+    MACHINE_FEATURES:remove = "optee-ftpm"
+    IMAGE_FSTYPES:remove = "wic.qcow2"
+    # The machine boots a wic disk whose second partition is the root;
+    # qemu-selftest.sh hands runqemu the root file system as the first
+    # disk, as the emulator's settings (qemuarm64's) say. The machine's
+    # configuration is parsed after local.conf, hence forcevariable.
+    QB_DEFAULT_FSTYPE:forcevariable = "ext4.zst"
+    QB_ROOTFS_OPT:forcevariable = "-drive id=disk0,file=@ROOTFS@,if=none,format=raw -device virtio-blk-pci,drive=disk0"
+    QB_KERNEL_ROOT:forcevariable = "/dev/vda"

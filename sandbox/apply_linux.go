@@ -1,0 +1,269 @@
+package sandbox
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+// Apply confines the calling thread, which must be locked and must exec next.
+// It returns the names of the layers that took effect.
+func Apply(p Policy) ([]string, error) {
+	abi := landlockABI()
+	if err := landlockRefusal(p, abi); err != nil {
+		return nil, err
+	}
+	if p.OOMScore != 0 {
+		if err := os.WriteFile("/proc/self/oom_score_adj", []byte(strconv.Itoa(p.OOMScore)), 0); err != nil {
+			return nil, fmt.Errorf("oom score: %w", err)
+		}
+	}
+	var done []string
+	if p.Namespaces {
+		if err := privateProc(); err != nil {
+			return nil, fmt.Errorf("mounts: %w", err)
+		}
+		if err := emptyRun(under(runDir, p.ReadOnly)); err != nil {
+			return nil, fmt.Errorf("mounts: %w", err)
+		}
+		if abi == 0 && !slices.Contains(p.Skip, SkipLandlock) {
+			if err := emptySys(under(sysDir, slices.Concat(p.Code, p.ReadOnly, p.ReadFiles))); err != nil {
+				return nil, fmt.Errorf("mounts: %w", err)
+			}
+		}
+		done = append(done, "ns")
+		if !p.Net {
+			done = append(done, "nonet")
+		} else {
+			done = append(done, "net")
+		}
+	}
+	core := uint64(0)
+	if p.Core {
+		core = unix.RLIM_INFINITY
+	}
+	limits := map[int]uint64{unix.RLIMIT_CORE: core, unix.RLIMIT_NOFILE: MaxFiles}
+	if p.CPU > 0 {
+		limits[unix.RLIMIT_CPU] = p.CPU
+	}
+	if p.Memory > 0 {
+		limits[unix.RLIMIT_DATA] = p.Memory
+	}
+	for res, v := range limits {
+		if err := unix.Setrlimit(res, &unix.Rlimit{Cur: v, Max: v}); err != nil {
+			return nil, fmt.Errorf("rlimit %d: %w", res, err)
+		}
+	}
+	done = append(done, "rlimit")
+	if p.UID != 0 {
+		groups := make([]int, len(p.Groups))
+		for i, g := range p.Groups {
+			groups[i] = int(g)
+		}
+		if err := syscall.Setgroups(groups); err != nil {
+			return nil, err
+		}
+		if err := syscall.Setresgid(int(p.gid()), int(p.gid()), int(p.gid())); err != nil {
+			return nil, err
+		}
+		if err := syscall.Setresuid(int(p.UID), int(p.UID), int(p.UID)); err != nil {
+			return nil, err
+		}
+		// RLIMIT_NPROC bounds the app's uid, set once the process is that
+		// uid: a thread the runtime starts while the credentials change
+		// (each change stops the world) counts with the caller's uid,
+		// whose processes may be over it (a rootless container's root is
+		// its user, with all that user's processes).
+		if err := unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: 256, Max: 256}); err != nil {
+			return nil, fmt.Errorf("rlimit %d: %w", unix.RLIMIT_NPROC, err)
+		}
+		// Changing credentials clears the parent-death signal.
+		if !p.Survive {
+			if err := unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0, 0, 0); err != nil {
+				return nil, err
+			}
+		}
+		done = append(done, "uid")
+	}
+	if !p.Helper {
+		if err := os.MkdirAll(TempDir(p), 0o700); err != nil {
+			return nil, err
+		}
+	}
+	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
+		return nil, fmt.Errorf("no_new_privs: %w", err)
+	}
+	if abi > 0 && !slices.Contains(p.Skip, SkipLandlock) {
+		if err := landlock(p, abi); err != nil {
+			return nil, fmt.Errorf("landlock: %w", err)
+		}
+		done = append(done, "landlock", "landlock-v"+strconv.Itoa(abi))
+	}
+	if slices.Contains(p.Skip, SkipSeccomp) {
+		return done, nil
+	}
+	if err := seccomp(p); err != nil {
+		return nil, fmt.Errorf("seccomp: %w", err)
+	}
+	return append(done, "seccomp"), nil
+}
+
+// landlockRefusal is why Apply refuses p on a kernel whose Landlock ABI is
+// abi (0: none). A helper's policy needs Landlock: started by a service
+// that is not root, the helper keeps the service's uid and groups, and
+// Landlock alone keeps it from the service's files, its devices and its
+// runtime directory. One that may go without has the namespaces.
+func landlockRefusal(p Policy, abi int) error {
+	switch {
+	case p.LandlockOptional && !p.Namespaces:
+		return errors.New("landlock: a policy goes without it only with the namespaces")
+	case abi > 0 || !p.Helper || p.LandlockOptional || slices.Contains(p.Skip, SkipLandlock):
+		return nil
+	}
+	return errors.New("landlock: the kernel has none, and a helper does not run without it")
+}
+
+// privateProc runs as root inside the new mount and pid namespaces: a /proc
+// that shows only this app's processes, and not the boot arguments
+// (hideBootArgs).
+func privateProc() error {
+	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
+		return err
+	}
+	if err := unix.Mount("proc", "/proc", "proc", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOEXEC, ""); err != nil {
+		return err
+	}
+	return hideBootArgs()
+}
+
+const (
+	runDir = "/run"
+	sysDir = "/sys"
+)
+
+// under is what of paths lies in dir.
+func under(dir string, paths []string) []string {
+	var in []string
+	for _, p := range paths {
+		if p = filepath.Clean(p); p == dir || strings.HasPrefix(p, dir+"/") {
+			in = append(in, p)
+		}
+	}
+	return in
+}
+
+// emptyRun mounts an empty /run, read-only, over the system's. Landlock
+// does not mediate connecting to a socket by its path (ABI 6 scopes only
+// abstract ones), and the system's /run has sockets anyone may connect
+// to: systemd-resolved's answers names without the network, the system
+// bus leads to ModemManager. keep, what the policy reads in /run, is
+// bound back read-only where it is (a read-only mount still lets a
+// process connect to a socket in it).
+func emptyRun(keep []string) error { return emptyDir(runDir, keep) }
+
+// emptySys stands in for Landlock where the kernel has none (Nura's,
+// 41-design-gaps.md §11): Landlock lets a process read nothing in /sys but
+// what its policy names, and /sys tells anyone the interfaces' MACs
+// (class/net/*/address), Qualcomm's serial number
+// (devices/soc0/serial_number) and, through /proc/device-tree, the boot
+// loader's arguments (chosen/bootargs). keep, what the policy reads in
+// /sys, is bound back; a policy that reads all of it (phone-camerad's:
+// libcamera finds the cameras there) keeps the system's, submounts and all.
+func emptySys(keep []string) error {
+	if slices.Contains(keep, sysDir) {
+		return nil
+	}
+	return emptyDir(sysDir, keep)
+}
+
+// emptyDir mounts an empty tmpfs, read-only, over dir; keep, paths in it,
+// are bound back read-only where they are.
+func emptyDir(dir string, keep []string) error {
+	var fds []int
+	defer func() {
+		for _, fd := range fds {
+			unix.Close(fd)
+		}
+	}()
+	// Opened before the empty dir hides them.
+	var kept []string
+	for _, path := range keep {
+		fd, err := unix.Open(path, unix.O_PATH|unix.O_CLOEXEC, 0)
+		if errors.Is(err, unix.ENOENT) {
+			continue
+		}
+		if err != nil {
+			return &os.PathError{Op: "open", Path: path, Err: err}
+		}
+		fds = append(fds, fd)
+		kept = append(kept, path)
+	}
+	const flags = unix.MS_NOSUID | unix.MS_NODEV | unix.MS_NOEXEC
+	if err := unix.Mount("tmpfs", dir, "tmpfs", flags, "mode=0755"); err != nil {
+		return err
+	}
+	// The app's uid must get through the mount points root makes.
+	defer unix.Umask(unix.Umask(0))
+	for i, path := range kept {
+		if err := mountPoint(fds[i], path); err != nil {
+			return err
+		}
+		if err := unix.Mount("/proc/self/fd/"+strconv.Itoa(fds[i]), path, "", unix.MS_BIND, ""); err != nil {
+			return &os.PathError{Op: "bind", Path: path, Err: err}
+		}
+		if err := unix.Mount("", path, "", unix.MS_REMOUNT|unix.MS_BIND|unix.MS_RDONLY|flags, ""); err != nil {
+			return &os.PathError{Op: "remount", Path: path, Err: err}
+		}
+	}
+	return unix.Mount("", dir, "", unix.MS_REMOUNT|unix.MS_BIND|unix.MS_RDONLY|flags, "")
+}
+
+// mountPoint makes path in the empty dir, a directory or an empty file as
+// what fd opens is, for it to be bound on.
+func mountPoint(fd int, path string) error {
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT == unix.S_IFDIR {
+		return os.MkdirAll(path, 0o755)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return unix.Mknod(path, unix.S_IFREG|0o644, 0)
+}
+
+// TempDir is the app's own temporary directory; there is no shared /tmp.
+func TempDir(p Policy) string { return filepath.Join(p.DataDir, "tmp") }
+
+// bootArgs are the files of /proc that give anyone the kernel's boot
+// arguments, the boot loader's among them: the 6T's androidboot.serialno, a
+// number that names the phone, needs no permission and outlives a
+// reinstall. /proc/bootconfig is where Android 12's boot loaders put
+// theirs; a kernel without CONFIG_BOOT_CONFIG has no such file.
+var bootArgs = []string{"/proc/cmdline", "/proc/bootconfig"}
+
+// hideBootArgs binds /dev/null over each of bootArgs there is, read-only:
+// the app reads them empty. No nodev: /dev/null must stay a device to open.
+func hideBootArgs() error {
+	for _, p := range bootArgs {
+		if _, err := os.Stat(p); os.IsNotExist(err) {
+			continue
+		}
+		if err := unix.Mount("/dev/null", p, "", unix.MS_BIND, ""); err != nil {
+			return &os.PathError{Op: "bind", Path: p, Err: err}
+		}
+		if err := unix.Mount("", p, "", unix.MS_REMOUNT|unix.MS_BIND|unix.MS_RDONLY|unix.MS_NOSUID|unix.MS_NOEXEC, ""); err != nil {
+			return &os.PathError{Op: "remount", Path: p, Err: err}
+		}
+	}
+	return nil
+}

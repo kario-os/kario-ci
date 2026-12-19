@@ -1,0 +1,98 @@
+[Unit]
+Description=Phone telephony (calls, SMS, network status)
+After=systemd-tmpfiles-setup.service ModemManager.service
+Wants=ModemManager.service
+# Never given up for good: without it the phone has no calls.
+StartLimitIntervalSec=0
+
+[Service]
+# Its socket and the emergency numbers ModemManager allows off the network
+# (phone-emergency.conf) in its own runtime directory: /run/phone is
+# root's, and phone-telephonyd is not (docs/17 §5.8). phone-tmpfiles.conf
+# links /run/phone/telephonyd.sock to the socket, which telephonyd makes
+# itself (mode 0660, telephonyd/src/server.cpp): while it is down a
+# client's connect fails at once, which the Shell's retries and deadlines
+# are made for (shell/broker.go, shell/telephony.go); a socket systemd
+# held would take the connection and keep its requests waiting through
+# the restart.
+ExecStart=/usr/bin/phone-telephonyd --run-dir /run/phone --state-dir /var/lib/phone --sku /usr/share/phone/sku.json --socket /run/phone/telephony/telephonyd.sock --emergency-file /run/phone/telephony/emergency-numbers
+# A user of its own (phone-telephonyd's recipe): the services in its group
+# reach its socket (phone-smsd's, phone-nfcd's, phone-audiod's
+# SupplementaryGroups=), apps in no such group do not; of the system bus's
+# clients only it and root may call ModemManager (its D-Bus policy,
+# org.freedesktop.ModemManager1.conf). Its directory is its own (systemd
+# hands it over before the start, and the boot's tmpfiles.d what an older
+# image left in it as root); the simulated SIM card's, which phone-nfcd
+# writes too, is its group's (phone-tmpfiles.conf).
+User=phone-telephonyd
+Group=phone-telephonyd
+StateDirectory=phone/telephony
+StateDirectoryMode=0700
+# Kept until the phone reboots, whether the service stops or restarts:
+# the emergency numbers stay for an emergency call dialled meanwhile.
+# Open to all, as ModemManager (root without CAP_DAC_OVERRIDE) reads the
+# numbers there.
+RuntimeDirectory=phone/telephony
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# ModemManager's terse state at screen off and its sync at screen on are
+# signals to it (SIGUSR1, SIGUSR2; telephonyd/src/mm.hpp set_quiet), root's
+# process: the one capability it keeps.
+AmbientCapabilities=CAP_KILL
+CapabilityBoundingSet=CAP_KILL
+# The kernel's OOM killer takes every app and other service before it, as
+# the Shell and its renderer (shell/oomscore.go); not -1000, so a leaking
+# telephonyd is still ended and restarted rather than the kernel panicking.
+OOMScoreAdjust=-900
+Restart=on-failure
+RestartSec=1
+RestartSteps=5
+RestartMaxDelaySec=30
+# A telephonyd whose loop has run for a minute has systemd count the
+# restarts from naught again (RESTART_RESET=1, telephonyd/src/systemd.hpp),
+# which systemd takes from the main process only with this: else the steps
+# above stay at 30 s after five crashes in a boot, however far apart.
+NotifyAccess=main
+# It pets the watchdog only from its event loop's turn, at most every 15 s
+# (telephonyd/src/systemd.hpp): held up there for 45 s to a minute (a
+# handler that does not return; its D-Bus calls are asynchronous), it is
+# aborted (SIGABRT) and started again (docs/17 §5.6), leaving no core
+# file with the numbers and messages it held (phone-system.conf's
+# DefaultLimitCORE=0).
+WatchdogSec=60s
+TimeoutAbortSec=10s
+# Nothing writable but its own directory, its runtime directory and the
+# simulated SIM card's (QEMU's), and the device key (keystore/) and the
+# factory identity (factory/) not there at all (docs/17 §5.7). The
+# boards' glue programs it runs (qmicli in shell scripts) write nothing.
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=-/var/lib/phone/sim-card
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# What it runs gains nothing by a setuid bit or file capabilities: a
+# setuid-root program would have had uid 0, which keystored and the other
+# services take for root. CAP_KILL above is ambient, which this leaves
+# be (docs/17 §5.8).
+NoNewPrivileges=yes
+# The kernel's tunables and helpers (core_pattern, modprobe), which run
+# what is written there outside, are read-only for it (/proc/sys;
+# /sys/kernel by path, as systemd leaves /sys as it was without a network
+# namespace of its own); and no device: the modem's nodes are
+# ModemManager's, the boards' glue programs reach the modem over QRTR
+# sockets (so does the qmi-proxy they may start here) and the SIM's
+# channels over a socket (docs/17 §5.8).
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ReadOnlyPaths=/sys/kernel
+# Sockets: AF_UNIX (its own, the system bus's, the SIM's and the radio's
+# relays, ModemManager's qmi-proxy, abstract: so the network namespace is
+# the host's) and the modem's QRTR. No namespaces, and a service's system
+# calls: any other fails with EPERM.
+RestrictAddressFamilies=AF_UNIX AF_QIPCRTR
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

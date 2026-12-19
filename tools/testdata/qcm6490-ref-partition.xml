@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<!--
+  Hand-written for tools/sku_test.py in the layout of a Qualcomm partition.xml
+  (the input of the vendor's ptool.py): one physical_partition per UFS LUN, in
+  LUN order. Kario's rows are the board's (sku/boards/qcm6490-ref.toml), on
+  LUN 0 with userdata; the vendor's rows (names, LUNs, sizes) are an
+  illustration, not Quectel's table, which 43-phone-partitions.md §8.8.3 still
+  waits for. Every partition has the same type GUID (Linux data), which
+  ptool.py needs and the check does not read (it reads label and size_in_kb
+  only). qcm6490-ref-rawprogram0.xml beside it is what Qualcomm's ptool.py
+  (github.com/qualcomm-linux/qcom-ptool at 41cbac4) wrote for LUN 0 of this
+  file (ptool.py -x qcm6490-ref-partition.xml -f gpt), as tools/factorypkg.py
+  reads it.
+-->
+<configuration>
+  <parser_instructions>
+    SECTOR_SIZE_IN_BYTES = 4096
+    WRITE_PROTECT_BOUNDARY_IN_KB = 0
+    GROW_LAST_PARTITION_TO_FILL_DISK = true
+  </parser_instructions>
+  <!-- LUN 0 -->
+  <physical_partition>
+    <partition label="ssd" size_in_kb="8" readonly="true" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="persist" size_in_kb="32768" readonly="true" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="misc" size_in_kb="1024" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="frp" size_in_kb="512" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="boot_a" size_in_kb="65536" readonly="true" filename="boot.img" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="boot_b" size_in_kb="65536" readonly="true" filename="boot.img" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="vbmeta_a" size_in_kb="64" readonly="true" filename="vbmeta.img" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="vbmeta_b" size_in_kb="64" readonly="true" filename="vbmeta.img" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="vbmeta_system_a" size_in_kb="64" readonly="true" filename="vbmeta_system.img" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="vbmeta_system_b" size_in_kb="64" readonly="true" filename="vbmeta_system.img" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="super" size_in_kb="8388608" readonly="true" filename="super.img" sparse="true" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="state" size_in_kb="16384" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="userdata" size_in_kb="0" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+  </physical_partition>
+  <!-- LUN 1 -->
+  <physical_partition>
+    <partition label="xbl_a" size_in_kb="3584" readonly="true" filename="xbl.elf" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="xbl_config_a" size_in_kb="128" readonly="true" filename="xbl_config.elf" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+  </physical_partition>
+  <!-- LUN 2 -->
+  <physical_partition>
+    <partition label="xbl_b" size_in_kb="3584" readonly="true" filename="xbl.elf" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="xbl_config_b" size_in_kb="128" readonly="true" filename="xbl_config.elf" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+  </physical_partition>
+  <!-- LUN 3 -->
+  <physical_partition>
+    <partition label="cdt" size_in_kb="128" readonly="true" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="ddr" size_in_kb="1024" readonly="true" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+  </physical_partition>
+  <!-- LUN 4 -->
+  <physical_partition>
+    <partition label="aop_a" size_in_kb="512" readonly="true" filename="aop.mbn" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="tz_a" size_in_kb="4096" readonly="true" filename="tz.mbn" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="hyp_a" size_in_kb="8192" readonly="true" filename="hypvm.mbn" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="modem_a" size_in_kb="184320" readonly="true" filename="NON-HLOS.bin" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="abl_a" size_in_kb="1024" readonly="true" filename="abl.elf" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="devcfg_a" size_in_kb="128" readonly="true" filename="devcfg.mbn" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="aop_b" size_in_kb="512" readonly="true" filename="aop.mbn" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="tz_b" size_in_kb="4096" readonly="true" filename="tz.mbn" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="hyp_b" size_in_kb="8192" readonly="true" filename="hypvm.mbn" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="modem_b" size_in_kb="184320" readonly="true" filename="NON-HLOS.bin" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="abl_b" size_in_kb="1024" readonly="true" filename="abl.elf" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="devcfg_b" size_in_kb="128" readonly="true" filename="devcfg.mbn" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="devinfo" size_in_kb="4" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+  </physical_partition>
+  <!-- LUN 5 -->
+  <physical_partition>
+    <partition label="modemst1" size_in_kb="2048" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="modemst2" size_in_kb="2048" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="fsg" size_in_kb="2048" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+    <partition label="fsc" size_in_kb="128" readonly="false" filename="" type="0FC63DAF-8483-4772-8E79-3D69D8477DE4"/>
+  </physical_partition>
+</configuration>

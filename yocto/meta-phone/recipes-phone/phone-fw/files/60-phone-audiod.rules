@@ -1,0 +1,7 @@
+# phone-audiod runs as a user of its own (docs/17 §5.8). The sound card's
+# nodes are the audio group's (systemd's default rules), which it is in;
+# the card's jack detection is an input device of the card's ("<card>
+# Headset Jack", the kernel's snd_jack: phys "ALSA"), whose node is its
+# group's to read (programs/audiod/jack.go). No other input device, the
+# keys among them, is.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{phys}=="ALSA", GROUP="phone-audiod", MODE="0640"

@@ -1,0 +1,19 @@
+# Overlay for the A/B layout's first tries on a phone (39-oneplus-6t.md
+# §15.3): the bring-up aids (PHONE_BRINGUP = "1": the USB console and SSH
+# once the system is up, 39-oneplus-6t.md §7) whatever an overlay before it
+# says, the kernel's messages and phone-initramfs' lines on the panel
+# (PHONE_BOOT_LOG = "1", as boot-log.yml), and phone.debug=hold on the A/B
+# boot image's command line, so that a start that fails in the initramfs
+# holds with a shell on a USB serial console instead of rebooting
+# (slot-init's debug_hold) and the reason stays on the screen. Never for
+# daily or product images.
+# Usage:
+#   make yocto-build WORK=<work dir> KASFILE=yocto/kas/phone-fajita-ab.yml SKU=oneplus-fajita-t9 KASEXTRA=yocto/kas/ab-debug.yml
+header:
+  version: 14
+
+local_conf_header:
+  zz-ab-debug: |
+    PHONE_BRINGUP = "1"
+    PHONE_BOOT_LOG = "1"
+    PHONE_ABBOOT_CMDLINE:append = " phone.debug=hold"

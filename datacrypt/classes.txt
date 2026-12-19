@@ -1,0 +1,37 @@
+# The directories under the state directory (/var/lib/phone) by class
+# (docs/43-phone-partitions.md §11.3): per line a directory, or ../ and the
+# name of one beside it in the data directory (/var/lib), its class (none:
+# not encrypted; de: the device class, opened at boot; ce: the credential
+# class, opened by the first correct lock screen PIN) and the units using
+# it, held back where it is not as listed: a template service
+# (name@.service) with every instance of it. A directory's parents come
+# before it, unencrypted. The units each get phone-datakeys.conf
+# (PHONE_DATAKEYS_UNITS in phone-fw's recipe). What the code keeps under
+# the state directory is in a directory listed here, or in
+# scripts/statedir-allow.txt until it is (scripts/statedir-check.py).
+keystore            none  phone-keystored.socket phone-keystored.service
+keystore/data-keys  none  phone-keystored.socket phone-keystored.service
+keystore/de         de    phone-keystored.socket phone-keystored.service
+keystore/ce         ce    phone-keystored.socket phone-keystored.service
+shell               de    phone-display.service
+packages            de    phone-display.service
+trust               de    phone-display.service
+profile.d           de    phone-display.service
+devstore            de    phone-display.service
+mpstore             de    phone-display.service
+developer           de    phone-display.service
+reports             de    phone-display.service
+crashes             de    phone-lastboot.service
+dev                 de    phone-devssh@.service
+smsd                de    phone-smsd.socket phone-smsd.service
+nfc                 de    phone-nfcd.socket phone-nfcd.service
+pushd               de    phone-pushd.socket phone-pushd.service
+pushgw              de    phone-pushgw.service
+apps                ce    phone-display.service phone-chatsrv.service
+web                 ce    phone-display.service
+media               ce    phone-display.service
+files               ce    phone-display.service
+backups             ce    phone-display.service
+jscache             ce    phone-display.service
+../iwd              de    iwd.service phone-display.service
+../bluetooth        de    bluetooth.service
