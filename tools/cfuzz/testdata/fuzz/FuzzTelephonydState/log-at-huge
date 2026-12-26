@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\x01{\"log\":[{\"number\":\"10086\",\"dir\":\"in\",\"result\":\"missed\",\"at\":1e300,\"duration\":0}]}\x00\x00\x00\x00\x00\x00\x00")

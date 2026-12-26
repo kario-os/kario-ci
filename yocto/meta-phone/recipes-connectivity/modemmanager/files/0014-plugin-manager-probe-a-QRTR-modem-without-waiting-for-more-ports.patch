@@ -1,0 +1,86 @@
+From: The Kario authors
+Subject: [PATCH] plugin-manager: probe a QRTR modem without waiting for more ports
+
+A device's ports were probed no sooner than 2 s after its first port was
+added, and its modem made no sooner than 4 s after it and 2 s after its
+last: the time a USB modem takes to show all its ports. A Qualcomm SoC's
+modem with an IPA data path has two, the QRTR node, which the bus watcher
+reports only once the node has the modem's services, and the IPA's one
+network port, which its driver brings up as the modem starts. Once both
+are there no other port comes: probe them at once and make the modem as
+soon as the probes are done, about 4 s sooner at each start, SIM change
+and modem restart.
+
+Upstream-Status: Pending
+---
+ src/mm-plugin-manager.c |   41 +++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 37 insertions(+), 4 deletions(-)
+
+--- a/src/mm-plugin-manager.c
++++ b/src/mm-plugin-manager.c
+@@ -789,8 +789,22 @@
+ 
+     /* Port support check contexts being run */
+     GList *port_contexts;
++
++    /* A QRTR control port and an IPA network port were added */
++    gboolean qrtr_port;
++    gboolean ipa_port;
+ };
+ 
++/* A Qualcomm SoC's modem with an IPA data path: its QRTR node is reported
++ * once the node has the modem's services, and the IPA driver brings its
++ * one network port up as the modem starts. With both there no other port
++ * comes, and probing waits for none. */
++static gboolean
++device_context_ports_complete (DeviceContext *device_context)
++{
++    return device_context->qrtr_port && device_context->ipa_port;
++}
++
+ static void
+ device_context_unref (DeviceContext *device_context)
+ {
+@@ -1292,12 +1306,27 @@
+         return;
+     }
+ 
++    if (!g_strcmp0 (mm_kernel_device_get_subsystem (port), "qrtr"))
++        device_context->qrtr_port = TRUE;
++    else if (!g_strcmp0 (mm_kernel_device_get_subsystem (port), "net") &&
++             !g_strcmp0 (mm_kernel_device_get_driver (port), "ipa"))
++        device_context->ipa_port = TRUE;
++
+     /* Refresh the extra probing timeout. */
+-    if (device_context->extra_probing_time_id)
++    if (device_context->extra_probing_time_id) {
+         g_source_remove (device_context->extra_probing_time_id);
+-    device_context->extra_probing_time_id = g_timeout_add (EXTRA_PROBING_TIME_MSECS,
+-                                                           (GSourceFunc) device_context_extra_probing_time_elapsed,
+-                                                           device_context);
++        device_context->extra_probing_time_id = 0;
++    }
++    if (!device_context_ports_complete (device_context))
++        device_context->extra_probing_time_id = g_timeout_add (EXTRA_PROBING_TIME_MSECS,
++                                                               (GSourceFunc) device_context_extra_probing_time_elapsed,
++                                                               device_context);
++    else if (device_context->min_probing_time_id) {
++        mm_obj_dbg (self, "task %s: QRTR and IPA ports there, no other port waited for",
++                    device_context->name);
++        g_source_remove (device_context->min_probing_time_id);
++        device_context->min_probing_time_id = 0;
++    }
+ 
+     /* Setup a new port context for the newly added port */
+     port_context = port_context_new (self,
+@@ -1314,6 +1343,10 @@
+                     port_context->name);
+         /* Store the port reference in the list within the device */
+         device_context->wait_port_contexts = g_list_prepend (device_context->wait_port_contexts, port_context);
++        if (device_context_ports_complete (device_context)) {
++            g_source_remove (device_context->min_wait_time_id);
++            device_context_min_wait_time_elapsed (device_context);
++        }
+         return;
+     }
+ 

@@ -1,0 +1,221 @@
+Kario's patch to Sonivox 4.0.2: build EAS's RTTTL (and RTX), iMelody and
+OTA parsers (11-platform-architecture.md §18.1). Upstream's CMake sets
+_IMELODY_PARSER, _RTTTL_PARSER and _OTA_PARSER off and leaves their sources
+out; Android's own build of the same tree (arm-wt-22k/Android.bp) has them.
+This turns the three on and compiles eas_imelody.c, eas_ota.c and
+eas_rtttl.c: their instance data is allocated (no _STATIC_MEMORY), and
+eas_config.c already lists the parsers under those names.
+
+Left out of the build, the three missed upstream's port of the parser
+interface (eas_parser.h) to 64-bit: their State, SetData and GetData
+still take 32-bit values where it passes EAS_STATE and pointer-sized
+EAS_IPTR, so they do not compile (State's conflicting types), and on a
+64-bit system the metadata callback's address (SetData) and the synthesizer
+handle (GetData) would be cut to 32 bits. The patch gives them the
+interface's types, as eas_smf.c has them. eas_ota.c logs with ALOGD and
+ALOGV, which Sonivox's stand-in for Android's log/log.h (fakes/) lacks:
+the patch adds both, as nothing, like ALOGE and ALOGW there.
+
+The three files are Sonic Network's, under Apache-2.0 as the rest of
+Sonivox; like Sonivox, this patch is under the Apache License 2.0 (LICENSE
+in the Sonivox tree); Copyright (c) 2026 The Kario authors.
+
+Applied by make midi (Makefile) and by Yocto's sonivox recipe.
+
+Upstream-Status: Inappropriate [Kario's choice of parsers; upstream keeps them out of its build]
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -64,9 +64,9 @@
+ set(_REVERB_ENABLED ON)
+ set(_CHORUS_ENABLED ON)
+ set(_STATIC_MEMORY OFF)
+-set(_IMELODY_PARSER OFF)
+-set(_RTTTL_PARSER OFF)
+-set(_OTA_PARSER OFF)
++set(_IMELODY_PARSER ON)
++set(_RTTTL_PARSER ON)
++set(_OTA_PARSER ON)
+ set(_XMF_PARSER ON)
+ set(JET_INTERFACE OFF)
+ set(_RMID_PARSER ON)
+@@ -164,18 +164,18 @@
+   arm-wt-22k/lib_src/eas_flog.c
+ #arm-wt-22k/lib_src/eas_ima_tables.c
+ #arm-wt-22k/lib_src/eas_imaadpcm.c
+-#arm-wt-22k/lib_src/eas_imelody.c
++  arm-wt-22k/lib_src/eas_imelody.c
+   arm-wt-22k/lib_src/eas_math.c
+   arm-wt-22k/lib_src/eas_mdls.c
+   arm-wt-22k/lib_src/eas_midi.c
+   arm-wt-22k/lib_src/eas_mixbuf.c
+   arm-wt-22k/lib_src/eas_mixer.c
+-#arm-wt-22k/lib_src/eas_ota.c
++  arm-wt-22k/lib_src/eas_ota.c
+   arm-wt-22k/lib_src/eas_pan.c
+   arm-wt-22k/lib_src/eas_pcm.c
+   arm-wt-22k/lib_src/eas_public.c
+   arm-wt-22k/lib_src/eas_reverb.c
+-#arm-wt-22k/lib_src/eas_rtttl.c
++  arm-wt-22k/lib_src/eas_rtttl.c
+   arm-wt-22k/lib_src/eas_smf.c
+   arm-wt-22k/lib_src/eas_tonecontrol.c
+   arm-wt-22k/lib_src/eas_voicemgt.c
+--- a/arm-wt-22k/lib_src/eas_imelody.c
++++ b/arm-wt-22k/lib_src/eas_imelody.c
+@@ -128,8 +128,8 @@
+ static EAS_RESULT IMY_Reset (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData);
+ static EAS_RESULT IMY_Pause (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData);
+ static EAS_RESULT IMY_Resume (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData);
+-static EAS_RESULT IMY_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 value);
+-static EAS_RESULT IMY_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 *pValue);
++static EAS_RESULT IMY_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR value);
++static EAS_RESULT IMY_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR *pValue);
+ static EAS_BOOL IMY_PlayNote (S_EAS_DATA *pEASData, S_IMELODY_DATA *pData, EAS_I8 note, EAS_INT parserMode);
+ static EAS_BOOL IMY_PlayRest (S_EAS_DATA *pEASData, S_IMELODY_DATA *pData);
+ static EAS_BOOL IMY_GetDuration (EAS_HW_DATA_HANDLE hwInstData, S_IMELODY_DATA *pData, EAS_I32 *pDuration);
+@@ -584,7 +584,7 @@
+  *----------------------------------------------------------------------------
+ */
+ /*lint -esym(715, pEASData) common decoder interface - pEASData not used */
+-static EAS_RESULT IMY_State (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 *pState)
++static EAS_RESULT IMY_State (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_STATE *pState)
+ {
+     S_IMELODY_DATA* pData;
+ 
+@@ -804,7 +804,7 @@
+  *----------------------------------------------------------------------------
+ */
+ /*lint -esym(715, pEASData) common decoder interface - pEASData not used */
+-static EAS_RESULT IMY_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 value)
++static EAS_RESULT IMY_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR value)
+ {
+     S_IMELODY_DATA *pData;
+ 
+@@ -842,7 +842,7 @@
+  *----------------------------------------------------------------------------
+ */
+ /*lint -esym(715, pEASData) common decoder interface - pEASData not used */
+-static EAS_RESULT IMY_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 *pValue)
++static EAS_RESULT IMY_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR *pValue)
+ {
+     S_IMELODY_DATA *pData;
+ 
+@@ -856,7 +856,7 @@
+             break;
+ 
+         case PARSER_DATA_SYNTH_HANDLE:
+-            *pValue = (EAS_I32) pData->pSynth;
++            *pValue = (EAS_IPTR) pData->pSynth;
+             break;
+ 
+         case PARSER_DATA_GAIN_OFFSET:
+--- a/arm-wt-22k/lib_src/eas_ota.c
++++ b/arm-wt-22k/lib_src/eas_ota.c
+@@ -93,8 +93,8 @@
+ static EAS_RESULT OTA_Reset (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData);
+ static EAS_RESULT OTA_Pause (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData);
+ static EAS_RESULT OTA_Resume (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData);
+-static EAS_RESULT OTA_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 value);
+-static EAS_RESULT OTA_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 *pValue);
++static EAS_RESULT OTA_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR value);
++static EAS_RESULT OTA_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR *pValue);
+ static EAS_RESULT OTA_ParseHeader (S_EAS_DATA *pEASData, S_OTA_DATA* pData);
+ static EAS_RESULT OTA_FetchBitField (EAS_HW_DATA_HANDLE hwInstData, S_OTA_DATA *pData, EAS_I32 numBits, EAS_U8 *pValue);
+ static EAS_RESULT OTA_SavePosition (EAS_HW_DATA_HANDLE hwInstData, S_OTA_DATA *pData, S_OTA_LOC *pLoc);
+@@ -579,7 +579,7 @@
+  *----------------------------------------------------------------------------
+ */
+ /*lint -esym(715, pEASData) common decoder interface - pEASData not used */
+-static EAS_RESULT OTA_State (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 *pState)
++static EAS_RESULT OTA_State (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_STATE *pState)
+ {
+     S_OTA_DATA* pData;
+ 
+@@ -764,7 +764,7 @@
+  *----------------------------------------------------------------------------
+ */
+ /*lint -esym(715, pEASData) common decoder interface - pEASData not used */
+-static EAS_RESULT OTA_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 value)
++static EAS_RESULT OTA_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR value)
+ {
+     S_OTA_DATA *pData;
+ 
+@@ -802,7 +802,7 @@
+  *----------------------------------------------------------------------------
+ */
+ /*lint -esym(715, pEASData) common decoder interface - pEASData not used */
+-static EAS_RESULT OTA_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 *pValue)
++static EAS_RESULT OTA_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR *pValue)
+ {
+     S_OTA_DATA *pData;
+ 
+@@ -822,7 +822,7 @@
+ #endif
+ 
+         case PARSER_DATA_SYNTH_HANDLE:
+-            *pValue = (EAS_I32) pData->pSynth;
++            *pValue = (EAS_IPTR) pData->pSynth;
+             break;
+ 
+         case PARSER_DATA_GAIN_OFFSET:
+--- a/arm-wt-22k/lib_src/eas_rtttl.c
++++ b/arm-wt-22k/lib_src/eas_rtttl.c
+@@ -71,8 +71,8 @@
+ static EAS_RESULT RTTTL_Reset (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData);
+ static EAS_RESULT RTTTL_Pause (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData);
+ static EAS_RESULT RTTTL_Resume (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData);
+-static EAS_RESULT RTTTL_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 value);
+-static EAS_RESULT RTTTL_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 *pValue);
++static EAS_RESULT RTTTL_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR value);
++static EAS_RESULT RTTTL_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR *pValue);
+ static EAS_RESULT RTTTL_GetStyle (EAS_HW_DATA_HANDLE hwInstData, S_RTTTL_DATA *pData);
+ static EAS_RESULT RTTTL_GetDuration (EAS_HW_DATA_HANDLE hwInstData, S_RTTTL_DATA *pData, EAS_I8 *pDuration);
+ static EAS_RESULT RTTTL_GetOctave (EAS_HW_DATA_HANDLE hwInstData, S_RTTTL_DATA *pData, EAS_U8 *pOctave);
+@@ -541,7 +541,7 @@
+  *----------------------------------------------------------------------------
+ */
+ /*lint -esym(715, pEASData) reserved for future use */
+-static EAS_RESULT RTTTL_State (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 *pState)
++static EAS_RESULT RTTTL_State (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_STATE *pState)
+ {
+     S_RTTTL_DATA* pData;
+ 
+@@ -731,7 +731,7 @@
+  *----------------------------------------------------------------------------
+ */
+ /*lint -esym(715, pEASData) reserved for future use */
+-static EAS_RESULT RTTTL_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 value)
++static EAS_RESULT RTTTL_SetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR value)
+ {
+     S_RTTTL_DATA *pData;
+ 
+@@ -769,7 +769,7 @@
+  *----------------------------------------------------------------------------
+ */
+ /*lint -esym(715, pEASData) reserved for future use */
+-static EAS_RESULT RTTTL_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_I32 *pValue)
++static EAS_RESULT RTTTL_GetData (S_EAS_DATA *pEASData, EAS_VOID_PTR pInstData, EAS_I32 param, EAS_IPTR *pValue)
+ {
+     S_RTTTL_DATA *pData;
+ 
+@@ -789,7 +789,7 @@
+ #endif
+ 
+         case PARSER_DATA_SYNTH_HANDLE:
+-            *pValue = (EAS_I32) pData->pSynth;
++            *pValue = (EAS_IPTR) pData->pSynth;
+             break;
+ 
+         case PARSER_DATA_GAIN_OFFSET:
+--- a/fakes/log/log.h
++++ b/fakes/log/log.h
+@@ -2,6 +2,8 @@
+ 
+ #define ALOGE(...)
+ #define ALOGW(...)
++#define ALOGD(...)
++#define ALOGV(...)
+ #define android_errorWriteLog(...)
+ 
+ #define false 0

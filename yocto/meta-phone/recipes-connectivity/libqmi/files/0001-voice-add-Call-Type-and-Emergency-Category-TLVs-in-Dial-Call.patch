@@ -1,0 +1,200 @@
+From: The Kario authors
+Subject: [PATCH] voice: add "Call Type" and "Emergency Category" TLVs in "Dial Call"
+
+"Dial Call" only took the number, so a client could not say that the
+call is an emergency call: the modem then treats a number missing from
+its own emergency lists as a normal call, which it cannot place without
+service.
+
+The optional "Call Type" TLV (0x10) takes the same call types the call
+status reports give (QmiVoiceCallType), "emergency" being 0x09; oFono's
+qmimodem driver sends it with "voice" (0x00) in every "Dial Call". The
+optional "Emergency Category" TLV (0x14) is one byte; its values are
+not documented openly, so it has no public format here (wwan-go's
+generated QMI_VOICE_DIAL_CALL_REQ_V02 definitions have both TLVs).
+
+The tests check a request with both TLVs, and that one with the number
+alone stays as it was.
+
+Upstream-Status: Pending
+---
+ data/qmi-service-voice.json           |  13 ++-
+ src/libqmi-glib/test/test-fixture.c   |   5 +-
+ src/libqmi-glib/test/test-generated.c | 118 ++++++++++++++++++++++++++
+ 3 files changed, 134 insertions(+), 2 deletions(-)
+
+diff --git a/data/qmi-service-voice.json b/data/qmi-service-voice.json
+index efd2ffa..e87db30 100644
+--- a/data/qmi-service-voice.json
++++ b/data/qmi-service-voice.json
+@@ -132,7 +132,18 @@
+                        "type"          : "TLV",
+                        "since"         : "1.14",
+                        "format"        : "string",
+-                       "personal-info" : "true" } ],
++                       "personal-info" : "true" },
++                     { "name"          : "Call Type",
++                       "id"            : "0x10",
++                       "type"          : "TLV",
++                       "since"         : "1.40",
++                       "format"        : "guint8",
++                       "public-format" : "QmiVoiceCallType" },
++                     { "name"          : "Emergency Category",
++                       "id"            : "0x14",
++                       "type"          : "TLV",
++                       "since"         : "1.40",
++                       "format"        : "guint8" } ],
+        "output"  : [ { "common-ref" : "Operation Result" },
+                      { "name"      : "Call ID",
+                        "id"        : "0x10",
+diff --git a/src/libqmi-glib/test/test-fixture.c b/src/libqmi-glib/test/test-fixture.c
+index 32049c6..264c82e 100644
+--- a/src/libqmi-glib/test/test-fixture.c
++++ b/src/libqmi-glib/test/test-fixture.c
+@@ -32,7 +32,10 @@ static const QmiService services [] = {
+     QMI_SERVICE_WDS,
+ #endif
+ #if defined HAVE_QMI_SERVICE_PDS
+-    QMI_SERVICE_PDS
++    QMI_SERVICE_PDS,
++#endif
++#if defined HAVE_QMI_SERVICE_VOICE
++    QMI_SERVICE_VOICE,
+ #endif
+ };
+ 
+diff --git a/src/libqmi-glib/test/test-generated.c b/src/libqmi-glib/test/test-generated.c
+index 70fb12f..34bb9bf 100644
+--- a/src/libqmi-glib/test/test-generated.c
++++ b/src/libqmi-glib/test/test-generated.c
+@@ -1310,6 +1310,119 @@ test_generated_nas_get_system_info (TestFixture *fixture)
+ 
+ #endif
+ 
++/*****************************************************************************/
++/* VOICE Dial Call */
++
++#if defined HAVE_QMI_MESSAGE_VOICE_DIAL_CALL
++
++static void
++voice_dial_call_ready (QmiClientVoice *client,
++                       GAsyncResult   *res,
++                       TestFixture    *fixture)
++{
++    QmiMessageVoiceDialCallOutput *output;
++    GError *error = NULL;
++    gboolean st;
++    guint8 call_id;
++
++    output = qmi_client_voice_dial_call_finish (client, res, &error);
++    g_assert_no_error (error);
++    g_assert (output);
++
++    st = qmi_message_voice_dial_call_output_get_result (output, &error);
++    g_assert_no_error (error);
++    g_assert (st);
++
++    st = qmi_message_voice_dial_call_output_get_call_id (output, &call_id, &error);
++    g_assert_no_error (error);
++    g_assert (st);
++    g_assert_cmpuint (call_id, ==, 1);
++
++    qmi_message_voice_dial_call_output_unref (output);
++
++    test_fixture_loop_stop (fixture);
++}
++
++static void
++voice_dial_call (TestFixture                  *fixture,
++                 QmiMessageVoiceDialCallInput *input,
++                 const guint8                 *expected,
++                 gsize                         expected_size)
++{
++    guint8 response[] = {
++        0x01,
++        0x17, 0x00, 0x80, 0x09, 0x01,
++        0x02, 0xFF, 0xFF, 0x20, 0x00, 0x0B, 0x00, 0x02,
++        0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x01,
++        0x00, 0x01
++    };
++
++    test_port_context_set_command (fixture->ctx,
++                                   expected, expected_size,
++                                   response, G_N_ELEMENTS (response),
++                                   fixture->service_info[QMI_SERVICE_VOICE].transaction_id++);
++
++    qmi_client_voice_dial_call (QMI_CLIENT_VOICE (fixture->service_info[QMI_SERVICE_VOICE].client), input, 3, NULL,
++                                (GAsyncReadyCallback) voice_dial_call_ready,
++                                fixture);
++    test_fixture_loop_run (fixture);
++}
++
++static void
++test_generated_voice_dial_call (TestFixture *fixture)
++{
++    QmiMessageVoiceDialCallInput *input;
++    gboolean st;
++    GError *error = NULL;
++    guint8 expected[] = {
++        0x01,
++        0x12, 0x00, 0x00, 0x09, 0x01,
++        0x00, 0xFF, 0xFF, 0x20, 0x00, 0x06, 0x00, 0x01,
++        0x03, 0x00, 0x31, 0x31, 0x32
++    };
++
++    input = qmi_message_voice_dial_call_input_new ();
++    st = qmi_message_voice_dial_call_input_set_calling_number (input, "112", &error);
++    g_assert_no_error (error);
++    g_assert (st);
++
++    voice_dial_call (fixture, input, expected, G_N_ELEMENTS (expected));
++
++    qmi_message_voice_dial_call_input_unref (input);
++}
++
++static void
++test_generated_voice_dial_call_emergency (TestFixture *fixture)
++{
++    QmiMessageVoiceDialCallInput *input;
++    gboolean st;
++    GError *error = NULL;
++    guint8 expected[] = {
++        0x01,
++        0x1A, 0x00, 0x00, 0x09, 0x01,
++        0x00, 0xFF, 0xFF, 0x20, 0x00, 0x0E, 0x00, 0x14,
++        0x01, 0x00, 0x02, 0x10, 0x01, 0x00, 0x09, 0x01,
++        0x03, 0x00, 0x31, 0x31, 0x32
++    };
++
++    input = qmi_message_voice_dial_call_input_new ();
++    st = qmi_message_voice_dial_call_input_set_calling_number (input, "112", &error);
++    g_assert_no_error (error);
++    g_assert (st);
++    st = qmi_message_voice_dial_call_input_set_call_type (input, QMI_VOICE_CALL_TYPE_EMERGENCY, &error);
++    g_assert_no_error (error);
++    g_assert (st);
++    st = qmi_message_voice_dial_call_input_set_emergency_category (input, 0x02, &error);
++    g_assert_no_error (error);
++    g_assert (st);
++
++    voice_dial_call (fixture, input, expected, G_N_ELEMENTS (expected));
++
++    qmi_message_voice_dial_call_input_unref (input);
++}
++
++#endif /* HAVE_QMI_MESSAGE_VOICE_DIAL_CALL */
++
+ /*****************************************************************************/
+ 
+ int main (int argc, char **argv)
+@@ -1348,5 +1461,10 @@ int main (int argc, char **argv)
+     TEST_ADD ("/libqmi-glib/generated/nas/get-system-info", test_generated_nas_get_system_info);
+ #endif
+ 
++#if defined HAVE_QMI_MESSAGE_VOICE_DIAL_CALL
++    TEST_ADD ("/libqmi-glib/generated/voice/dial-call/number-only", test_generated_voice_dial_call);
++    TEST_ADD ("/libqmi-glib/generated/voice/dial-call/emergency",   test_generated_voice_dial_call_emergency);
++#endif
++
+     return g_test_run ();
+ }

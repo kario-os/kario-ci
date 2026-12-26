@@ -1,0 +1,38 @@
+{
+  "zh-Hans": {
+    "kind": "auth",
+    "title": "系统安全确认",
+    "lines": ["应用：支付示例（com.example.pay）", "向「晨光咖啡」付款 ¥18.00"],
+    "choice": 0,
+    "pin": [2, 6],
+    "footer": ["数字键输入 · 返回键取消", "此界面由系统绘制，应用无法覆盖或读取输入；签名内容即上方所示内容。"],
+    "phase": -1
+  },
+  "zh-Hant": {
+    "kind": "auth",
+    "title": "系統安全確認",
+    "lines": ["應用程式：支付示例（com.example.pay）", "向「晨光咖啡」付款 ¥18.00"],
+    "choice": 0,
+    "pin": [2, 6],
+    "footer": ["數字鍵輸入 · 返回鍵取消", "此畫面由系統繪製，應用程式無法覆蓋或讀取輸入；簽署的內容就是上方顯示的內容。"],
+    "phase": -1
+  },
+  "es": {
+    "kind": "auth",
+    "title": "Seguridad del sistema",
+    "lines": ["App: Pay sample (com.example.pay)", "Pagar a “Café Luz de la Mañana”: ¥18.00"],
+    "choice": 0,
+    "pin": [2, 6],
+    "footer": ["Teclas numéricas para escribir · Atrás para cancelar", "El sistema dibuja esta pantalla; las apps no pueden taparla ni leer lo que escribes. Se firma exactamente lo que se muestra arriba."],
+    "phase": -1
+  },
+  "en": {
+    "kind": "auth",
+    "title": "System security check",
+    "lines": ["App: Pay sample (com.example.pay)", "Pay “Morning Light Coffee”: ¥18.00"],
+    "choice": 0,
+    "pin": [2, 6],
+    "footer": ["Digit keys to enter · Back cancel", "The system draws this screen; apps cannot cover it or read what is typed. What is signed is what is shown above."],
+    "phase": -1
+  }
+}

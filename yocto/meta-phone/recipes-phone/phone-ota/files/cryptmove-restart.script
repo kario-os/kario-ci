@@ -1,0 +1,24 @@
+# The move into encryption test's restart (cryptmove-test ask, once the
+# selftest's case has asked for the move): Settings' Restart now on the
+# Data encryption page, confirmed. The Shell restarts the phone as the
+# power menu's restart does; the script waits for it.
+
+== 「数据加密」页上按「现在重启」并确认，手机重启
+key f4
+appstop com.phone.settings
+type /
+type 设置 · 数据加密
+key enter
+at com.phone.settings/g.privacy 30000
+wait 下次重启时开始加密
+key enter
+at com.phone.settings/datacrypt
+wait-re 已于 [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} 要求
+wait 现在重启
+type /
+type 现在重启
+key enter
+wait 要重启吗？
+wait 开机时，手机把数据
+key enter
+sleep 300000

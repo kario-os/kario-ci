@@ -1,0 +1,53 @@
+# Words of today that en.tsv.gz (AOSP LatinIME's list) lacks or ranks as
+# rare: Kario's own list, merged into it when the dictionary is built
+# (dict.go). Fields as there: word, frequency. The frequency is on
+# en.tsv.gz's scale (0-255) and places the word among its words; it is set
+# by hand against neighbours of known use (OK 150, online 135, email 130,
+# hello 120, blog 115, podcast 101), not measured. A line for a word
+# en.tsv.gz has replaces its frequency there.
+app	140
+apps	125
+emoji	115
+lol	110
+selfie	105
+omg	100
+WhatsApp	100
+WeChat	100
+Instagram	100
+emojis	95
+TikTok	95
+idk	95
+meme	95
+hashtag	95
+pls	95
+inbox	95
+selfies	90
+memes	90
+thx	90
+texted	90
+Uber	90
+COVID	90
+gif	85
+tbh	85
+QR	85
+livestream	85
+influencer	85
+Spotify	85
+ChatGPT	85
+influencers	80
+googled	80
+vlog	80
+hashtags	80
+lmao	80
+brb	80
+unfollow	75
+retweet	75
+logout	75
+chatbot	75
+smartwatch	75
+AirPods	75
+wfh	70
+emoticon	70
+unboxing	70
+ttyl	70
+ikr	70

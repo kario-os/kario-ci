@@ -1,0 +1,26 @@
+{
+  "id": "com.example.site1",
+  "name": "示例网站一",
+  "icon": "一",
+  "description": "示例网页应用：示例服务器上的一页，切换测试用",
+  "version": "1.0",
+  "exec": "phone-app-websites",
+  "order": 70,
+  "permissions": [
+    "net"
+  ],
+  "locales": {
+    "zh-Hant": {
+      "name": "範例網站一",
+      "description": "範例網頁應用程式：範例伺服器上的一頁，切換測試用"
+    },
+    "en": {
+      "name": "Sample Site 1",
+      "description": "A sample web app: a page of the sample server, for the switching run"
+    },
+    "es": {
+      "name": "Sitio de ejemplo 1",
+      "description": "Una app web de ejemplo: una página del servidor de ejemplo, para la prueba de cambio de apps"
+    }
+  }
+}

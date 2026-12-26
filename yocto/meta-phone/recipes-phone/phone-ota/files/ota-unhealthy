@@ -1,0 +1,22 @@
+#!/bin/sh
+# phone-ota-good.service failed (phone-ota-unhealthy.service, its
+# OnFailure=). Where its health check failed on a slot on trial, ota-healthy
+# wrote why to /run/phone/trial-failed, and the phone restarts into the
+# slot's next try; once the tries are spent the last good slot starts. The
+# shell up on the display takes the restart (it writes
+# /run/phone/trial-failed.shell within 30 s, the screen on or off) and
+# restarts once nobody is using the phone (shell/updatetrial.go). Without
+# it (a renderer that cannot start, a shell that never came up) nobody can
+# be, and the phone restarts now. Anything else of the unit failing (the
+# mark) restarts nothing.
+[ -e /run/phone/trial-failed ] || exit 0
+why=$(cat /run/phone/trial-failed)
+for i in $(seq 1 30); do
+	if [ -e /run/phone/trial-failed.shell ]; then
+		echo "ota-unhealthy: $why; the shell restarts the phone into the next try once it is not in use" > /dev/console
+		exit 0
+	fi
+	sleep 1
+done
+echo "ota-unhealthy: $why; no shell took the restart: restarting into the next try" > /dev/console
+systemctl reboot

@@ -1,0 +1,56 @@
+#!/bin/sh
+# ims-bearers-release: deletes the IMS bearers 81voltd brought up through
+# ModemManager once 81voltd has ended, stopped, failed or before it is
+# started again (81voltd.service's ExecStopPost, phone-ims-bearers.conf).
+# 81voltd leaves them connected however it ends: the network keeps the
+# phone's IMS PDN, and with it the IMS registration it believes in, and
+# sends SMS over IMS to a phone that no longer takes them (report 019:
+# three never came while 81voltd was stopped); the 81voltd started again
+# is refused the same PDN (call-already-present) and never registers.
+#
+#   ims-bearers-release
+#
+# 81voltd's bearers: those with a profile (it passes the one the modem
+# asked for; phone-telephonyd never does), typed ims or emergency, or
+# untyped of the APN ims or sos (also with the .mnc suffix), as
+# phone-telephonyd tells them (mm_state.cpp, bearer_role). Its own (data,
+# MMS: typed default or mms) and the attach bearer stay. Run as root
+# (ModemManager takes calls from root and phone-telephonyd alone). Each
+# request waits a few seconds at most, and the unit's stop timeout (10 s)
+# ends the lot: a ModemManager that does not answer holds 81voltd up no
+# longer. Always ends 0: 81voltd starts again whatever came of it.
+set -u
+
+say() { echo "ims-bearers-release: $*"; }
+value() { sed -n "s/^$1 *: *//p" | head -n 1; }
+values() { sed -n "s/^$1\.value\[[0-9]*\] *: *//p"; }
+blank() { case $1 in '' | -- | none) return 0 ;; esac; return 1; }
+
+modems=$(mmcli --timeout=3 -L -K 2>/dev/null | values modem-list)
+if [ -z "$modems" ]; then
+	say "no modem"
+	exit 0
+fi
+for m in $modems; do
+	for b in $(mmcli --timeout=3 -m "$m" -K 2>/dev/null | values modem.generic.bearers); do
+		info=$(mmcli --timeout=3 -b "$b" -K 2>/dev/null) || continue
+		[ "$(echo "$info" | value bearer.type)" = default-attach ] && continue
+		apn=$(echo "$info" | value bearer.properties.apn)
+		types=$(echo "$info" | value bearer.properties.apn-type)
+		profile=$(echo "$info" | value bearer.properties.profile-id)
+		ims=
+		blank "$profile" || ims=yes
+		case $types in *ims* | *emergency*) ims=yes ;; esac
+		if blank "$types"; then
+			case $(echo "$apn" | tr A-Z a-z) in ims | ims.mnc* | sos | sos.mnc*) ims=yes ;; esac
+		fi
+		[ -n "$ims" ] || continue
+		connected=$(echo "$info" | value bearer.status.connected)
+		if mmcli --timeout=5 -m "$m" --delete-bearer="$b" >/dev/null 2>&1; then
+			say "deleted $b (apn $apn, profile $profile, connected $connected)"
+		else
+			say "cannot delete $b (apn $apn): ModemManager refused or did not answer"
+		fi
+	done
+done
+exit 0

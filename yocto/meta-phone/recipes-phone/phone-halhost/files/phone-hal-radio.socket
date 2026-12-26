@@ -1,0 +1,14 @@
+[Unit]
+Description=Socket of phone-hal-radio, the radio relay (made by systemd: /run/phone is root's)
+
+[Socket]
+# Where telephonyd's android-radio backend dials (hal-radio.sock in its
+# --run-dir). Its user's alone: owned by it and 0600, not even its group's
+# (phone-smsd, phone-nfcd and phone-audiod are of it); the relay takes that
+# user's connections alone all the same (--peer, SO_PEERCRED).
+ListenSequentialPacket=/run/phone/hal-radio.sock
+SocketUser=phone-telephonyd
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

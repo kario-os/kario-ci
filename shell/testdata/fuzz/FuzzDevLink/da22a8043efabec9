@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\xff\xff\xff\x80p\x80K@app\nL@app\nJ{\"\x87AI\xfb\xe2(\xf5app\":\"@app\",\"foll\xb9>ow\":true}\nM@app\nH\t@pkg\nJ@app")

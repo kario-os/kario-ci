@@ -1,0 +1,43 @@
+# The move into encryption test's first Shell (cryptmove-test fill), on
+# the plain image: what an owner leaves on a phone before its board
+# encrypts the user data. The calculator and Messages opened once (each
+# with its uid and its data directory), a contact made in Contacts, a
+# photo in the album and a file in Files; the selftest's case after the
+# move finds them (shell/selftest.script).
+
+== 移进加密之前：计算器、短信各打开一次；在通讯录里新建「旧盘孙七」；相册里来一张「旧盘照片」，「文件」里来一个「旧盘文件.txt」
+key f4
+at sys.idle 60000
+type /
+type 计算器
+key enter
+wait ÷ 30000
+key f4
+at sys.idle
+type /
+type 短信
+key enter
+at com.phone.messages/list 30000
+key f4
+appstop com.phone.contacts
+at sys.idle
+key f2
+at com.phone.contacts/list 30000
+wait 全部（
+key f2
+at com.phone.contacts/edit
+wait 新建联系人
+type 旧盘孙七
+key enter
+type 13700005678
+key f2
+at com.phone.contacts/view
+wait 13700005678
+key esc
+at com.phone.contacts/list
+wait 旧盘孙七
+key f4
+at sys.idle
+photo-put 旧盘照片 640x480
+file-put 旧盘文件.txt 移进加密之前存下的文件
+files 旧盘文件.txt present

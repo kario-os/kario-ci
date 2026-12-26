@@ -1,0 +1,36 @@
+From: The Kario authors
+Subject: [PATCH] iface-modem: power a locked modem up
+
+A modem whose SIM is locked is never enabled (Enable refuses it: device
+locked), yet it places emergency calls before the PIN is entered, as one
+without a SIM does, once its radio is on. SetPowerState took on only in
+the disabled and failed states, so a locked modem left in low power
+(airplane mode turned on, or the modem coming up so) could not be powered
+up for an emergency call until the PIN was entered. Take on in the locked
+state as well: powering up (QMI's DMS operating mode online, AT+CFUN=1)
+does not depend on the SIM.
+
+Upstream-Status: Pending
+---
+ src/mm-iface-modem.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/mm-iface-modem.c b/src/mm-iface-modem.c
+--- a/src/mm-iface-modem.c
++++ b/src/mm-iface-modem.c
+@@ -2522,12 +2522,13 @@ handle_set_power_state_auth_ready (MMBaseModem                *self,
+         ctx->disable_after_update = TRUE;
+     }
+ 
+-    /* Going into ON only allowed in disabled and failed states */
++    /* Going into ON only allowed in locked, disabled and failed states */
+     if (ctx->power_state == MM_MODEM_POWER_STATE_ON &&
+         modem_state != MM_MODEM_STATE_FAILED &&
++        modem_state != MM_MODEM_STATE_LOCKED &&
+         modem_state != MM_MODEM_STATE_DISABLED) {
+         mm_dbus_method_invocation_return_error_literal (ctx->invocation, MM_CORE_ERROR, MM_CORE_ERROR_WRONG_STATE,
+-                                                        "Must be in disabled or failed state");
++                                                        "Must be in locked, disabled or failed state");
+         handle_set_power_state_context_free (ctx);
+         return;
+     }

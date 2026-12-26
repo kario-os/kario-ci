@@ -1,0 +1,26 @@
+{
+  "id": "com.example.gems",
+  "name": "宝石示例",
+  "icon": "宝",
+  "description": "付费应用和应用内购买的示例：在商店里买，里面卖宝石（消耗型）、金色主题（永久）和会员（订阅）",
+  "version": "1.0",
+  "runtime": "js",
+  "main": "main.js",
+  "paid": true,
+  "permissions": ["purchase"],
+  "privacy": {},
+  "locales": {
+    "zh-Hant": {
+      "name": "寶石範例",
+      "description": "付費應用程式和應用程式內購買的範例：在商店裡買，裡面賣寶石（消耗型）、金色主題（永久）和會員（訂閱）"
+    },
+    "en": {
+      "name": "Gems Sample",
+      "description": "A sample paid app with in-app purchases: bought in the store, it sells gems (a consumable), a gold theme (kept) and a membership (a subscription)"
+    },
+    "es": {
+      "name": "Ejemplo de gemas",
+      "description": "Un ejemplo de app de pago con compras dentro de la app: se compra en la tienda y vende gemas (consumibles), un tema dorado (permanente) y una membresía (suscripción)"
+    }
+  }
+}

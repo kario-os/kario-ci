@@ -1,0 +1,39 @@
+#!/bin/sh
+# Whether the running slot came up healthy (phone-ota-good.service): within
+# 120 s telephonyd is running and, when the display service runs (always on
+# the phone; with phone.gui=1 on the emulator), the shell came up with its
+# renderer and started an app (in factory mode, which starts none, showed
+# the factory screen with the test runner's checks): it writes
+# /run/phone/healthy. A renderer that cannot start (no display on the
+# emulator) keeps it from that; a telephonyd that crashed is not running
+# until systemd has it up again.
+# phone.unhealthy on the kernel command line makes it fail, for the
+# rollback test.
+# A slot on trial (the boot state's booted is not its good slot) that fails
+# restarts into its next try: why goes to /run/phone/trial-failed, for
+# phone-ota-unhealthy.service (this unit's OnFailure=) and the shell. Not in
+# factory mode, the line's boot (43-phone-partitions.md §8.4). The good
+# slot failing restarts nothing: rescue mode's count takes it (rescue).
+failed() {
+	echo "ota-healthy: $1" > /dev/console
+	. /usr/lib/phone/slot-choose
+	if [ -e /var/lib/slots/boot ] && state /var/lib/slots/boot 2> /dev/null && [ "$booted" != "$good" ] &&
+		! grep -qE '(^| )kario\.factory=1( |$)' /proc/cmdline; then
+		# Whole at once: the shell reads it the first time it is there.
+		echo "$1" > /run/phone/trial-failed.new && mv /run/phone/trial-failed.new /run/phone/trial-failed
+	fi
+	exit 1
+}
+
+grep -qw phone.unhealthy /proc/cmdline && failed "phone.unhealthy on the kernel command line"
+display=$(systemctl show -P ConditionResult phone-display.service)
+for i in $(seq 1 120); do
+	if systemctl is-active -q phone-telephonyd.service && { [ "$display" != yes ] || [ -e /run/phone/healthy ]; }; then
+		exit 0
+	fi
+	sleep 1
+done
+why=
+systemctl is-active -q phone-telephonyd.service || why="telephonyd is not running"
+[ "$display" != yes ] || [ -e /run/phone/healthy ] || why="${why:+$why; }the shell did not come up with its renderer and an app"
+[ -z "$why" ] || failed "$why"

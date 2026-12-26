@@ -1,0 +1,19 @@
+[Unit]
+Description=Socket of phone-nfcnetlink (an instance of phone-nfcnetlink@ takes phone-nfcd's commands to the kernel's NFC subsystem for each connection)
+
+# Enabled by phone-sku, and only where sku.json's controller is the
+# kernel's NFC subsystem (nfc = "netlink", the 6T): phone-nfcd connects to
+# it there alone.
+[Socket]
+ListenSequentialPacket=/run/phone/nfcnetlink.sock
+# root and phone-nfcd's group (phone-nfcnetlink answers root and
+# phone-nfcd's user alone).
+SocketGroup=phone-nfcd
+SocketMode=0660
+# One instance for each connection: phone-nfcd keeps one while it runs,
+# and makes another as it starts again (docs/17 §5.8).
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

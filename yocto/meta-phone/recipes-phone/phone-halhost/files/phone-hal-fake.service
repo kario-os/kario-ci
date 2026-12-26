@@ -1,0 +1,38 @@
+[Unit]
+Description=Phone HAL host: the fake vendor HAL service (kario.hal.test.IEcho/default)
+Wants=phone-hal-servicemanager.service
+After=phone-hal-servicemanager.service
+StartLimitIntervalSec=0
+
+[Service]
+# It exits when the servicemanager goes and registers again with the next.
+ExecStart=/usr/bin/phone-hal-fake /dev/binderfs/hal
+# A user of its own (docs/17 §5.8), as each vendor HAL service is to be:
+# the device by the phone-hal group, which the servicemanager's unit gives
+# it; no capability, nothing writable, no network, no device but binder's.
+User=phone-hal-fake
+SupplementaryGroups=phone-hal
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+PrivateNetwork=yes
+DevicePolicy=closed
+DeviceAllow=char-binder rw
+# Among the other system services for the kernel's OOM killer (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=always
+RestartSec=1
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all (docs/17 §5.7).
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# No socket but AF_UNIX, no namespaces, and a service's system calls: any
+# other fails with EPERM.
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,68 @@
+# OP-TEE on the emulator (31-lock-and-biometrics.md §12.7): meta-arm's
+# qemuarm64-secureboot, QEMU's virt machine with its secure world (TF-A,
+# OP-TEE as the secure OS, U-Boot as the normal world's firmware, which
+# boots the kernel runqemu hands it, above OP-TEE's shared memory: meta-phone's
+# dynamic-layers/meta-arm u-boot bbappend), optee-client (libteec and
+# tee-supplicant) and phone-tee: Kario's TA and phone-tee-test, which the
+# selftest's tee-ta step runs. Not in the default build: make
+# yocto-tee-test builds and boots the image with this overlay after the
+# SKU's, whose machine it replaces (zzz-sku-tee), so the deploy directory and the
+# image's name are qemuarm64-secureboot's. phone-keystored, finding the
+# TA, keeps the Ed25519 and P-256 device keys in it (its TEE backend, the
+# selftest's keystore-tee step); the rest of its keys, and so the level,
+# stay software. The TA keeps its objects in OP-TEE's RPMB file system, the
+# RPMB tee-supplicant emulates, kept in a file of its own (meta-phone's
+# optee-client bbappend, this machine only): never in a product's
+# configuration, whose RPMB is its storage's and whose key the factory
+# provisions.
+#
+# OP-TEE: CFG_RPMB_FS for TEE_STORAGE_PRIVATE_RPMB; CFG_RPMB_WRITE_KEY
+# and CFG_RPMB_TESTKEY, OP-TEE programming the emulated device with a key
+# every OP-TEE knows (test only: a product's must not, config.mk says);
+# CFG_RPMB_ANNOUNCE_PROBE_CAP off, RPMB's frames through tee-supplicant,
+# whose emulation it is, never the kernel's RPMB subsystem, which has no
+# device here; CFG_REE_FS_INTEGRITY_RPMB off, so that OP-TEE's REE FS
+# (/var/lib/tee, on a phone's data partition) stays what it was: with its
+# hash in RPMB, a factory reset that makes the data partition anew would
+# leave OP-TEE refusing the REE FS (TEE_ERROR_SECURITY), where its TA
+# loader keeps the TAs' versions (ta_ver.db), and so every TA.
+header:
+  version: 14
+
+machine: qemuarm64-secureboot
+
+repos:
+  # At the commit the image was built and tested with (2026-12-13):
+  # TF-A 2.14.1, OP-TEE 4.9.0, optee-client 4.9.0. meta-arm needs its
+  # toolchain layer beside it.
+  meta-arm:
+    url: https://git.yoctoproject.org/meta-arm
+    branch: wrynose
+    commit: 673e8d7c5dcd14de58092eb73e6ecc5eee5c1735
+    layers:
+      meta-arm:
+      meta-arm-toolchain:
+
+local_conf_header:
+  tee-qemu: |
+    PHONE_IMAGE_PACKAGES:append = " optee-client phone-tee"
+    # The firmware the image boots under (QEMU starts TF-A's flash.bin):
+    # their licences are the image's too.
+    PHONE_LICENSES_DEPLOYED:append = " u-boot optee-os trusted-firmware-a"
+    # The machine's fTPM, an early TA on wolfSSL (GPL-3.0), is left out.
+    MACHINE_FEATURES:remove = "optee-ftpm"
+    PHONE_OPTEE_RPMB = "CFG_RPMB_FS=y CFG_RPMB_WRITE_KEY=y CFG_RPMB_TESTKEY=y CFG_RPMB_ANNOUNCE_PROBE_CAP=n CFG_REE_FS_INTEGRITY_RPMB=n"
+    EXTRA_OEMAKE:append:pn-optee-os = " ${PHONE_OPTEE_RPMB}"
+    EXTRA_OEMAKE:append:pn-optee-os-tadevkit = " ${PHONE_OPTEE_RPMB}"
+    IMAGE_FSTYPES:remove = "wic.qcow2"
+    # The machine boots a wic disk whose second partition is the root;
+    # qemu-selftest.sh hands runqemu the root file system as the first
+    # disk, as the emulator's settings (qemuarm64's) say. The machine's
+    # configuration is parsed after local.conf, hence forcevariable.
+    QB_DEFAULT_FSTYPE:forcevariable = "ext4.zst"
+    QB_ROOTFS_OPT:forcevariable = "-drive id=disk0,file=@ROOTFS@,if=none,format=raw -device virtio-blk-pci,drive=disk0"
+    QB_KERNEL_ROOT:forcevariable = "/dev/vda"
+  # The SKU's sku.conf (yocto/kas/sku.yml's zzz-sku) sets its board's
+  # machine over kas's machine: above; this section comes after it.
+  zzz-sku-tee: |
+    MACHINE = "qemuarm64-secureboot"

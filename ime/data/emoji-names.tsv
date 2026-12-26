@@ -1,0 +1,1424 @@
+# The Unicode CLDR short names (annotations, type tts) of the emoji of one
+# code point, as Unicode's emoji-test.txt writes each (U+FE0F after one
+# shown as text by default), in the languages of the columns; an emoji
+# without a name in one has its column empty. The screen reader says them
+# (shell/readerwords.go).
+# CLDR 49 (unicode-org/cldr, tag release-49), Unicode emoji 18.0.
+# Unicode License v3: ime/data/NOTICE.CLDR, the tag's LICENSE.
+# sha256 65eb33419e22a297550a811b5b535f5e532f9a7e0114b516c0ea18afd53c3804 LICENSE
+# sha256 4270300657999b5839fa08f2d9a3066be1425febb30d6c42fc596678992e606a ldml.dtd
+# sha256 795882e52a15dfb97e2cbc42037b7ebf58fc58d4bf17af28db6a3bd84c4ad79b emoji-test.txt
+# sha256 14d0e9bb5003c085250df4ac7bd7ba1e26d92e74174d7a3a2f42dc16e07fb155 en.xml
+# sha256 af090fb0b18517b5692a710e74ff52dcbffe1c18ff5de54e35d8e5f3ba97edd7 es.xml
+# sha256 820de5034133077d2baa31464de0c91e748ae3c659880c2918bf6a55e560a282 zh.xml
+# sha256 af3512dfbb82e71d2d4dc2ca2fa42c62d689cc5457639fabca84b4f555e7cda7 zh_Hant.xml
+# Written by tools/imedict/emojinames.py; do not edit.
+# emoji	en	es	zh-Hans	zh-Hant
+©️	copyright	copyright	版权	版權
+®️	registered	marca registrada	注册	註冊
+‼️	double exclamation mark	exclamación doble	双感叹号	雙驚嘆號
+⁉️	exclamation question mark	exclamación e interrogación	感叹疑问号	驚嘆號加問號
+™️	trade mark	símbolo de marca comercial	商标	商標
+ℹ️	information	información	信息	資訊
+↔️	left-right arrow	flecha izquierda y derecha	左右箭头	左右箭頭
+↕️	up-down arrow	flecha arriba y abajo	上下箭头	上下箭頭
+↖️	up-left arrow	flecha hacia la esquina superior izquierda	左上箭头	左上箭頭
+↗️	up-right arrow	flecha hacia la esquina superior derecha	右上箭头	右上箭頭
+↘️	down-right arrow	flecha hacia la esquina inferior derecha	右下箭头	右下箭頭
+↙️	down-left arrow	flecha hacia la esquina inferior izquierda	左下箭头	左下箭頭
+↩️	right arrow curving left	flecha derecha curvándose a la izquierda	右转弯箭头	向左彎的右箭頭
+↪️	left arrow curving right	flecha izquierda curvándose a la derecha	左转弯箭头	向右彎的左箭頭
+⌚	watch	reloj	手表	手錶
+⌛	hourglass done	reloj de arena sin tiempo	沙漏	沙漏
+⌨️	keyboard	teclado	键盘	鍵盤
+⏏️	eject button	expulsar	推出按钮	退出
+⏩	fast-forward button	avance rápido	快进按钮	向前快轉
+⏪	fast reverse button	retroceso rápido	快退按钮	向後快轉
+⏫	fast up button	triángulo doble hacia arriba	快速上升按钮	快速向上
+⏬	fast down button	triángulo doble hacia abajo	快速下降按钮	快速向下
+⏭️	next track button	pista siguiente	下一个音轨按钮	下一首
+⏮️	last track button	pista anterior	上一个音轨按钮	上一首
+⏯️	play or pause button	reproducir o pausa	播放或暂停按钮	播放或暫停
+⏰	alarm clock	reloj despertador	闹钟	鬧鐘
+⏱️	stopwatch	cronómetro	秒表	碼錶
+⏲️	timer clock	temporizador	定时器	計時器
+⏳	hourglass not done	reloj de arena con tiempo	沙正往下流的沙漏	流動的沙漏
+⏸️	pause button	pausa	暂停按钮	暫停
+⏹️	stop button	detener	停止按钮	停止播放
+⏺️	record button	grabar	录制按钮	錄製
+Ⓜ️	circled M	m en círculo	圆圈包围的M	M
+▪️	black small square	cuadrado negro pequeño	黑色小方块	黑色小方塊
+▫️	white small square	cuadrado blanco pequeño	白色小方块	白色小方塊
+▶️	play button	reproducir	播放按钮	播放
+◀️	reverse button	retroceso	倒退按钮	倒轉
+◻️	white medium square	cuadrado blanco mediano	白色中方块	白色中方塊
+◼️	black medium square	cuadrado negro mediano	黑色中方块	黑色中方塊
+◽	white medium-small square	cuadrado blanco mediano-pequeño	白色中小方块	白色中小型方塊
+◾	black medium-small square	cuadrado negro mediano-pequeño	黑色中小方块	黑色中小型方塊
+☀️	sun	sol	太阳	太陽
+☁️	cloud	nube	云	雲
+☂️	umbrella	paraguas	伞	雨傘
+☃️	snowman	muñeco de nieve con nieve	雪与雪人	雪中的雪人
+☄️	comet	cometa espacial	彗星	慧星
+☎️	telephone	teléfono	电话	電話
+☑️	check box with check	casilla con marca de verificación	勾选框	勾選
+☔	umbrella with rain drops	paraguas con gotas de lluvia	雨伞	雨中的傘
+☕	hot beverage	bebida caliente	热饮	熱飲
+☘️	shamrock	trébol	三叶草	三葉草
+☝️	index pointing up	dedo índice hacia arriba	食指向上指	注意
+☠️	skull and crossbones	calavera y huesos cruzados	骷髅	交叉骷髏頭
+☢️	radioactive	radiactivo	辐射	放射性
+☣️	biohazard	riesgo biológico	生物危害	危害生物
+☦️	orthodox cross	cruz ortodoxa	东正教十字架	東正教十字架
+☪️	star and crescent	media luna y estrella	星月	伊斯蘭教星月
+☮️	peace symbol	símbolo de la paz	和平符号	和平
+☯️	yin yang	yin yang	阴阳	陰陽
+☸️	wheel of dharma	rueda del dharma	法轮	法輪
+☹️	frowning face	cara con el ceño fruncido	不满	不滿意
+☺️	smiling face	cara sonriente	微笑	輕鬆笑臉
+♀️	female sign	signo femenino	女性符号	女
+♂️	male sign	signo masculino	男性符号	男
+♈	Aries	Aries	白羊座	牡羊座
+♉	Taurus	Tauro	金牛座	金牛座
+♊	Gemini	Géminis	双子座	雙子座
+♋	Cancer	Cáncer	巨蟹座	巨蟹座
+♌	Leo	Leo	狮子座	獅子座
+♍	Virgo	Virgo	处女座	處女座
+♎	Libra	Libra	天秤座	天秤座
+♏	Scorpio	Escorpio	天蝎座	天蠍座
+♐	Sagittarius	Sagitario	射手座	射手座
+♑	Capricorn	Capricornio	摩羯座	摩羯座
+♒	Aquarius	Acuario	水瓶座	水瓶座
+♓	Pisces	Piscis	双鱼座	雙魚座
+♟️	chess pawn	peón de ajedrez	兵	卒
+♠️	spade suit	palo de picas	黑桃	黑桃
+♣️	club suit	palo de tréboles	梅花	梅花
+♥️	heart suit	palo de corazones	红桃	紅心
+♦️	diamond suit	palo de diamantes	方片	方塊
+♨️	hot springs	aguas termales	温泉	溫泉
+♻️	recycling symbol	símbolo de reciclaje	回收标志	回收
+♾️	infinity	infinito	无穷大	無限大
+♿	wheelchair symbol	símbolo de silla de ruedas	轮椅标识	無障礙空間
+⚒️	hammer and pick	martillo y pico	锤子与镐	鎚子和十字鎬
+⚓	anchor	ancla	锚	錨
+⚔️	crossed swords	espadas cruzadas	交叉放置的剑	劍
+⚕️	medical symbol	símbolo de medicina	医疗标志	醫療符號
+⚖️	balance scale	balanza	天平	天平
+⚗️	alembic	alambique	蒸馏器	蒸餾器
+⚙️	gear	engranaje	齿轮	齒輪
+⚛️	atom symbol	símbolo de átomo	原子符号	原子
+⚜️	fleur-de-lis	flor de lis	百合花饰	鳶尾花
+⚠️	warning	advertencia	警告	警告
+⚡	high voltage	alto voltaje	高压	高壓電
+⚧️	transgender symbol	símbolo de transgénero	跨性别符号	變性符號
+⚪	white circle	círculo blanco	白色圆	白色圓形
+⚫	black circle	círculo negro	黑色圆	黑色圓形
+⚰️	coffin	ataúd	棺材	棺木
+⚱️	funeral urn	urna funeraria	骨灰缸	骨灰罈
+⚽	soccer ball	balón de fútbol	足球	足球
+⚾	baseball	béisbol	棒球	棒球
+⛄	snowman without snow	muñeco de nieve	雪人	雪人
+⛅	sun behind cloud	sol detrás de una nube	阴	陰天
+⛈️	cloud with lightning and rain	nube con rayo y lluvia	雷阵雨	雷雨
+⛎	Ophiuchus	Ofiuco	蛇夫座	蛇夫座
+⛏️	pick	pico	铁镐	十字鎬
+⛑️	rescue worker’s helmet	casco con una cruz blanca	白十字头盔	工程安全帽
+⛓️	chains	cadenas	链条	鍊條
+⛔	no entry	dirección prohibida	禁止通行	禁止進入
+⛩️	shinto shrine	santuario sintoísta	神社	神社
+⛪	church	iglesia	教堂	教堂
+⛰️	mountain	montaña	山	山
+⛱️	umbrella on ground	sombrilla en la arena	阳伞	遮陽傘
+⛲	fountain	fuente	喷泉	噴泉
+⛳	flag in hole	banderín en hoyo	高尔夫球洞	高爾夫
+⛴️	ferry	ferri	渡轮	渡輪
+⛵	sailboat	velero	帆船	帆船
+⛷️	skier	persona esquiando	滑雪的人	滑雪者
+⛸️	ice skate	patín de hielo	滑冰	溜冰鞋
+⛹️	person bouncing ball	persona botando un balón	玩球	打球
+⛺	tent	tienda de campaña	帐篷	帳篷
+⛽	fuel pump	surtidor de gasolina	油泵	加油站
+✂️	scissors	tijeras	剪刀	剪刀
+✅	check mark button	botón de marca de verificación	勾号按钮	白色勾勾
+✈️	airplane	avión	飞机	飛機
+✉️	envelope	sobre	信封	郵件
+✊	raised fist	puño en alto	举起拳头	拳頭
+✋	raised hand	mano levantada	举起手	舉手
+✌️	victory hand	mano con señal de victoria	胜利手势	勝利
+✍️	writing hand	mano escribiendo	写字	寫
+✏️	pencil	lápiz	铅笔	鉛筆
+✒️	black nib	pluma negra	钢笔尖	鋼筆頭
+✔️	check mark	marca de verificación	勾号	打勾
+✖️	multiply	multiplicación	乘	乘
+✝️	latin cross	cruz latina	十字架	拉丁十字架
+✡️	star of David	estrella de David	六芒星	六芒星
+✨	sparkles	chispas	闪亮	閃爍
+✳️	eight-spoked asterisk	asterisco de ocho puntas	八轮辐星号	八芒星
+✴️	eight-pointed star	estrella de ocho puntas	八角星	八角星
+❄️	snowflake	copo de nieve	雪花	雪花
+❇️	sparkle	chispa	火花	火花
+❌	cross mark	marca de cruz	叉号	叉
+❎	cross mark button	botón con marca de cruz	叉号按钮	叉叉
+❓	red question mark	interrogación roja	红色问号	紅色問號
+❔	white question mark	interrogación blanca	白色问号	白色問號
+❕	white exclamation mark	exclamación blanca	白色感叹号	白色驚嘆號
+❗	red exclamation mark	exclamación roja	红色感叹号	紅色驚嘆號
+❣️	heart exclamation	exclamación de corazón	心叹号	心嘆號
+❤️	red heart	corazón rojo	红心	愛心
+➕	plus	más	加	加
+➖	minus	menos	减	減
+➗	divide	división	除	除
+➡️	right arrow	flecha hacia la derecha	向右箭头	向右箭頭
+➰	curly loop	bucle	卷曲环	日本單環標誌
+➿	double curly loop	bucle doble	双卷曲环	日本免費電話標誌
+⤴️	right arrow curving up	flecha derecha curvándose hacia arriba	右上弯箭头	右上旋轉箭頭
+⤵️	right arrow curving down	flecha derecha curvándose hacia abajo	右下弯箭头	右下旋轉箭頭
+⬅️	left arrow	flecha hacia la izquierda	向左箭头	向左箭頭
+⬆️	up arrow	flecha hacia arriba	向上箭头	向上箭頭
+⬇️	down arrow	flecha hacia abajo	向下箭头	向下箭頭
+⬛	black large square	cuadrado negro grande	黑线大方框	黑色大方塊
+⬜	white large square	cuadrado blanco grande	白线大方框	白色大方塊
+⭐	star	estrella	星星	星星
+⭕	hollow red circle	círculo rojo hueco	红色空心圆圈	圓圈
+〰️	wavy dash	guion ondulado	波浪型破折号	波浪線
+〽️	part alternation mark	marca de alternancia	庵点	歌唱
+㊗️	Japanese “congratulations” button	ideograma japonés para "enhorabuena"	日文的“祝贺”按钮	祝
+㊙️	Japanese “secret” button	ideograma japonés para "secreto"	日文的“秘密”按钮	秘
+🀄	mahjong red dragon	dragón rojo de mahjong	红中	紅中
+🃏	joker	comodín	大小王	鬼牌
+🅰️	A button (blood type)	grupo sanguíneo A	A型血	A型
+🅱️	B button (blood type)	grupo sanguíneo B	B型血	B型
+🅾️	O button (blood type)	grupo sanguíneo tipo O	O 型血	O型
+🅿️	P button	aparcamiento	停车按钮	P
+🆎	AB button (blood type)	grupo sanguíneo AB	AB型血	AB型
+🆑	CL button	borrar	CL按钮	CL
+🆒	COOL button	botón COOL	cool按钮	酷
+🆓	FREE button	botón FREE	免费按钮	免費
+🆔	ID button	símbolo de identificación	ID按钮	身分
+🆕	NEW button	botón NEW	new按钮	新
+🆖	NG button	botón NG	NG按钮	NG
+🆗	OK button	botón OK	OK按钮	好的
+🆘	SOS button	símbolo de socorro	SOS按钮	救命
+🆙	UP! button	botón UP!	up按钮	UP
+🆚	VS button	botón VS	VS按钮	對戰
+🈁	Japanese “here” button	ideograma japonés para "aquí"	日文的“这里”按钮	日文KOKO
+🈂️	Japanese “service charge” button	ideograma japonés para "de cortesía"	日文的“服务费”按钮	日文服務區
+🈚	Japanese “free of charge” button	ideograma japonés para "gratis"	日文的“免费”按钮	無
+🈯	Japanese “reserved” button	ideograma japonés para "reservado"	日文的“预留”按钮	指
+🈲	Japanese “prohibited” button	ideograma japonés para "prohibido"	日文的“禁止”按钮	禁
+🈳	Japanese “vacancy” button	ideograma japonés para "vacante"	日文的“有空位”按钮	空的
+🈴	Japanese “passing grade” button	ideograma japonés para "aprobado"	日文的“合格”按钮	合
+🈵	Japanese “no vacancy” button	ideograma japonés para "completo"	日文的“没有空位”按钮	滿
+🈶	Japanese “not free of charge” button	ideograma japonés para "de pago"	日文的“收费”按钮	有
+🈷️	Japanese “monthly amount” button	ideograma japonés para "cantidad mensual"	日文的“月总量”按钮	月
+🈸	Japanese “application” button	ideograma japonés para "aplicación"	日文的“申请”按钮	申
+🈹	Japanese “discount” button	ideograma japonés para "descuento"	日文的“打折”按钮	割
+🈺	Japanese “open for business” button	ideograma japonés para "abierto"	日文的“开始营业”按钮	營
+🉐	Japanese “bargain” button	ideograma japonés para "ganga"	日文的“议价”按钮	得
+🉑	Japanese “acceptable” button	ideograma japonés para "aceptable"	日文的“可接受”按钮	可
+🌀	cyclone	ciclón	台风	颱風
+🌁	foggy	bruma	有雾	霧
+🌂	closed umbrella	paraguas cerrado	收起的伞	收合的傘
+🌃	night with stars	noche estrellada	夜晚	星空
+🌄	sunrise over mountains	amanecer sobre montañas	山顶日出	日出
+🌅	sunrise	amanecer	日出	旭日
+🌆	cityscape at dusk	ciudad al atardecer	城市黄昏	黃昏
+🌇	sunset	puesta del sol	日落	夕陽
+🌈	rainbow	arcoíris	彩虹	彩虹
+🌉	bridge at night	puente de noche	夜幕下的桥	夜橋
+🌊	water wave	ola de mar	浪花	波浪
+🌋	volcano	volcán	火山	火山
+🌌	milky way	Vía Láctea	银河	銀河
+🌍	globe showing Europe-Africa	globo terráqueo mostrando Europa y África	地球上的欧洲非洲	歐洲及非洲
+🌎	globe showing Americas	globo terráqueo mostrando América	地球上的美洲	美洲
+🌏	globe showing Asia-Australia	globo terráqueo mostrando Asia y Australia	地球上的亚洲澳洲	亞洲及澳洲
+🌐	globe with meridians	globo terráqueo con meridianos	带经纬线的地球	子午線
+🌑	new moon	luna nueva	朔月	新月
+🌒	waxing crescent moon	luna creciente	蛾眉月	眉形新月
+🌓	first quarter moon	luna en cuarto creciente	上弦月	上弦月
+🌔	waxing gibbous moon	luna gibosa creciente	盈凸月	盈凸月
+🌕	full moon	luna llena	满月	滿月
+🌖	waning gibbous moon	luna gibosa menguante	亏凸月	虧凸月
+🌗	last quarter moon	luna en cuarto menguante	下弦月	下弦月
+🌘	waning crescent moon	luna menguante	残月	眉形殘月
+🌙	crescent moon	luna	弯月	彎月
+🌚	new moon face	luna nueva con cara	微笑的朔月	月亮公公
+🌛	first quarter moon face	luna de cuarto creciente con cara	微笑的上弦月	彎月臉朝左
+🌜	last quarter moon face	luna de cuarto menguante con cara	微笑的下弦月	彎月臉朝右
+🌝	full moon face	luna llena con cara	微笑的月亮	微笑的滿月
+🌞	sun with face	sol con cara	微笑的太阳	微笑的太陽
+🌟	glowing star	estrella brillante	闪亮的星星	閃爍的星星
+🌠	shooting star	estrella fugaz	流星	流星
+🌡️	thermometer	termómetro	温度计	溫度計
+🌤️	sun behind small cloud	sol detrás de una nube pequeña	晴偶有云	晴偶有雲
+🌥️	sun behind large cloud	sol detrás de una nube grande	多云	晴時多雲
+🌦️	sun behind rain cloud	sol detrás de una nube con lluvia	晴转雨	晴時有雨
+🌧️	cloud with rain	nube con lluvia	下雨	雨天
+🌨️	cloud with snow	nube con nieve	下雪	下雪
+🌩️	cloud with lightning	nube con rayo	打雷	閃電
+🌪️	tornado	tornado	龙卷风	龍捲風
+🌫️	fog	niebla	雾	有霧
+🌬️	wind face	cara de viento	大风	刮風
+🌭	hot dog	perrito caliente	热狗	熱狗
+🌮	taco	taco	墨西哥卷饼	夾餅
+🌯	burrito	burrito	墨西哥玉米煎饼	捲餅
+🌰	chestnut	castaña	栗子	栗子
+🌱	seedling	planta joven	幼苗	苗
+🌲	evergreen tree	árbol de hoja perenne	松树	常青樹
+🌳	deciduous tree	árbol de hoja caduca	落叶树	落葉樹
+🌴	palm tree	palmera	棕榈树	棕櫚樹
+🌵	cactus	cactus	仙人掌	仙人掌
+🌶️	hot pepper	chile picante	红辣椒	辣椒
+🌷	tulip	tulipán	郁金香	鬱金香
+🌸	cherry blossom	flor de cerezo	樱花	櫻花
+🌹	rose	rosa	玫瑰	玫瑰
+🌺	hibiscus	flor de hibisco	芙蓉	芙蓉
+🌻	sunflower	girasol	向日葵	向日葵
+🌼	blossom	flor	开花	開花
+🌽	ear of corn	espiga de maíz	玉米	玉米
+🌾	sheaf of rice	espiga de arroz	稻子	水稻
+🌿	herb	hierba	药草	草藥
+🍀	four leaf clover	trébol de cuatro hojas	四叶草	幸運草
+🍁	maple leaf	hoja de arce	枫叶	楓葉
+🍂	fallen leaf	hojas caídas	落叶	落葉
+🍃	leaf fluttering in wind	hojas revoloteando al viento	风吹叶落	隨風飄落的葉子
+🍄	mushroom	champiñón	蘑菇	蘑菇
+🍅	tomato	tomate	西红柿	番茄
+🍆	eggplant	berenjena	茄子	茄子
+🍇	grapes	uvas	葡萄	葡萄
+🍈	melon	melón	甜瓜	瓜
+🍉	watermelon	sandía	西瓜	西瓜
+🍊	tangerine	mandarina	橘子	橘子
+🍋	lemon	limón	柠檬	檸檬
+🍌	banana	plátano	香蕉	香蕉
+🍍	pineapple	piña	菠萝	鳳梨
+🍎	red apple	manzana roja	红苹果	紅蘋果
+🍏	green apple	manzana verde	青苹果	青蘋果
+🍐	pear	pera	梨	梨子
+🍑	peach	melocotón	桃	桃子
+🍒	cherries	cerezas	樱桃	櫻桃
+🍓	strawberry	fresa	草莓	草莓
+🍔	hamburger	hamburguesa	汉堡	漢堡
+🍕	pizza	pizza	披萨	披薩
+🍖	meat on bone	carne con hueso	排骨	排骨
+🍗	poultry leg	muslo de pollo	家禽的腿	雞腿
+🍘	rice cracker	galleta de arroz	米饼	米果
+🍙	rice ball	bola de arroz	饭团	飯糰
+🍚	cooked rice	arroz cocido	米饭	米飯
+🍛	curry rice	arroz con curry	咖喱饭	咖哩飯
+🍜	steaming bowl	tazón de fideos	面条	湯麵
+🍝	spaghetti	espagueti	意粉	義大利麵
+🍞	bread	pan de molde	面包	吐司
+🍟	french fries	patatas fritas	薯条	薯條
+🍠	roasted sweet potato	patata asada	烤红薯	烤地瓜
+🍡	dango	dango	团子	糥米丸子
+🍢	oden	brocheta	关东煮	關東煮
+🍣	sushi	sushi	寿司	壽司
+🍤	fried shrimp	gamba frita	天妇罗	天婦羅
+🍥	fish cake with swirl	pastel de pescado japonés	鱼板	魚板
+🍦	soft ice cream	cucurucho de helado	圆筒冰激凌	霜淇淋
+🍧	shaved ice	granizado hawaiano	刨冰	刨冰
+🍨	ice cream	helado	冰淇淋	冰淇淋
+🍩	doughnut	dónut	甜甜圈	甜甜圈
+🍪	cookie	galleta	饼干	餅乾
+🍫	chocolate bar	tableta de chocolate	巧克力	巧克力
+🍬	candy	caramelo	糖	糖
+🍭	lollipop	piruleta	棒棒糖	棒棒糖
+🍮	custard	flan	奶黄	卡士達
+🍯	honey pot	tarro de miel	蜂蜜	蜂蜜
+🍰	shortcake	trozo de tarta	水果蛋糕	蛋糕
+🍱	bento box	caja de bento	盒饭	便當
+🍲	pot of food	olla de comida	一锅食物	火鍋
+🍳	cooking	cocinar	煎蛋	煎蛋
+🍴	fork and knife	tenedor y cuchillo	刀叉	刀叉
+🍵	teacup without handle	tazón de té	热茶	熱茶
+🍶	sake	sake	清酒	清酒
+🍷	wine glass	copa de vino	葡萄酒	葡萄酒
+🍸	cocktail glass	copa de cóctel	鸡尾酒	雞尾酒
+🍹	tropical drink	bebida tropical	热带水果饮料	熱帶水果飲料
+🍺	beer mug	jarra de cerveza	啤酒	啤酒
+🍻	clinking beer mugs	jarras de cerveza brindando	干杯	乾杯吧
+🍼	baby bottle	biberón	奶瓶	奶瓶
+🍽️	fork and knife with plate	cuchillo y tenedor con un plato	餐具	餐具
+🍾	bottle with popping cork	botella descorchada	开香槟	洋酒
+🍿	popcorn	palomitas	爆米花	爆米花
+🎀	ribbon	lazo	蝴蝶结	蝴蝶結
+🎁	wrapped gift	regalo	礼物	禮物
+🎂	birthday cake	tarta de cumpleaños	生日蛋糕	生日蛋糕
+🎃	jack-o-lantern	calabaza de Halloween	南瓜灯	南瓜燈
+🎄	Christmas tree	árbol de Navidad	圣诞树	聖誕樹
+🎅	Santa Claus	Papá Noel	圣诞老人	聖誕老人
+🎆	fireworks	fuegos artificiales	焰火	爆竹
+🎇	sparkler	bengala	烟花	煙花
+🎈	balloon	globo	气球	氣球
+🎉	party popper	cañón de confeti	拉炮彩带	拉炮
+🎊	confetti ball	bola de confeti	五彩纸屑球	五彩紙屑
+🎋	tanabata tree	árbol de tanabata	七夕树	七夕
+🎌	crossed flags	banderas cruzadas	交叉旗	紀念日
+🎍	pine decoration	decoración de pino	门松	盆栽
+🎎	Japanese dolls	muñecas japonesas	日本人形	女兒節
+🎏	carp streamer	banderín de carpas	鲤鱼旗	鯉魚旗
+🎐	wind chime	campanilla de viento	风铃	風鈴
+🎑	moon viewing ceremony	ceremonia de contemplación de la luna	赏月	賞月
+🎒	backpack	mochila escolar	书包	書包
+🎓	graduation cap	birrete	毕业帽	畢業帽
+🎖️	military medal	medalla militar	军功章	軍事獎章
+🎗️	reminder ribbon	lazo conmemorativo	提示丝带	黃絲帶
+🎙️	studio microphone	micrófono de estudio	录音室麦克风	錄音室麥克風
+🎚️	level slider	control de volumen	电平滑块	調整桿
+🎛️	control knobs	ruedas de control	控制旋钮	控制旋鈕
+🎞️	film frames	fotograma de película	影片帧	電影膠卷
+🎟️	admission tickets	entradas	入场券	入場券
+🎠	carousel horse	caballo de tiovivo	旋转木马	旋轉木馬
+🎡	ferris wheel	noria de feria	摩天轮	摩天輪
+🎢	roller coaster	montaña rusa	过山车	雲霄飛車
+🎣	fishing pole	caña de pescar	钓鱼竿	釣魚
+🎤	microphone	micrófono	麦克风	麥克風
+🎥	movie camera	cámara de cine	电影摄影机	電影攝影機
+🎦	cinema	cine	电影院	電影院
+🎧	headphone	auricular	耳机	耳機
+🎨	artist palette	paleta de pintor	调色盘	調色板
+🎩	top hat	sombrero de copa	礼帽	禮帽
+🎪	circus tent	carpa de circo	马戏团帐篷	馬戲團
+🎫	ticket	tique	票	門票
+🎬	clapper board	claqueta	场记板	場記板
+🎭	performing arts	máscaras de teatro	表演艺术	戲劇
+🎮	video game	mando de videoconsola	游戏手柄	電玩
+🎯	bullseye	diana	正中靶心的飞镖	命中
+🎰	slot machine	máquina tragaperras	老虎机	吃角子老虎
+🎱	pool 8 ball	bola negra de billar	台球	撞球
+🎲	game die	dado	骰子	骰子
+🎳	bowling	bolos	保龄球	保齡球
+🎴	flower playing cards	cartas de flores	花札	花牌
+🎵	musical note	nota musical	音符	音符
+🎶	musical notes	notas musicales	多个音符	樂符
+🎷	saxophone	saxofón	萨克斯管	薩克斯風
+🎸	guitar	guitarra	吉他	吉他
+🎹	musical keyboard	teclado musical	音乐键盘	鋼琴
+🎺	trumpet	trompeta	小号	小號
+🎻	violin	violín	小提琴	小提琴
+🎼	musical score	pentagrama	乐谱	樂譜
+🎽	running shirt	camiseta sin mangas	运动背心	運動服
+🎾	tennis	pelota de tenis	网球	網球
+🎿	skis	esquís	滑雪	滑雪
+🏀	basketball	balón de baloncesto	篮球	籃球
+🏁	chequered flag	bandera de cuadros	黑白方格旗	終點旗
+🏂	snowboarder	practicante de snowboard	滑雪板	滑雪板
+🏃	person running	persona corriendo	跑步者	跑者
+🏄	person surfing	persona haciendo surf	冲浪	衝浪
+🏅	sports medal	medalla deportiva	奖牌	獎牌
+🏆	trophy	trofeo	奖杯	獎盃
+🏇	horse racing	carrera de caballos	赛马	賽馬
+🏈	american football	balón de fútbol americano	美式橄榄球	美式足球
+🏉	rugby football	balón de rugby	英式橄榄球	橄欖球
+🏊	person swimming	persona nadando	游泳	游泳
+🏋️	person lifting weights	persona levantando pesas	举重	舉重
+🏌️	person golfing	persona jugando al golf	打高尔夫的人	打高爾夫
+🏍️	motorcycle	moto	摩托车	機車
+🏎️	racing car	coche de carreras	赛车	賽車
+🏏	cricket game	críquet	板球	板球
+🏐	volleyball	pelota de voleibol	排球	排球
+🏑	field hockey	hockey sobre hierba	曲棍球	曲棍球
+🏒	ice hockey	hockey sobre hielo	冰球	冰上曲棍球
+🏓	ping pong	tenis de mesa	乒乓球	桌球
+🏔️	snow-capped mountain	montaña con nieve	雪山	雪山
+🏕️	camping	camping	露营	露營
+🏖️	beach with umbrella	playa y sombrilla	沙滩伞	海灘陽傘
+🏗️	building construction	construcción	建筑施工	施工中
+🏘️	houses	casas	房屋建筑	房屋建築
+🏙️	cityscape	paisaje urbano	城市风光	都市風景
+🏚️	derelict house	casa abandonada	废墟	廢墟
+🏛️	classical building	edificio clásico	古典建筑	古典建築
+🏜️	desert	desierto	沙漠	沙漠
+🏝️	desert island	isla desierta	无人荒岛	熱帶小島
+🏞️	national park	parque nacional	国家公园	國家公園
+🏟️	stadium	estadio	体育馆	競技場
+🏠	house	casa	房子	房子
+🏡	house with garden	casa con jardín	别墅	別墅
+🏢	office building	edificio de oficinas	办公楼	辦公大樓
+🏣	Japanese post office	oficina de correos japonesa	日本邮局	日本郵局
+🏤	post office	oficina de correos europea	邮局	歐洲郵局
+🏥	hospital	hospital	医院	醫院
+🏦	bank	banco	银行	銀行
+🏧	ATM sign	señal de cajero automático	取款机	提款機
+🏨	hotel	hotel	酒店	旅館
+🏩	love hotel	hotel del amor	情人酒店	賓館
+🏪	convenience store	tienda 24 horas	便利店	便利商店
+🏫	school	colegio	学校	學校
+🏬	department store	grandes almacenes	商场	百貨公司
+🏭	factory	fábrica	工厂	工廠
+🏮	red paper lantern	lámpara japonesa	红灯笼	燈籠
+🏯	Japanese castle	castillo japonés	日本城堡	日式城堡
+🏰	castle	castillo europeo	欧洲城堡	歐式城堡
+🏳️	white flag	bandera blanca	白旗	白旗
+🏴	black flag	bandera negra	黑旗	黑旗
+🏵️	rosette	roseta	圆形花饰	花朵
+🏷️	label	etiqueta	标签	吊牌
+🏸	badminton	bádminton	羽毛球	羽毛球
+🏹	bow and arrow	arco y flecha	弓和箭	弓箭
+🏺	amphora	ánfora	双耳瓶	陶罐
+🏻	light skin tone	tono de piel claro	较浅肤色	白皮膚
+🏼	medium-light skin tone	tono de piel claro medio	中等-浅肤色	黃皮膚
+🏽	medium skin tone	tono de piel medio	中等肤色	淺褐皮膚
+🏾	medium-dark skin tone	tono de piel oscuro medio	中等-深肤色	褐皮膚
+🏿	dark skin tone	tono de piel oscuro	较深肤色	黑皮膚
+🐀	rat	rata	耗子	老鼠
+🐁	mouse	ratón	老鼠	小老鼠
+🐂	ox	buey	公牛	公牛
+🐃	water buffalo	búfalo de agua	水牛	水牛
+🐄	cow	vaca	奶牛	乳牛
+🐅	tiger	tigre	老虎	老虎
+🐆	leopard	leopardo	豹子	花豹
+🐇	rabbit	conejo	兔子	兔子
+🐈	cat	gato	猫	貓
+🐉	dragon	dragón	龙	龍
+🐊	crocodile	cocodrilo	鳄鱼	鱷魚
+🐋	whale	ballena	鲸鱼	藍鯨
+🐌	snail	caracol	蜗牛	蝸牛
+🐍	snake	serpiente	蛇	蛇
+🐎	horse	caballo	马	馬
+🐏	ram	carnero	公羊	公羊
+🐐	goat	cabra	山羊	山羊
+🐑	ewe	oveja	母羊	綿羊
+🐒	monkey	mono	猴子	猴子
+🐓	rooster	gallo	公鸡	公雞
+🐔	chicken	gallina	鸡	雞
+🐕	dog	perro	狗	狗
+🐖	pig	cerdo	猪	豬
+🐗	boar	jabalí	野猪	野豬
+🐘	elephant	elefante	大象	大象
+🐙	octopus	pulpo	章鱼	章魚
+🐚	spiral shell	caracola	海螺	海螺
+🐛	bug	bicho	毛毛虫	毛毛蟲
+🐜	ant	hormiga	蚂蚁	螞蟻
+🐝	honeybee	abeja	蜜蜂	蜜蜂
+🐞	lady beetle	mariquita	瓢虫	瓢蟲
+🐟	fish	pez	鱼	魚
+🐠	tropical fish	pez tropical	热带鱼	熱帶魚
+🐡	blowfish	pez globo	河豚	河豚
+🐢	turtle	tortuga	龟	烏龜
+🐣	hatching chick	pollito rompiendo el cascarón	小鸡破壳	小雞破蛋
+🐤	baby chick	pollito	小鸡	小雞的臉
+🐥	front-facing baby chick	pollito de frente	正面朝向的小鸡	小雞
+🐦	bird	pájaro	鸟	鳥
+🐧	penguin	pingüino	企鹅	企鵝
+🐨	koala	koala	考拉	無尾熊
+🐩	poodle	caniche	贵宾犬	貴賓犬
+🐪	camel	dromedario	骆驼	單峰駱駝
+🐫	two-hump camel	camello	双峰骆驼	雙峰駱駝
+🐬	dolphin	delfín	海豚	海豚
+🐭	mouse face	cara de ratón	老鼠头	老鼠頭
+🐮	cow face	cara de vaca	奶牛头	牛頭
+🐯	tiger face	cara de tigre	老虎头	老虎頭
+🐰	rabbit face	cara de conejo	兔子头	兔子頭
+🐱	cat face	cara de gato	猫脸	貓頭
+🐲	dragon face	cara de dragón	龙头	龍頭
+🐳	spouting whale	ballena soltando un chorro	喷水的鲸	鯨魚
+🐴	horse face	cara de caballo	马头	馬頭
+🐵	monkey face	cara de mono	猴头	猴子頭
+🐶	dog face	cara de perro	狗脸	狗頭
+🐷	pig face	cara de cerdo	猪头	豬頭
+🐸	frog	rana	青蛙	青蛙
+🐹	hamster	hámster	仓鼠	倉鼠
+🐺	wolf	lobo	狼	狼
+🐻	bear	oso	熊	熊
+🐼	panda	panda	熊猫	熊貓
+🐽	pig nose	nariz de cerdo	猪鼻子	豬鼻子
+🐾	paw prints	huellas de pezuñas	爪印	動物腳印
+🐿️	chipmunk	ardilla	松鼠	松鼠
+👀	eyes	ojos	双眼	雙眼
+👁️	eye	ojo	眼睛	眼睛
+👂	ear	oreja	耳朵	耳朵
+👃	nose	nariz	鼻子	鼻子
+👄	mouth	boca	嘴	嘴巴
+👅	tongue	lengua	舌头	舌頭
+👆	backhand index pointing up	dorso de mano con índice hacia arriba	反手食指向上指	上
+👇	backhand index pointing down	dorso de mano con índice hacia abajo	反手食指向下指	下
+👈	backhand index pointing left	dorso de mano con índice a la izquierda	反手食指向左指	左
+👉	backhand index pointing right	dorso de mano con índice a la derecha	反手食指向右指	右
+👊	oncoming fist	puño cerrado	出拳	出拳
+👋	waving hand	mano saludando	挥手	揮手
+👌	OK hand	señal de aprobación con la mano	OK	OK 手勢
+👍	thumbs up	pulgar hacia arriba	拇指向上	讚
+👎	thumbs down	pulgar hacia abajo	拇指向下	遜
+👏	clapping hands	manos aplaudiendo	鼓掌	鼓掌
+👐	open hands	manos abiertas	张开双手	攤開手
+👑	crown	corona	皇冠	皇冠
+👒	woman’s hat	sombrero de mujer	女帽	帽子
+👓	glasses	gafas	眼镜	眼鏡
+👔	necktie	corbata	领带	領帶
+👕	t-shirt	camiseta	T恤	T恤
+👖	jeans	vaqueros	牛仔裤	牛仔褲
+👗	dress	vestido	连衣裙	洋裝
+👘	kimono	kimono	和服	和服
+👙	bikini	bikini	比基尼	比基尼
+👚	woman’s clothes	ropa de mujer	女装	女裝
+👛	purse	monedero	钱包	錢包
+👜	handbag	bolso	手提包	手提包
+👝	clutch bag	bolso de mano	手袋	手拿包
+👞	man’s shoe	zapato de hombre	男鞋	皮鞋
+👟	running shoe	zapatilla deportiva	跑鞋	運動鞋
+👠	high-heeled shoe	zapato de tacón	高跟鞋	高跟鞋
+👡	woman’s sandal	sandalia de mujer	女式凉鞋	涼鞋
+👢	woman’s boot	bota de mujer	女靴	靴子
+👣	footprints	huellas de pies	脚印	腳印
+👤	bust in silhouette	silueta de busto	人像	肖像剪影
+👥	busts in silhouette	dos siluetas de bustos	双人像	雙人肖像剪影
+👦	boy	niño	男孩	男孩
+👧	girl	niña	女孩	女孩
+👨	man	hombre	男人	男人
+👩	woman	mujer	女人	女人
+👪	family	familia	家庭	家庭
+👫	woman and man holding hands	mujer y hombre de la mano	手拉手的一男一女	一男一女
+👬	men holding hands	hombres de la mano	手拉手的两个男人	兩個男人
+👭	women holding hands	mujeres de la mano	手拉手的两个女人	兩個女人
+👮	police officer	agente de policía	警察	警察
+👯	people with bunny ears	personas con orejas de conejo	戴兔耳朵的人	兔女郎
+👰	person with veil	persona con velo	戴头纱的人	披著頭紗的人
+👱	person: blond hair	persona adulta rubia	金色头发的人	金髮人
+👲	person with skullcap	persona con gorro chino	戴瓜皮帽的人	戴瓜皮帽的人
+👳	person wearing turban	persona con turbante	戴头巾的人	戴頭巾的人
+👴	old man	anciano	老爷爷	老爺爺
+👵	old woman	anciana	老奶奶	老奶奶
+👶	baby	bebé	小宝贝	小寶寶
+👷	construction worker	profesional de la construcción	建筑工人	建築工人
+👸	princess	princesa	公主	公主
+👹	ogre	demonio japonés oni	食人魔	魔鬼
+👺	goblin	demonio japonés tengu	小妖精	天狗
+👻	ghost	fantasma	鬼	鬼
+👼	baby angel	bebé ángel	小天使	天使
+👽	alien	alienígena	外星人	外星人
+👾	alien monster	monstruo alienígena	外星怪物	怪物
+👿	angry face with horns	cara enfadada con cuernos	生气的恶魔	惡魔
+💀	skull	calavera	头骨	骷髏頭
+💁	person tipping hand	persona de mostrador de información	前台	服務台人員
+💂	guard	guardia	卫兵	衛兵
+💃	woman dancing	mujer bailando	跳舞的女人	舞者
+💄	lipstick	pintalabios	唇膏	口紅
+💅	nail polish	pintarse las uñas	涂指甲油	指甲油
+💆	person getting massage	persona recibiendo masaje	按摩	按摩
+💇	person getting haircut	persona cortándose el pelo	理发	理髮
+💈	barber pole	poste de barbero	理发店	理髮店
+💉	syringe	jeringuilla	注射器	針筒
+💊	pill	píldora	药丸	藥丸
+💋	kiss mark	marca de beso	唇印	唇印
+💌	love letter	carta de amor	情书	情書
+💍	ring	anillo	戒指	戒指
+💎	gem stone	piedra preciosa	宝石	鑽石
+💏	kiss	beso	亲吻	親
+💐	bouquet	ramo de flores	花束	花束
+💑	couple with heart	pareja enamorada	情侣	相愛
+💒	wedding	iglesia celebrando boda	婚礼	婚禮
+💓	beating heart	corazón latiendo	心跳	心跳
+💔	broken heart	corazón roto	心碎	心碎
+💕	two hearts	dos corazones	两颗心	心心相印
+💖	sparkling heart	corazón brillante	闪亮的心	開心
+💗	growing heart	corazón creciente	搏动的心	心動
+💘	heart with arrow	corazón con flecha	心中箭了	丘比特
+💙	blue heart	corazón azul	蓝心	藍心
+💚	green heart	corazón verde	绿心	綠心
+💛	yellow heart	corazón amarillo	黄心	黃心
+💜	purple heart	corazón morado	紫心	紫心
+💝	heart with ribbon	corazón con lazo	系有缎带的心	愛的禮物
+💞	revolving hearts	corazones giratorios	舞动的心	心之舞
+💟	heart decoration	adorno de corazón	心型装饰	心在框框裡
+💠	diamond with a dot	rombo con pétalo	带圆点的菱形	菱形加圓點
+💡	light bulb	bombilla	灯泡	燈泡
+💢	anger symbol	símbolo de enfado	怒	怒
+💣	bomb	bomba	炸弹	炸彈
+💤	ZZZ	símbolo de sueño	睡着	睡著
+💥	collision	colisión	爆炸	碰撞
+💦	sweat droplets	gotas de sudor	汗滴	出汗
+💧	droplet	gota	水滴	水滴
+💨	dashing away	salir corriendo	尾气	揚塵而去
+💩	pile of poo	caca con ojos	大便	大便
+💪	flexed biceps	bíceps flexionado	肌肉	肌肉
+💫	dizzy	símbolo de mareo	头晕	暈頭轉向
+💬	speech balloon	bocadillo de diálogo	话语气泡	對話框
+💭	thought balloon	bocadillo de pensamiento	内心活动气泡	心聲對話框
+💮	white flower	flor blanca	白花	白花
+💯	hundred points	cien puntos	一百分	滿分
+💰	money bag	bolsa de dinero	钱袋	錢袋
+💱	currency exchange	cambio de divisas	货币兑换	貨幣兌換
+💲	heavy dollar sign	símbolo de dólar	粗美元符号	貨幣符號
+💳	credit card	tarjeta de crédito	信用卡	信用卡
+💴	yen banknote	billete de yen	日元	日幣
+💵	dollar banknote	billete de dólar	美元	美金
+💶	euro banknote	billete de euro	欧元	歐元
+💷	pound banknote	billete de libra	英镑	英鎊
+💸	money with wings	billete con alas	长翅膀的钱	錢飛了
+💹	chart increasing with yen	mercado al alza	趋势向上且带有日元符号的图表	貨幣升值
+💺	seat	asiento de transporte	座位	座位
+💻	laptop	ordenador portátil	笔记本电脑	筆電
+💼	briefcase	maletín	公文包	公事包
+💽	computer disk	minidisc	电脑光盘	迷你光碟
+💾	floppy disk	disquete	软盘	磁碟片
+💿	optical disk	disco óptico	光盘	光碟
+📀	dvd	disco DVD	DVD	DVD
+📁	file folder	carpeta de archivos	文件夹	資料夾
+📂	open file folder	carpeta de archivos abierta	打开的文件夹	打開資料夾
+📃	page with curl	página doblada	带卷边的页面	文件檔
+📄	page facing up	página hacia arriba	文件	文件
+📅	calendar	calendario	日历	行事曆
+📆	tear-off calendar	calendario recortable	手撕日历	日曆
+📇	card index	organizador de fichas	卡片索引	索引卡
+📈	chart increasing	gráfica de evolución ascendente	趋势向上的图表	漲
+📉	chart decreasing	gráfica de evolución descendente	趋势向下的图表	跌
+📊	bar chart	gráfico de barras	条形图	圖表
+📋	clipboard	portapapeles	剪贴板	寫字夾板
+📌	pushpin	chincheta	图钉	圖釘
+📍	round pushpin	chincheta redonda	圆图钉	圓圖釘
+📎	paperclip	clip	回形针	迴紋針
+📏	straight ruler	regla	直尺	直尺
+📐	triangular ruler	escuadra	三角尺	三角尺
+📑	bookmark tabs	marcadores	标签页	頁籤
+📒	ledger	libro de contabilidad	账本	帳本
+📓	notebook	cuaderno	笔记本	筆記本
+📔	notebook with decorative cover	cuaderno con tapa decorativa	精装笔记本	彩色封面的筆記本
+📕	closed book	libro cerrado	合上的书本	合起來的書本
+📖	open book	libro abierto	打开的书本	打開來的書本
+📗	green book	libro verde	绿色书本	綠色的書本
+📘	blue book	libro azul	蓝色书本	藍色的書本
+📙	orange book	libro naranja	橙色书本	橘色的書本
+📚	books	libros	书	書本
+📛	name badge	etiqueta identificativa	姓名牌	名牌
+📜	scroll	pergamino	卷轴	捲軸
+📝	memo	cuaderno de notas	备忘录	備忘錄
+📞	telephone receiver	auricular de teléfono	电话听筒	聽筒
+📟	pager	busca	寻呼机	呼叫器
+📠	fax machine	máquina de fax	传真机	傳真機
+📡	satellite antenna	antena de satélite	卫星天线	衛星天線
+📢	loudspeaker	altavoz de mano	喇叭	大聲公
+📣	megaphone	megáfono	扩音器	擴音器
+📤	outbox tray	bandeja de salida	发件箱	寄件匣
+📥	inbox tray	bandeja de entrada	收件箱	收件匣
+📦	package	paquete	包裹	包裹
+📧	e-mail	correo electrónico	电子邮件	電子郵件
+📨	incoming envelope	sobre entrante	来信	收到郵件
+📩	envelope with arrow	sobre con flecha	收邮件	寄出郵件
+📪	closed mailbox with lowered flag	buzón cerrado con la bandera bajada	无待收信件	無待收郵件
+📫	closed mailbox with raised flag	buzón cerrado con la bandera levantada	有待收信件	有待收郵件
+📬	open mailbox with raised flag	buzón abierto con la bandera levantada	有新信件	有新郵件
+📭	open mailbox with lowered flag	buzón abierto con la bandera bajada	无新信件	沒有新郵件
+📮	postbox	buzón	邮筒	信箱
+📯	postal horn	corneta de posta	邮号	郵件通知
+📰	newspaper	periódico	报纸	報紙
+📱	mobile phone	teléfono móvil	手机	手機
+📲	mobile phone with arrow	móvil con una flecha	带有箭头的手机	接電話
+📳	vibration mode	modo vibración	振动模式	震動模式
+📴	mobile phone off	teléfono móvil apagado	手机关机	手機關機
+📵	no mobile phones	prohibido el uso de móviles	禁止使用手机	禁用手機
+📶	antenna bars	barras de cobertura	信号强度条	訊號強弱
+📷	camera	cámara de fotos	相机	相機
+📸	camera with flash	cámara con flash	开闪光灯的相机	開閃光燈
+📹	video camera	videocámara	摄像机	攝影機
+📺	television	televisión	电视机	電視
+📻	radio	radio	收音机	收音機
+📼	videocassette	cinta de vídeo	录像带	錄影帶
+📽️	film projector	proyector de cine	电影放映机	電影放映機
+📿	prayer beads	rosario	念珠	項鍊
+🔀	shuffle tracks button	reproducción aleatoria	随机播放音轨按钮	隨機播放
+🔁	repeat button	repetir	重复按钮	重複播放
+🔂	repeat single button	repetir una vez	重复一次按钮	重複目前單曲
+🔃	clockwise vertical arrows	flechas verticales en sentido horario	顺时针垂直箭头	順時針方向
+🔄	counterclockwise arrows button	flechas en sentido antihorario	逆时针箭头按钮	逆時針
+🔅	dim button	brillo bajo	低亮度按钮	低亮度
+🔆	bright button	brillo alto	高亮度按钮	高亮度
+🔇	muted speaker	altavoz silenciado	已静音的扬声器	關掉喇叭
+🔈	speaker low volume	altavoz a volumen bajo	低音量的扬声器	喇叭
+🔉	speaker medium volume	altavoz a volumen medio	中等音量的扬声器	低音量
+🔊	speaker high volume	altavoz a volumen alto	高音量的扬声器	高音量
+🔋	battery	pila	电池	電池
+🔌	electric plug	enchufe eléctrico	电源插头	插頭
+🔍	magnifying glass tilted left	lupa orientada hacia la izquierda	左斜的放大镜	向左的放大鏡
+🔎	magnifying glass tilted right	lupa orientada hacia la derecha	右斜的放大镜	放大鏡
+🔏	locked with pen	candado con pluma estilográfica	墨水笔和锁	鋼筆和鎖
+🔐	locked with key	candado cerrado y llave	钥匙和锁	鑰匙和鎖
+🔑	key	llave	钥匙	鑰匙
+🔒	locked	candado cerrado	合上的锁	上鎖
+🔓	unlocked	candado abierto	打开的锁	開鎖
+🔔	bell	campana	铃铛	鈴鐺
+🔕	bell with slash	campana con signo de cancelación	禁止响铃	靜音
+🔖	bookmark	marcapáginas	书签	書籤
+🔗	link	eslabón	链接	連結
+🔘	radio button	botón de opción	单选按钮	按鈕
+🔙	BACK arrow	flecha BACK	返回箭头	返回
+🔚	END arrow	flecha END	结束箭头	結束
+🔛	ON! arrow	flecha ON!	ON! 箭头	ON
+🔜	SOON arrow	flecha SOON	SOON 箭头	馬上
+🔝	TOP arrow	flecha TOP	置顶	置頂
+🔞	no one under eighteen	prohibido para menos de 18 años	18禁	未成年人不宜
+🔠	input latin uppercase	letras latinas mayúsculas	输入大写拉丁字母	大寫字母鍵
+🔡	input latin lowercase	letras latinas minúsculas	输入小写拉丁字母	小寫字母鍵
+🔢	input numbers	números	输入数字	數字鍵
+🔣	input symbols	símbolos	输入符号	符號鍵
+🔤	input latin letters	alfabeto latino	输入拉丁字母	拉丁字母鍵
+🔥	fire	fuego	火焰	火
+🔦	flashlight	linterna	手电筒	手電筒
+🔧	wrench	llave inglesa	扳手	扳手
+🔨	hammer	martillo	锤子	鎚子
+🔩	nut and bolt	tornillo y tuerca	螺母与螺栓	螺絲
+🔪	kitchen knife	cuchillo de cocina	菜刀	菜刀
+🔫	water pistol	pistola de agua	水枪	水槍
+🔬	microscope	microscopio	显微镜	顯微鏡
+🔭	telescope	telescopio	望远镜	望遠鏡
+🔮	crystal ball	bola de cristal	水晶球	水晶球
+🔯	dotted six-pointed star	estrella de seis puntas	带中间点的六芒星	六芒星加圓點
+🔰	Japanese symbol for beginner	símbolo japonés para principiante	日本新手驾驶标志	日本初學者符號
+🔱	trident emblem	emblema de tridente	三叉戟徽章	三叉戟
+🔲	black square button	botón cuadrado con borde negro	黑色方形按钮	黑色方按鈕
+🔳	white square button	botón cuadrado con borde blanco	白色方形按钮	白色方按鈕
+🔴	red circle	círculo rojo	红色圆	大紅色圓形
+🔵	blue circle	círculo azul	蓝色圆	大藍色圓形
+🔶	large orange diamond	rombo naranja grande	橙色大菱形	大橙色菱形
+🔷	large blue diamond	rombo azul grande	蓝色大菱形	大藍色菱形
+🔸	small orange diamond	rombo naranja pequeño	橙色小菱形	小橙色菱形
+🔹	small blue diamond	rombo azul pequeño	蓝色小菱形	小藍色菱形
+🔺	red triangle pointed up	triángulo rojo hacia arriba	红色正三角	向上紅色三角
+🔻	red triangle pointed down	triángulo rojo hacia abajo	红色倒三角	向下紅色三角
+🔼	upwards button	triángulo hacia arriba	向上三角形按钮	向上
+🔽	downwards button	triángulo hacia abajo	向下三角形按钮	向下
+🕉️	om	om	奥姆	唵
+🕊️	dove	paloma	鸽	飛鳥
+🕋	kaaba	Kaaba	克尔白	天房
+🕌	mosque	mezquita	清真寺	清真寺
+🕍	synagogue	sinagoga	犹太教堂	猶太教堂
+🕎	menorah	menorá	烛台	猶太燭台
+🕐	one o’clock	1 en punto	一点	一點
+🕑	two o’clock	2 en punto	两点	兩點
+🕒	three o’clock	3 en punto	三点	三點
+🕓	four o’clock	4 en punto	四点	四點
+🕔	five o’clock	5 en punto	五点	五點
+🕕	six o’clock	6 en punto	六点	六點
+🕖	seven o’clock	7 en punto	七点	七點
+🕗	eight o’clock	8 en punto	八点	八點
+🕘	nine o’clock	9 en punto	九点	九點
+🕙	ten o’clock	10 en punto	十点	十點
+🕚	eleven o’clock	11 en punto	十一点	十一點
+🕛	twelve o’clock	12 en punto	十二点	十二點
+🕜	one-thirty	una y media	一点半	一點半
+🕝	two-thirty	dos y media	两点半	兩點半
+🕞	three-thirty	tres y media	三点半	三點半
+🕟	four-thirty	cuatro y media	四点半	四點半
+🕠	five-thirty	cinco y media	五点半	五點半
+🕡	six-thirty	seis y media	六点半	六點半
+🕢	seven-thirty	siete y media	七点半	七點半
+🕣	eight-thirty	ocho y media	八点半	八點半
+🕤	nine-thirty	nueve y media	九点半	九點半
+🕥	ten-thirty	diez y media	十点半	十點半
+🕦	eleven-thirty	once y media	十一点半	十一點半
+🕧	twelve-thirty	doce y media	十二点半	十二點半
+🕯️	candle	vela	蜡烛	蠟燭
+🕰️	mantelpiece clock	reloj de sobremesa	座钟	座鐘
+🕳️	hole	agujero	洞	洞
+🕴️	person in suit levitating	persona trajeada levitando	西装革履的人	穿西裝的人
+🕵️	detective	detective	侦探	偵探
+🕶️	sunglasses	gafas de sol	墨镜	太陽眼鏡
+🕷️	spider	araña	蜘蛛	蜘蛛
+🕸️	spider web	tela de araña	蜘蛛网	蜘蛛網
+🕹️	joystick	joystick	游戏操控杆	搖桿
+🕺	man dancing	hombre bailando	跳舞的男人	男人跳著舞
+🖇️	linked paperclips	clips unidos	连起来的两个回形针	相連的回紋針
+🖊️	pen	bolígrafo	笔	筆
+🖋️	fountain pen	estilográfica	钢笔	鋼筆
+🖌️	paintbrush	pincel	画笔	畫筆
+🖍️	crayon	lápiz de cera	蜡笔	蠟筆
+🖐️	hand with fingers splayed	mano abierta	手掌	停止
+🖕	middle finger	dedo corazón hacia arriba	竖中指	中指
+🖖	vulcan salute	saludo vulcano	瓦肯举手礼	你好
+🖤	black heart	corazón negro	黑心	黑心
+🖥️	desktop computer	ordenador de sobremesa	台式电脑	電腦
+🖨️	printer	impresora	打印机	印表機
+🖱️	computer mouse	ratón de ordenador	电脑鼠标	滑鼠
+🖲️	trackball	bola de desplazamiento	轨迹球	軌跡球
+🖼️	framed picture	cuadro enmarcado	带框的画	裱框畫
+🗂️	card index dividers	separador de fichas	索引分隔文件夹	索引隔板
+🗃️	card file box	archivador de tarjetas	卡片盒	卡片目錄盒
+🗄️	file cabinet	archivador	文件柜	檔案櫃
+🗑️	wastebasket	papelera	垃圾桶	廢紙簍
+🗒️	spiral notepad	bloc de notas de espiral	线圈本	線圈筆記本
+🗓️	spiral calendar	calendario de espiral	线圈日历	線圈日曆
+🗜️	clamp	tornillo de banco	夹钳	壓縮機
+🗝️	old key	llave antigua	老式钥匙	老鑰匙
+🗞️	rolled-up newspaper	periódico enrollado	报纸卷	捲好的報紙
+🗡️	dagger	puñal	匕首	匕首
+🗣️	speaking head	cabeza parlante	说话	說話的人影
+🗨️	left speech bubble	bocadillo de diálogo por la izquierda	朝左的话语气泡	黑色對話框
+🗯️	right anger bubble	bocadillo de enfado por la derecha	愤怒话语气泡	爆炸對話框
+🗳️	ballot box with ballot	urna con papeleta	投票箱	投票箱
+🗺️	world map	mapa mundial	世界地图	世界地圖
+🗻	mount fuji	monte Fuji	富士山	富士山
+🗼	Tokyo tower	Torre de Tokio	东京塔	東京鐵塔
+🗽	Statue of Liberty	Estatua de la Libertad	自由女神像	自由女神
+🗾	map of Japan	mapa de Japón	日本地图	日本
+🗿	moai	estatua moái	摩埃	復活節島
+😀	grinning face	cara sonriendo	嘿嘿	笑臉
+😁	beaming face with smiling eyes	cara radiante con ojos sonrientes	嘻嘻	嘻嘻
+😂	face with tears of joy	cara llorando de risa	笑哭了	感動
+😃	grinning face with big eyes	cara sonriendo con ojos grandes	哈哈	大笑
+😄	grinning face with smiling eyes	cara sonriendo con ojos sonrientes	大笑	呵呵
+😅	grinning face with sweat	cara sonriendo con sudor frío	苦笑	汗
+😆	grinning squinting face	cara sonriendo con los ojos cerrados	斜眼笑	狂笑
+😇	smiling face with halo	cara sonriendo con aureola	微笑天使	天使笑臉
+😈	smiling face with horns	cara sonriendo con cuernos	恶魔微笑	惡魔的笑
+😉	winking face	cara guiñando el ojo	眨眼	眨眼
+😊	smiling face with smiling eyes	cara feliz con ojos sonrientes	羞涩微笑	微笑
+😋	face savoring food	cara saboreando comida	好吃	口水
+😌	relieved face	cara de alivio	松了口气	鬆了口氣
+😍	smiling face with heart-eyes	cara sonriendo con ojos de corazón	花痴	花痴
+😎	smiling face with sunglasses	cara sonriendo con gafas de sol	墨镜笑脸	墨鏡
+😏	smirking face	cara sonriendo con superioridad	得意	冷笑
+😐	neutral face	cara neutral	冷漠	無語
+😑	expressionless face	cara sin expresión	无语	面無表情
+😒	unamused face	cara de desaprobación	不高兴	不高興
+😓	downcast face with sweat	cara con sudor frío	汗	冷汗
+😔	pensive face	cara desanimada	沉思	沉思
+😕	confused face	cara de confusión	困扰	困擾
+😖	confounded face	cara de frustración	困惑	困惑
+😗	kissing face	cara besando	亲亲	親親
+😘	face blowing a kiss	cara lanzando un beso	飞吻	親親飛吻
+😙	kissing face with smiling eyes	cara besando con ojos sonrientes	微笑亲亲	笑臉親親
+😚	kissing face with closed eyes	cara besando con los ojos cerrados	羞涩亲亲	瞇眼親親
+😛	face with tongue	cara sacando la lengua	吐舌	嘿嘿
+😜	winking face with tongue	cara sacando la lengua y guiñando un ojo	眨眼吐舌	吐舌頭
+😝	squinting face with tongue	cara con ojos cerrados y lengua fuera	眯眼吐舌	眨眼吐舌頭
+😞	disappointed face	cara decepcionada	失望	失望
+😟	worried face	cara preocupada	担心	擔心
+😠	angry face	cara enfadada	生气	不爽
+😡	enraged face	cara cabreada	怒火中烧	生氣
+😢	crying face	cara llorando	哭	淚
+😣	persevering face	cara desesperada	痛苦	痛苦
+😤	face with steam from nose	cara resoplando	傲慢	傲慢
+😥	sad but relieved face	cara triste pero aliviada	失望但如释重负	流汗
+😦	frowning face with open mouth	cara con el ceño fruncido y la boca abierta	啊	啊
+😧	anguished face	cara angustiada	极度痛苦	痛
+😨	fearful face	cara asustada	害怕	可怕
+😩	weary face	cara agotada	累死了	唉!
+😪	sleepy face	cara de sueño	困	睏
+😫	tired face	cara cansada	累	累
+😬	grimacing face	cara haciendo una mueca	龇牙咧嘴	咬牙
+😭	loudly crying face	cara llorando fuerte	放声大哭	哭
+😮	face with open mouth	cara con la boca abierta	吃惊	驚訝
+😯	hushed face	cara estupefacta	缄默	哦
+😰	anxious face with sweat	cara con ansiedad y sudor	冷汗	冒汗
+😱	face screaming in fear	cara gritando de miedo	吓死了	嚇死了
+😲	astonished face	cara asombrada	震惊	震驚
+😳	flushed face	cara sonrojada	脸红	愛慕
+😴	sleeping face	cara durmiendo	睡着了	睡著了
+😵	face with crossed-out eyes	cara mareada	晕头转向	頭暈目眩
+😶	face without mouth	cara sin boca	沉默	沉默
+😷	face with medical mask	cara con mascarilla médica	感冒	口罩
+😸	grinning cat with smiling eyes	gato sonriendo con ojos sonrientes	微笑的猫	微笑的貓臉
+😹	cat with tears of joy	gato llorando de risa	笑出眼泪的猫	感動的貓臉
+😺	grinning cat	gato sonriendo	大笑的猫	哈哈
+😻	smiling cat with heart-eyes	gato sonriendo con ojos de corazón	花痴的猫	花痴的貓臉
+😼	cat with wry smile	gato haciendo una mueca	奸笑的猫	微笑貓臉
+😽	kissing cat	gato besando	亲亲猫	親親的貓臉
+😾	pouting cat	gato enfadado	生气的猫	生氣的貓臉
+😿	crying cat	gato llorando	哭泣的猫	哭的貓臉
+🙀	weary cat	gato asustado	疲倦的猫	累的貓臉
+🙁	slightly frowning face	cara con el ceño ligeramente fruncido	微微不满	不開心
+🙂	slightly smiling face	cara sonriendo ligeramente	呵呵	呆呆笑
+🙃	upside-down face	cara al revés	倒脸	顛倒臉
+🙄	face with rolling eyes	cara con ojos en blanco	翻白眼	翻白眼
+🙅	person gesturing NO	persona haciendo el gesto de "no"	禁止手势	不行
+🙆	person gesturing OK	persona haciendo el gesto de "de acuerdo"	OK手势	可以
+🙇	person bowing	persona haciendo una reverencia	鞠躬	鞠躬
+🙈	see-no-evil monkey	mono con los ojos tapados	非礼勿视	非禮勿視
+🙉	hear-no-evil monkey	mono con los oídos tapados	非礼勿听	非禮勿聽
+🙊	speak-no-evil monkey	mono con la boca tapada	非礼勿言	非禮勿言
+🙋	person raising hand	persona con la mano levantada	举手	嗨
+🙌	raising hands	manos levantadas celebrando	举双手	歡呼
+🙍	person frowning	persona frunciendo el ceño	皱眉	皺眉
+🙎	person pouting	persona haciendo pucheros	撅嘴	生氣的人
+🙏	folded hands	manos en oración	双手合十	感恩
+🚀	rocket	cohete	火箭	火箭
+🚁	helicopter	helicóptero	直升机	直升機
+🚂	locomotive	locomotora de vapor	蒸汽火车	蒸汽火車
+🚃	railway car	vagón	轨道车	有軌電車
+🚄	high-speed train	tren de alta velocidad	高速列车	高鐵
+🚅	bullet train	tren bala	子弹头高速列车	高鐡車頭
+🚆	train	tren	火车	火車
+🚇	metro	metro	地铁	地鐵
+🚈	light rail	tren ligero	轻轨	輕軌
+🚉	station	estación de tren	车站	車站
+🚊	tram	tranvía	路面电车	路面電車
+🚋	tram car	vagón de tranvía	有轨电车	電纜車
+🚌	bus	autobús	公交车	公車
+🚍	oncoming bus	autobús próximo	迎面驶来的公交车	公共汽車
+🚎	trolleybus	trolebús	无轨电车	無軌電車
+🚏	bus stop	parada de autobús	公交车站	公車站
+🚐	minibus	minibús	小巴	小型巴士
+🚑	ambulance	ambulancia	救护车	救護車
+🚒	fire engine	coche de bomberos	消防车	消防車
+🚓	police car	coche de policía	警车	警車
+🚔	oncoming police car	coche de policía próximo	迎面驶来的警车	警察車
+🚕	taxi	taxi	出租车	計程車
+🚖	oncoming taxi	taxi próximo	迎面驶来的出租车	小黃
+🚗	automobile	coche	汽车	汽車
+🚘	oncoming automobile	coche próximo	迎面驶来的汽车	轎車
+🚙	sport utility vehicle	vehículo deportivo utilitario	运动型多用途车	休旅車
+🚚	delivery truck	camión de reparto	货车	貨車
+🚛	articulated lorry	camión articulado	铰接式货车	卡車
+🚜	tractor	tractor	拖拉机	拖弋機
+🚝	monorail	monorraíl	单轨	單軌
+🚞	mountain railway	ferrocarril de montaña	山区铁路	山區鐵路
+🚟	suspension railway	ferrocarril de suspensión	空轨	懸索鐵路
+🚠	mountain cableway	teleférico de montaña	缆车	纜車
+🚡	aerial tramway	teleférico	索道	空中纜車
+🚢	ship	barco	船	船
+🚣	person rowing boat	persona remando en un bote	划艇	划艇
+🚤	speedboat	lancha motora	快艇	快艇
+🚥	horizontal traffic light	semáforo horizontal	横向的红绿灯	紅綠燈
+🚦	vertical traffic light	semáforo	纵向的红绿灯	直式紅綠燈
+🚧	construction	obras	施工	施工
+🚨	police car light	luces de policía	警车灯	警車燈
+🚩	triangular flag	bandera triangular	三角旗	三角旗
+🚪	door	puerta	门	門
+🚫	prohibited	prohibido	禁止	禁止通行
+🚬	cigarette	cigarrillo	香烟	吸煙
+🚭	no smoking	prohibido fumar	禁止吸烟	禁止吸煙
+🚮	litter in bin sign	señal de usar papelera	倒垃圾	垃圾桶
+🚯	no littering	prohibido tirar basura	禁止乱扔垃圾	禁止亂丟垃圾
+🚰	potable water	agua potable	饮用水	飲用水
+🚱	non-potable water	agua no potable	非饮用水	非飲用水
+🚲	bicycle	bicicleta	自行车	自行車
+🚳	no bicycles	bicicletas prohibidas	禁止自行车	禁行自行車
+🚴	person biking	persona en bicicleta	骑自行车	騎自行車
+🚵	person mountain biking	persona en bicicleta de montaña	骑山地车	騎登山車
+🚶	person walking	persona caminando	行人	行人
+🚷	no pedestrians	prohibido el paso de peatones	禁止行人通行	禁止行人通行
+🚸	children crossing	niños cruzando	儿童过街	小心兒童
+🚹	men’s room	aseo para hombres	男厕	男廁
+🚺	women’s room	señal de aseo para mujeres	女厕	女廁
+🚻	restroom	señal de aseos	卫生间	洗手間
+🚼	baby symbol	señal de bebé	宝宝	寶寶
+🚽	toilet	inodoro	马桶	馬桶
+🚾	water closet	aseos	厕所	廁所
+🚿	shower	ducha	淋浴	淋浴
+🛀	person taking bath	persona en la bañera	洗澡的人	盆浴
+🛁	bathtub	bañera	浴缸	澡盆
+🛂	passport control	control de pasaportes	护照检查	護照查驗
+🛃	customs	aduana	海关	海關
+🛄	baggage claim	recogida de equipajes	提取行李	提取行李
+🛅	left luggage	consigna	寄存行李	寄存行李
+🛋️	couch and lamp	sofá y lámpara	沙发和灯	沙發和立燈
+🛌	person in bed	persona en la cama	躺在床上的人	睡覺
+🛍️	shopping bags	bolsas de compras	购物袋	紙袋
+🛎️	bellhop bell	timbre de hotel	服务铃	服務鈴
+🛏️	bed	cama	床	床
+🛐	place of worship	lugar de culto	宗教场所	祈禱
+🛑	stop sign	señal de stop	停止标志	停止標誌
+🛒	shopping cart	carrito de la compra	购物车	購物車
+🛕	hindu temple	templo hindú	印度寺庙	印度廟
+🛖	hut	cabaña	小屋	小屋
+🛗	elevator	ascensor	电梯	電梯
+🛘	landslide	desprendimiento	山体滑坡	山崩
+🛙	lighthouse	faro	灯塔	燈塔
+🛜	wireless	wifi	无线	無線
+🛝	playground slide	tobogán	游乐场滑梯	溜滑梯
+🛞	wheel	rueda	车轮	輪子
+🛟	ring buoy	salvavidas	救生圈	救生圈
+🛠️	hammer and wrench	martillo y llave inglesa	锤子与扳手	鎚子和扳手
+🛡️	shield	escudo	盾牌	盾牌
+🛢️	oil drum	barril de petróleo	石油桶	油桶
+🛣️	motorway	autopista	高速公路	高速公路
+🛤️	railway track	vía de tren	铁轨	鐵軌
+🛥️	motor boat	barco a motor	摩托艇	汽艇
+🛩️	small airplane	avioneta	小型飞机	小飛機
+🛫	airplane departure	avión despegando	航班起飞	飛機起飛
+🛬	airplane arrival	avión aterrizando	航班降落	飛機著陸
+🛰️	satellite	satélite	卫星	衛星
+🛳️	passenger ship	barco de pasajeros	客轮	客船
+🛴	kick scooter	patinete	滑板车	滑板車
+🛵	motor scooter	scooter	小型摩托车	摩托車
+🛶	canoe	canoa	独木舟	獨木舟
+🛷	sled	trineo	雪橇	雪橇
+🛸	flying saucer	platillo volante	飞碟	飛碟
+🛹	skateboard	monopatín	滑板	滑板
+🛺	auto rickshaw	mototaxi	三轮摩托车	嘟嘟車
+🛻	pickup truck	camioneta	敞蓬小型载货卡车	皮卡車
+🛼	roller skate	patines	四轮滑冰鞋	輪式溜冰鞋
+🟠	orange circle	círculo naranja	橙色圆	橘色圓形
+🟡	yellow circle	círculo amarillo	黄色圆	黃色圓形
+🟢	green circle	círculo verde	绿色圆	綠色圓形
+🟣	purple circle	círculo morado	紫色圆	紫色圓形
+🟤	brown circle	círculo marrón	棕色圆	褐色圓形
+🟥	red square	cuadrado rojo	红色方块	紅色方形
+🟦	blue square	cuadrado azul	蓝色方块	藍色方形
+🟧	orange square	cuadrado naranja	橙色方块	橘色方形
+🟨	yellow square	cuadrado amarillo	黄色方块	黃色方形
+🟩	green square	cuadrado verde	绿色方块	綠色方形
+🟪	purple square	cuadrado morado	紫色方块	紫色方形
+🟫	brown square	cuadrado marrón	棕色方块	褐色方形
+🟰	heavy equals sign	signo igual grueso	粗等号	粗體等號
+🤌	pinched fingers	dedos juntos apuntando hacia arriba	捏手指	捏手指
+🤍	white heart	corazón blanco	白心	白心
+🤎	brown heart	corazón marrón	棕心	褐心
+🤏	pinching hand	mano pellizcando	捏合的手势	捏
+🤐	zipper-mouth face	cara con la boca cerrada con cremallera	闭嘴	閉嘴
+🤑	money-mouth face	cara con lengua de dinero	发财	發財
+🤒	face with thermometer	cara con termómetro	发烧	含溫度計
+🤓	nerd face	cara de empollón	书呆子脸	搞怪
+🤔	thinking face	cara pensativa	想一想	思考
+🤕	face with head-bandage	cara con la cabeza vendada	受伤	包繃帶
+🤖	robot	robot	机器人	機器人
+🤗	smiling face with open hands	cara con manos abrazando	抱抱	抱抱
+🤘	sign of the horns	mano haciendo el signo de cuernos	摇滚	ROCK
+🤙	call me hand	mano haciendo el gesto de llamar	给我打电话	打給我
+🤚	raised back of hand	dorso de la mano	立起的手背	豎起手掌
+🤛	left-facing fist	puño hacia la izquierda	朝左的拳头	握右拳
+🤜	right-facing fist	puño hacia la derecha	朝右的拳头	握左拳
+🤝	handshake	apretón de manos	握手	握手
+🤞	crossed fingers	dedos cruzados	交叉的手指	祝好運
+🤟	love-you gesture	gesto de te quiero	爱你的手势	愛你手勢
+🤠	cowboy hat face	cara con sombrero de vaquero	牛仔帽脸	牛仔
+🤡	clown face	cara de payaso	小丑脸	小丑
+🤢	nauseated face	cara de náuseas	恶心	想吐
+🤣	rolling on the floor laughing	cara revolviéndose de la risa	笑得满地打滚	笑翻了
+🤤	drooling face	cara babeando	流口水	流口水
+🤥	lying face	cara de mentiroso	说谎	鼻子變長了
+🤦	person facepalming	persona con la mano en la frente	捂脸	哦不
+🤧	sneezing face	cara estornudando	打喷嚏	打噴嚏
+🤨	face with raised eyebrow	cara con ceja alzada	挑眉	挑眉驚訝
+🤩	star-struck	cara sonriendo con estrellas	好崇拜哦	眼冒星星
+🤪	zany face	cara de loco	滑稽	發瘋
+🤫	shushing face	cara pidiendo silencio	安静的脸	噓
+🤬	face with symbols on mouth	cara con símbolos en la boca	嘴上有符号的脸	嘴上有符號的表情
+🤭	face with hand over mouth	cara con mano sobre la boca	不说	手蓋住嘴巴
+🤮	face vomiting	cara vomitando	呕吐	狂吐中
+🤯	exploding head	cabeza explotando	爆炸头	一個頭兩個大
+🤰	pregnant woman	mujer embarazada	孕妇	孕婦
+🤱	breast-feeding	lactancia materna	母乳喂养	哺乳
+🤲	palms up together	palmas hacia arriba juntas	掌心向上托起	雙手掌朝上
+🤳	selfie	selfi	自拍	自拍
+🤴	prince	príncipe	王子	王子
+🤵	person in tuxedo	persona con esmoquin	穿燕尾服的人	穿燕尾服的人
+🤶	Mrs. Claus	Mamá Noel	圣诞奶奶	聖誕老奶奶
+🤷	person shrugging	persona encogida de hombros	耸肩	聳肩
+🤸	person cartwheeling	persona haciendo voltereta lateral	侧手翻	側翻
+🤹	person juggling	persona haciendo malabares	抛接杂耍	雜耍
+🤺	person fencing	persona haciendo esgrima	击剑选手	西洋劍
+🤼	people wrestling	personas luchando	摔跤选手	摔角手
+🤽	person playing water polo	persona jugando al waterpolo	水球	水球運動
+🤾	person playing handball	persona jugando al balonmano	手球	手球
+🤿	diving mask	máscara de buceo	潜水面罩	潛水面罩
+🥀	wilted flower	flor marchita	枯萎的花	枯萎花朵
+🥁	drum	tambor	鼓	鼓
+🥂	clinking glasses	copas brindando	碰杯	乾杯
+🥃	tumbler glass	vaso de whisky	平底杯	威士忌杯
+🥄	spoon	cuchara	匙	湯匙
+🥅	goal net	portería	球门	球門
+🥇	1st place medal	medalla de oro	金牌	金牌
+🥈	2nd place medal	medalla de plata	银牌	銀牌
+🥉	3rd place medal	medalla de bronce	铜牌	銅牌
+🥊	boxing glove	guante de boxeo	拳击手套	拳擊手套
+🥋	martial arts uniform	uniforme de artes marciales	练武服	道服
+🥌	curling stone	piedra de curling	冰壶	冰石壺
+🥍	lacrosse	lacrosse	袋棍球	袋棍球
+🥎	softball	pelota de softball	垒球	壘球
+🥏	flying disc	disco volador	飞盘	飛盤
+🥐	croissant	cruasán	羊角面包	可頌
+🥑	avocado	aguacate	鳄梨	酪梨
+🥒	cucumber	pepino	黄瓜	小黃瓜
+🥓	bacon	beicon	培根	培根
+🥔	potato	patata	土豆	馬鈴薯
+🥕	carrot	zanahoria	胡萝卜	胡蘿蔔
+🥖	baguette bread	baguete	法式长棍面包	法國麵包
+🥗	green salad	ensalada	绿色沙拉	生菜沙拉
+🥘	shallow pan of food	paella	装有食物的浅底锅	淺鍋料理
+🥙	stuffed flatbread	pan relleno	夹心饼	薄捲餅
+🥚	egg	huevo	蛋	蛋
+🥛	glass of milk	vaso de leche	一杯奶	一杯牛奶
+🥜	peanuts	cacahuetes	花生	花生
+🥝	kiwi fruit	kiwi	猕猴桃	奇異果
+🥞	pancakes	tortitas	烙饼	鬆餅
+🥟	dumpling	dumpling	饺子	水餃
+🥠	fortune cookie	galleta de la fortuna	幸运饼干	幸運餅乾
+🥡	takeout box	caja para llevar	外卖盒	外帶餐盒
+🥢	chopsticks	palillos	筷子	筷子
+🥣	bowl with spoon	cuenco con cuchara	碗勺	碗和湯匙
+🥤	cup with straw	vaso con pajita	带吸管杯	杯子和吸管
+🥥	coconut	coco	椰子	椰子
+🥦	broccoli	brócoli	西兰花	花椰菜
+🥧	pie	pastel	派	派
+🥨	pretzel	bretzel	椒盐卷饼	蝴蝶餅
+🥩	cut of meat	corte de carne	肉块	肉片
+🥪	sandwich	sándwich	三明治	三明治
+🥫	canned food	comida enlatada	罐头食品	罐頭食品
+🥬	leafy green	verdura de hoja verde	绿叶蔬菜	綠葉蔬菜
+🥭	mango	mango	芒果	芒果
+🥮	moon cake	pastel de luna	月饼	月餅
+🥯	bagel	bagel	面包圈	貝果
+🥰	smiling face with hearts	cara sonriendo con corazones	喜笑颜开	三個愛心的笑臉
+🥱	yawning face	cara de bostezo	打呵欠	呵欠
+🥲	smiling face with tear	cara sonriente con lágrima	含泪的笑脸	微笑帶淚
+🥳	partying face	cara de fiesta	聚会笑脸	慶祝的表情
+🥴	woozy face	cara de grogui	头昏眼花	頭昏眼花
+🥵	hot face	cara con calor	脸发烧	熱臉
+🥶	cold face	cara con frío	冷脸	冷臉
+🥷	ninja	ninja	忍者	忍者
+🥸	disguised face	cara disfrazada	伪装的脸	假扮的臉
+🥹	face holding back tears	cara aguantándose las lágrimas	忍住泪水	強忍淚水的臉
+🥺	pleading face	cara suplicante	恳求的脸	請求的臉
+🥻	sari	sari	纱丽	莎麗服
+🥼	lab coat	bata de laboratorio	白大褂	實驗袍
+🥽	goggles	gafas de protección	护目镜	蛙鏡
+🥾	hiking boot	bota de senderismo	登山鞋	登山靴
+🥿	flat shoe	bailarina	平底鞋	平底鞋
+🦀	crab	cangrejo	蟹	螃蟹
+🦁	lion	león	狮子	獅子
+🦂	scorpion	escorpión	蝎子	蠍子
+🦃	turkey	pavo	火鸡	火雞
+🦄	unicorn	unicornio	独角兽	獨角獸
+🦅	eagle	águila	鹰	老鷹
+🦆	duck	pato	鸭子	鴨子
+🦇	bat	murciélago	蝙蝠	蝙蝠
+🦈	shark	tiburón	鲨鱼	鯊魚
+🦉	owl	búho	猫头鹰	貓頭鷹
+🦊	fox	zorro	狐狸	狐狸
+🦋	butterfly	mariposa	蝴蝶	蝴蝶
+🦌	deer	ciervo	鹿	鹿
+🦍	gorilla	gorila	大猩猩	大猩猩
+🦎	lizard	lagarto	蜥蜴	蜥蜴
+🦏	rhinoceros	rinoceronte	犀牛	犀牛
+🦐	shrimp	gamba	虾	蝦子
+🦑	squid	calamar	乌贼	魷魚
+🦒	giraffe	jirafa	长颈鹿	長頸鹿
+🦓	zebra	cebra	斑马	斑馬
+🦔	hedgehog	erizo	刺猬	刺蝟
+🦕	sauropod	saurópodo	蜥蜴类	蜥腳類恐龍
+🦖	T-Rex	t-rex	霸王龙	暴龍
+🦗	cricket	grillo	蟋蟀	蟋蟀
+🦘	kangaroo	canguro	袋鼠	袋鼠
+🦙	llama	llama	美洲鸵	羊駝
+🦚	peacock	pavo real	孔雀	孔雀
+🦛	hippopotamus	hipopótamo	河马	河馬
+🦜	parrot	loro	鹦鹉	鸚鵡
+🦝	raccoon	mapache	浣熊	浣熊
+🦞	lobster	bogavante	龙虾	龍蝦
+🦟	mosquito	mosquito	蚊子	蚊子
+🦠	microbe	microbio	细菌	微生物
+🦡	badger	tejón	獾	獾
+🦢	swan	cisne	天鹅	天鵝
+🦣	mammoth	mamut	猛犸	毛象
+🦤	dodo	dodo	渡渡鸟	渡渡鳥
+🦥	sloth	perezoso	树懒	樹懶
+🦦	otter	nutria	水獭	水獺
+🦧	orangutan	orangután	红毛猩猩	猩猩
+🦨	skunk	mofeta	臭鼬	臭鼬
+🦩	flamingo	flamenco	火烈鸟	紅鶴
+🦪	oyster	ostra	牡蛎	牡蠣
+🦫	beaver	castor	海狸	海狸
+🦬	bison	bisonte	大野牛	野牛
+🦭	seal	foca	海豹	海豹
+🦮	guide dog	perro guía	导盲犬	導盲犬
+🦯	white cane	bastón	盲杖	導盲手杖
+🦰	red hair	pelo pelirrojo	红发	紅髮
+🦱	curly hair	pelo rizado	卷发	卷髮
+🦲	bald	sin pelo	秃顶	禿頭
+🦳	white hair	pelo blanco	白发	白髮
+🦴	bone	hueso	骨头	骨頭
+🦵	leg	pierna	腿	腿
+🦶	foot	pie	脚	腳
+🦷	tooth	diente	牙齿	牙齒
+🦸	superhero	personaje de superhéroe	超级英雄	超級英雄
+🦹	supervillain	personaje de supervillano	超级大坏蛋	超級反派
+🦺	safety vest	chaleco de seguridad	救生衣	救生衣
+🦻	ear with hearing aid	oreja con audífono	戴助听器的耳朵	戴助聽器的耳朵
+🦼	motorized wheelchair	silla de ruedas eléctrica	电动轮椅	電動輪椅
+🦽	manual wheelchair	silla de ruedas manual	手动轮椅	輪椅
+🦾	mechanical arm	brazo mecánico	机械手臂	機械手臂
+🦿	mechanical leg	pierna mecánica	机械腿	機械腳
+🧀	cheese wedge	cuña de queso	芝士	起士
+🧁	cupcake	magdalena	纸杯蛋糕	杯子蛋糕
+🧂	salt	sal	盐	鹽
+🧃	beverage box	tetrabrik	饮料盒	鋁箔包
+🧄	garlic	ajo	蒜	大蒜
+🧅	onion	cebolla	洋葱	洋蔥
+🧆	falafel	falafel	炸豆丸子	油炸鷹嘴豆餅
+🧇	waffle	gofre	华夫饼	格子鬆餅
+🧈	butter	mantequilla	黄油	奶油
+🧉	mate	mate	马黛茶	瑪黛茶
+🧊	ice	cubito de hielo	冰块	冰塊
+🧋	bubble tea	té de burbujas	珍珠奶茶	珍珠奶茶
+🧌	troll	trol	穴居巨怪	巨人
+🧍	person standing	persona de pie	站立者	站著的人
+🧎	person kneeling	persona de rodillas	下跪者	跪著的人
+🧏	deaf person	persona sorda	失聪者	聽障人士
+🧐	face with monocle	cara con monóculo	带单片眼镜的脸	單片眼鏡
+🧑	person	persona adulta	成人	大人
+🧒	child	infante	儿童	小孩
+🧓	older person	persona mayor	老年人	長者
+🧔	person: beard	persona con barba	有胡子的人	蓄鬍的人
+🧕	woman with headscarf	mujer con hiyab	带头饰的女人	包頭巾的女子
+🧖	person in steamy room	persona en una sauna	蒸房里的人	做蒸氣浴的人
+🧗	person climbing	persona escalando	攀爬的人	攀岩的人
+🧘	person in lotus position	persona en posición de loto	盘腿的人	盤坐
+🧙	mage	persona maga	法师	魔術師
+🧚	fairy	hada	精灵	仙女
+🧛	vampire	vampiro	吸血鬼	吸血鬼
+🧜	merperson	persona sirena	人鱼	人魚
+🧝	elf	elfo	小精灵	小精靈
+🧞	genie	genio	妖怪	精靈
+🧟	zombie	zombi	僵尸	殭屍
+🧠	brain	cerebro	脑	腦
+🧡	orange heart	corazón naranja	橙心	橘心
+🧢	billed cap	gorra con visera	鸭舌帽	鴨舌帽
+🧣	scarf	bufanda	围巾	圍巾
+🧤	gloves	guantes	手套	手套
+🧥	coat	abrigo	外套	外套
+🧦	socks	calcetines	袜子	襪子
+🧧	red envelope	sobre rojo	红包	紅包
+🧨	firecracker	petardo	爆竹	鞭炮
+🧩	puzzle piece	pieza de puzle	拼图	拼圖
+🧪	test tube	tubo de ensayo	试管	試管
+🧫	petri dish	placa de petri	培养皿	培養皿
+🧬	dna	adn	DNA	DNA
+🧭	compass	brújula	指南针	指南針
+🧮	abacus	ábaco	算盘	算盤
+🧯	fire extinguisher	extintor	灭火器	滅火器
+🧰	toolbox	caja de herramientas	工具箱	工具箱
+🧱	brick	ladrillo	砖	磚塊
+🧲	magnet	imán	磁铁	磁鐵
+🧳	luggage	equipaje	行李箱	行李
+🧴	lotion bottle	bote de crema	乳液瓶	乳液瓶
+🧵	thread	hilo	线	線
+🧶	yarn	ovillo	毛线	毛線球
+🧷	safety pin	imperdible	安全别针	安全別針
+🧸	teddy bear	osito de peluche	泰迪熊	泰迪熊
+🧹	broom	escoba	扫帚	掃帚
+🧺	basket	cesta	筐	籃子
+🧻	roll of paper	rollo de papel	卷纸	捲筒衛生紙
+🧼	soap	jabón	皂	肥皂
+🧽	sponge	esponja	海绵	海綿
+🧾	receipt	recibo	收据	收據
+🧿	nazar amulet	ojo turco	纳扎尔护身符	邪眼
+🩰	ballet shoes	zapatillas de ballet	芭蕾舞鞋	芭蕾舞鞋
+🩱	one-piece swimsuit	traje de baño de una pieza	连体泳衣	一件式泳裝
+🩲	briefs	ropa interior	三角裤	泳褲
+🩳	shorts	pantalones cortos	短裤	短泳褲
+🩴	thong sandal	chancla	夹趾凉鞋	人字拖
+🩵	light blue heart	corazón azul claro	浅蓝色的心	淺藍心
+🩶	grey heart	corazón gris	灰心	灰色愛心
+🩷	pink heart	corazón rosa	粉红色的心	粉紅心
+🩸	drop of blood	gota de sangre	血滴	血滴
+🩹	adhesive bandage	tirita	创可贴	OK 繃
+🩺	stethoscope	estetoscopio	听诊器	聽診器
+🩻	x-ray	radiografía	X射线	X 光
+🩼	crutch	muleta	拐杖	拐杖
+🪀	yo-yo	yoyó	悠悠球	溜溜球
+🪁	kite	cometa	风筝	風箏
+🪂	parachute	paracaídas	降落伞	降落傘
+🪃	boomerang	bumerán	回旋镖	迴力鏢
+🪄	magic wand	varita mágica	魔棒	魔杖
+🪅	piñata	piñata	彩罐	皮納塔
+🪆	nesting dolls	muñeca rusa	套娃	俄羅斯娃娃
+🪇	maracas	maracas	沙球	沙鈴
+🪈	flute	flauta	长笛	長笛
+🪉	harp	arpa	竖琴	豎琴
+🪊	trombone	trombón	长号	長號
+🪋	meteor	meteorito	陨石	隕星
+🪌	eraser	goma de borrar	橡皮擦	橡皮擦
+🪍	net with handle	red con mango	抄网	帶柄的網子
+🪎	treasure chest	cofre de tesoro	宝箱	藏寶箱
+🪏	shovel	pala	铲	鏟子
+🪐	ringed planet	planeta con anillos	有环行星	帶行星環的行星
+🪑	chair	silla	椅子	椅子
+🪒	razor	cuchilla de afeitar	剃须刀	剃刀
+🪓	axe	hacha	斧头	斧頭
+🪔	diya lamp	lámpara de aceite	印度油灯	陶碗油燈
+🪕	banjo	banjo	班卓琴	斑鳩琴
+🪖	military helmet	casco militar	军用头盔	頭盔
+🪗	accordion	acordeón	手风琴	手風琴
+🪘	long drum	tamboril	长鼓	長鼓
+🪙	coin	moneda	硬币	硬幣
+🪚	carpentry saw	sierra de carpintería	木工锯	木工鋸
+🪛	screwdriver	destornillador	螺丝刀	螺絲起子
+🪜	ladder	escalera	梯子	梯子
+🪝	hook	gancho	挂钩	鉤子
+🪞	mirror	espejo	镜子	鏡子
+🪟	window	ventana	窗户	窗戶
+🪠	plunger	desatascador	活塞	吸把
+🪡	sewing needle	aguja de coser	缝合针	裁縫針
+🪢	knot	nudo	结	繩結
+🪣	bucket	cubo	桶	水桶
+🪤	mouse trap	trampa de ratones	捕鼠器	捕鼠器
+🪥	toothbrush	cepillo de dientes	牙刷	牙刷
+🪦	headstone	lápida	墓碑	墓石
+🪧	placard	letrero	标语牌	告示牌
+🪨	rock	piedra	岩石	石頭
+🪩	mirror ball	bola de espejos	镜球	鏡面球
+🪪	identification card	carné de identidad	身份证	識別證
+🪫	low battery	batería baja	电池电量不足	電量不足
+🪬	hamsa	hamsa	法蒂玛之手	法蒂瑪之手
+🪭	folding hand fan	abanico abierto	折扇	摺扇
+🪮	hair pick	peineta	发夹	梳子
+🪯	khanda	khanda	坎达	堪達
+🪰	fly	mosca	苍蝇	蒼蠅
+🪱	worm	gusano	蠕虫	蠕蟲
+🪲	beetle	escarabajo	甲虫	甲蟲
+🪳	cockroach	cucaracha	蟑螂	蟑螂
+🪴	potted plant	planta de maceta	盆栽植物	盆景
+🪵	wood	madera	木头	木頭
+🪶	feather	pluma	羽毛	羽毛
+🪷	lotus	loto	莲花	蓮花
+🪸	coral	coral	珊瑚	珊瑚
+🪹	empty nest	nido vacío	空巢	空巢
+🪺	nest with eggs	nido con huevos	有蛋的巢	有蛋的巢
+🪻	hyacinth	campanilla	风信子	風信子
+🪼	jellyfish	medusa	水母	水母
+🪽	wing	ala	翅膀	翅膀
+🪾	leafless tree	árbol sin hojas	无叶树	沒有葉子的樹
+🪿	goose	oca	鹅	鵝
+🫀	anatomical heart	corazón humano	心脏器官	心臟
+🫁	lungs	pulmones	肺	肺
+🫂	people hugging	personas abrazándose	人的拥抱	擁抱的人
+🫃	pregnant man	hombre embarazado	怀孕的男人	懷孕的男人
+🫄	pregnant person	persona embarazada	怀孕的人	懷孕的人
+🫅	person with crown	persona con corona	戴王冠的人	戴皇冠的人
+🫆	fingerprint	huella dactilar	指纹	指紋
+🫈	hairy creature	criatura peluda	毛怪	毛怪
+🫌	monarch butterfly	mariposa monarca	帝王蝶	帝王斑蝶
+🫍	orca	orca	虎鲸	虎鯨
+🫎	moose	alce	驼鹿	麋鹿
+🫏	donkey	burro	驴	驢
+🫐	blueberries	arándanos	蓝莓	藍莓
+🫑	bell pepper	pimiento	灯笼椒	甜椒
+🫒	olive	aceituna	橄榄	橄欖
+🫓	flatbread	pan sin levadura	扁面包	麵餅
+🫔	tamale	tamal	墨西哥粽子	玉米粉蒸肉
+🫕	fondue	fondue	奶酪火锅	涮製菜餚
+🫖	teapot	tetera	茶壶	茶壺
+🫗	pouring liquid	líquido derramándose	倾倒液体	倒出液體
+🫘	beans	alubias	豆	豆子
+🫙	jar	tarro	罐	廣口瓶
+🫚	ginger root	raíz de jengibre	姜	薑
+🫛	pea pod	vaina	豌豆荚	豌豆莢
+🫜	root vegetable	túberculo comestible	根菜	根莖類蔬菜
+🫝	pickle	pepinillo	酸黄瓜	醃黃瓜
+🫟	splatter	salpicadura	泼溅	潑濺
+🫠	melting face	cara derritiéndose	融化	融化的臉
+🫡	saluting face	cara saludando	致敬	敬禮的臉
+🫢	face with open eyes and hand over mouth	cara con ojos abiertos y boca tapada	睁眼捂嘴	張眼摀嘴的臉
+🫣	face with peeking eye	cara tapada con ojo espiando	偷看	一眼偷看的臉
+🫤	face with diagonal mouth	cara con boca diagonal	郁闷	歪嘴的臉
+🫥	dotted line face	cara con línea de puntos	虚线脸	虛線的臉
+🫦	biting lip	labio mordido	咬住嘴唇	咬唇
+🫧	bubbles	burbujas	气泡	泡泡
+🫨	shaking face	cara temblorosa	颤抖	動搖的表情
+🫩	face with bags under eyes	cara con ojeras	有眼袋	臉上有眼袋
+🫪	distorted face	cara deformada	变形的脸	變形的臉
+🫫	cracking face	cara resquebrajándose	裂开	裂開的臉
+🫯	fight cloud	nube de pelea	打斗云团	打鬥的雲
+🫰	hand with index finger and thumb crossed	mano con dedo índice y pulgar cruzados	食指与拇指交叉的手	食指和拇指交叉的手
+🫱	rightwards hand	mano hacia la derecha	向右的手	向右的手
+🫲	leftwards hand	mano hacia la izquierda	向左的手	向左的手
+🫳	palm down hand	mano con la palma hacia abajo	掌心向下的手	手掌向下
+🫴	palm up hand	mano con la palma hacia arriba	掌心向上的手	手掌向上
+🫵	index pointing at the viewer	dedo índice apuntándote a ti	指向观察者的食指	食指朝向觀眾
+🫶	heart hands	manos formando un corazón	做成心形的双手	雙手心形
+🫷	leftwards pushing hand	mano empujando hacia la izquierda	向左推	手向左推
+🫸	rightwards pushing hand	mano empujando hacia la derecha	向右推	手向右推
+🫹	leftwards thumb sign	pulgar hacia la izquierda	拇指左指	拇指向左指
+🫺	rightwards thumb sign	pulgar hacia la derecha	拇指右指	拇指向右指

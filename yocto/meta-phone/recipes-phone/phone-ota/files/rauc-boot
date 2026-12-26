@@ -1,0 +1,52 @@
+#!/bin/sh
+# RAUC's boot loader backend (bootloader=custom in system.conf): the slot
+# choice lives in the state partition, which phone-initramfs reads at boot.
+#   slot   the slot to boot next     good    the last slot marked good
+#   tries  boots a new slot has left booted  the slot running now
+# Read from its copy when the state is damaged, from the slot running when
+# both are (slot-choose's state); each change written whole into both.
+# A slot marked good is recorded as it is (slot-choose's good_mark), for
+# phone-initramfs to fall back to; one marked bad (RAUC writes it next)
+# loses its record. While the slot running is on trial, the good one is
+# what it falls back to and is not marked bad: RAUC marks the slot it
+# writes bad before writing anything, so an install over it stops there.
+# $dir/install-on-trial lets the next one through (removed then, and when
+# a slot is marked good). Rescue mode writes the slot that is not the good
+# one (rauc-rescue --override-boot-slot).
+dir=${PHONE_SLOTS:-/var/lib/slots}
+f=$dir/boot
+. "${PHONE_SLOT_CHOOSE:-/usr/lib/phone/slot-choose}"
+state "$f"
+# shellcheck disable=SC2034 # tries: state_save writes it
+case "$1" in
+get-primary) echo "$slot" ;;
+set-primary)
+	slot=$2
+	if [ "$slot" = "$good" ]; then tries=0; else tries=3; fi
+	state_save "$f"
+	;;
+get-state) if [ "$2" = "$good" ]; then echo good; else echo bad; fi ;;
+set-state)
+	if [ "$3" = good ]; then
+		rm -f "$dir/install-on-trial"
+		good=$2
+		[ "$slot" = "$2" ] && tries=0
+	else
+		if [ "$2" = "$good" ] && [ "$booted" != "$good" ] && ! rm "$dir/install-on-trial" 2> /dev/null; then
+			echo "slot $booted is on trial and slot $2 is the one to go back to: not marked bad, nothing written; mark this system good first (rauc status mark-good), or create $dir/install-on-trial to write slot $2 once" >&2
+			exit 1
+		fi
+		rm -f "$dir/rootfs_$2.good"
+		[ "$slot" = "$2" ] && slot=$good tries=0
+	fi
+	state_save "$f" || exit 1
+	if [ "$3" = good ] && ! ever_good "$dir" "$2"; then
+		good_mark "$dir" "$2" || echo "cannot record slot $2 as marked good" >&2
+	fi
+	;;
+get-current) echo "$booted" ;;
+*)
+	echo "usage: $0 get-primary | set-primary <slot> | get-state <slot> | set-state <slot> good|bad | get-current" >&2
+	exit 1
+	;;
+esac

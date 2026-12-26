@@ -1,0 +1,9 @@
+[Unit]
+# Started by phone-modem-restart.path. Root's: the remoteproc's state in
+# sysfs takes no one else's writes. The leading -: a failure goes into the
+# journal, and the path waits for telephonyd's next ask.
+Description=Modem restart asked by phone-telephonyd
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/libexec/phone-telephonyd/modem-restart /run/phone/telephony/modem-restart

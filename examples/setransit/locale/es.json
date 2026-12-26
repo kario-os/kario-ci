@@ -1,0 +1,14 @@
+{
+  "A gate took ¥%d.%02d": "Un torno cobró ¥%d.%02d",
+  "A gate took ¥%d.%02d at %s": "Un torno cobró ¥%d.%02d el %s",
+  "A gate took ¥%d.%02d at %s (the phone's clock was not set: the time may be wrong)": "Un torno cobró ¥%d.%02d el %s (el reloj del teléfono no estaba en hora: la hora puede estar mal)",
+  "Balance not read": "Saldo sin leer",
+  "Balance ¥%d.%02d": "Saldo ¥%d.%02d",
+  "Read the balance": "Leer el saldo",
+  "Refused: %s": "Rechazado: %s",
+  "The card is in the secure element: gates take it with the screen off, this app closed": "La tarjeta está en el elemento seguro: los tornos la aceptan con la pantalla apagada y esta app cerrada",
+  "This phone has no secure element": "Este teléfono no tiene elemento seguro",
+  "Top up ¥10": "Recargar ¥10",
+  "Transit SE Sample": "Ejemplo de transporte en chip",
+  "the card answered %X": "la tarjeta respondió %X"
+}

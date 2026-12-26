@@ -1,0 +1,59 @@
+From: The Kario authors
+Subject: [PATCH] station: Unregister the BSS objects when the station goes
+
+station_free() frees every scan_bss of the station, but the BSS objects
+of its networks stay on the bus: network_remove() unregisters only the
+network's own object, and l_dbus_unregister_object() leaves the objects
+under it. Their user data is the freed scan_bss, so once the interface
+went down (e.g. the device powered off), a GetManagedObjects or a read of
+one of their properties reads freed memory:
+
+  ERROR: AddressSanitizer: heap-use-after-free
+    util_address_to_string src/util.c:118
+    network_bss_property_get_address src/network.c:2193
+    get_properties_dict ell/dbus-service.c:824
+    collect_objects ell/dbus-service.c:2073
+    _dbus_object_tree_get_objects ell/dbus-service.c:2120
+  freed by
+    l_queue_destroy ell/queue.c:66
+    station_free src/station.c:5269
+    station_destroy_interface src/station.c:5337
+    _dbus_object_tree_remove_interface ell/dbus-service.c:495
+    netdev_newlink_notify src/netdev.c:6372
+  allocated by
+    scan_parse_attr_bss src/scan.c:1549
+
+Unregister them before the BSSes are freed.
+
+Upstream-Status: Pending
+---
+ src/station.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+--- a/src/station.c
++++ b/src/station.c
+@@ -531,6 +531,15 @@ static bool station_unregister_bss(struct station *station,
+ 	return l_dbus_unregister_object(dbus_get_bus(), path);
+ }
+ 
++static void station_unregister_bss_foreach(void *data, void *user_data)
++{
++	struct station *station = user_data;
++	const char *path = station_get_bss_path(station, data);
++
++	if (path)
++		l_dbus_unregister_object(dbus_get_bus(), path);
++}
++
+ static bool station_register_bss(struct network *network, struct scan_bss *bss)
+ {
+ 	struct scan_bss *old;
+@@ -5264,6 +5273,8 @@ static void station_free(struct station *station)
+ 
+ 	station_roam_state_clear(station);
+ 
++	l_queue_foreach(station->bss_list, station_unregister_bss_foreach,
++								station);
+ 	l_queue_destroy(station->networks_sorted, NULL);
+ 	l_hashmap_destroy(station->networks, network_free);
+ 	l_queue_destroy(station->bss_list, bss_free);

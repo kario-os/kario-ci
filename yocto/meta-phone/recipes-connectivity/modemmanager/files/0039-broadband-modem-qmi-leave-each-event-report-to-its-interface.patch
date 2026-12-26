@@ -1,0 +1,61 @@
+From: The Kario authors
+Subject: [PATCH] broadband-modem-qmi: leave each event report to its interface
+
+Messaging and CellBroadcast both connect to WMS's event reports, and
+each handled every transfer-route MT message: Messaging acknowledged a
+cell broadcast and warned it had an unhandled message format, and
+CellBroadcast acknowledged every point-to-point message a second time,
+without the SMS on IMS flag. CellBroadcast's handler stays connected
+across a disable while Messaging's is connected again at each enable,
+so after a disable CellBroadcast's acknowledgement went first and an
+SMS over IMS was acknowledged on the default domain, which the IMS
+network does not take (the bug 0013 fixed).
+
+Now Messaging leaves cell broadcasts alone and CellBroadcast leaves
+everything else alone. A page CellBroadcast gets is logged at message
+level like an SMS, and a page it can't parse is a warning, not debug.
+
+Upstream-Status: Pending
+---
+ src/mm-broadband-modem-qmi.c | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/src/mm-broadband-modem-qmi.c b/src/mm-broadband-modem-qmi.c
+index daad8dee..586e7e43 100644
+--- a/src/mm-broadband-modem-qmi.c
++++ b/src/mm-broadband-modem-qmi.c
+@@ -8471,6 +8471,10 @@ messaging_event_report_indication_cb (QmiClientNas *client,
+             &msg_format,
+             &raw_data,
+             NULL)) {
++        /* Cell broadcasts are the CellBroadcast interface's, which gets the
++         * same event reports */
++        if (msg_format == QMI_WMS_MESSAGE_FORMAT_GSM_WCDMA_BROADCAST)
++            return;
+         /* A message the network delivered over IMS is acknowledged over IMS
+          * too; acknowledged on the default domain, the IMS network never
+          * gets its RP-ACK and holds back the messages after it. */
+@@ -10729,7 +10733,7 @@ add_new_read_cbm_part (MMIfaceModemCellBroadcast *self,
+                                                  mm_cbm_state_from_qmi_message_tag (tag));
+     } else if (error) {
+         /* Don't treat the error as critical */
+-        mm_obj_dbg (self, "error parsing PDU: %s", error->message);
++        mm_obj_warn (self, "couldn't parse cell broadcast page: %s", error->message);
+         g_error_free (error);
+     }
+ }
+@@ -10810,7 +10814,13 @@ cell_broadcast_event_report_indication_cb (QmiClientNas                      *cl
+                                                                               &msg_format,
+                                                                               &raw_data,
+                                                                               NULL)) {
+-        mm_obj_dbg (self, "Got transfer-route MT message");
++        /* Messages are the Messaging interface's, which gets the same event
++         * reports and acknowledges them, over IMS when they came so */
++        if (msg_format != QMI_WMS_MESSAGE_FORMAT_GSM_WCDMA_BROADCAST)
++            return;
++        mm_obj_msg (self, "new cell broadcast page (%u bytes, %s)",
++                    raw_data ? raw_data->len : 0,
++                    ack_ind == QMI_WMS_ACK_INDICATOR_SEND ? "acknowledgement needed" : "no acknowledgement needed");
+         /* If this is the first of a multi-part message, send an ACK to get the
+          * second part */
+         if (ack_ind == QMI_WMS_ACK_INDICATOR_SEND) {

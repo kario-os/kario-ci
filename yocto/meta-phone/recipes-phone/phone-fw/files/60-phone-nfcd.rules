@@ -1,0 +1,12 @@
+# phone-nfcd runs as a user of its own (docs/17 §5.8). The raw NCI node of
+# the board's controller (sku/boards' nfc = "nci:/dev/<node>": the QCM6490
+# boards' SN220, NXP's nxpnfc driver) is its group's, and so is the
+# power/wakeup attribute hal/nfc's WakeSource writes to make the controller
+# a wake-up source: the attribute of the device the node belongs to (the
+# I2C client), else the node's own. So is the node of the eSE's SPI that
+# nfcd reaches eSE1 through (nfc_ese = "spi:/dev/<node>": the SN220's,
+# nxpnfc's p73). yocto-check holds every board's nodes to these names.
+KERNEL=="nxp-nci", GROUP="phone-nfcd", MODE="0660"
+KERNEL=="nxp-nci", TEST=="device/power/wakeup", RUN+="/bin/chgrp phone-nfcd /sys%p/device/power/wakeup", RUN+="/bin/chmod g+w /sys%p/device/power/wakeup"
+KERNEL=="nxp-nci", TEST!="device/power/wakeup", TEST=="power/wakeup", RUN+="/bin/chgrp phone-nfcd /sys%p/power/wakeup", RUN+="/bin/chmod g+w /sys%p/power/wakeup"
+KERNEL=="p73", GROUP="phone-nfcd", MODE="0660"

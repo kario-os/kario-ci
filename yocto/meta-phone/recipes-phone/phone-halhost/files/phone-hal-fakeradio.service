@@ -1,0 +1,44 @@
+[Unit]
+Description=Phone HAL host: the fake vendor radio HAL (android.hardware.radio's six services of slot1)
+Wants=phone-hal-servicemanager.service
+After=phone-hal-servicemanager.service systemd-tmpfiles-setup.service
+StartLimitIntervalSec=0
+
+[Service]
+# It exits when the servicemanager goes and registers again with the next.
+# The tests ring and hang up through its socket, in a runtime directory of
+# its own (/run/phone is root's) and by a name in /run/phone too
+# (phone-halhost-tmpfiles.conf); root's alone (0700), as the Shell is its
+# only client.
+ExecStart=/usr/bin/phone-hal-fakeradio --device /dev/binderfs/hal --socket /run/phone/hal-fakeradio/hal-fakeradio.sock
+RuntimeDirectory=phone/hal-fakeradio
+# A user of its own (docs/17 §5.8), as each vendor HAL service is to be:
+# the device by the phone-hal group, which the servicemanager's unit gives
+# it; no capability, nothing writable but its runtime directory, no
+# network, no device but binder's.
+User=phone-hal-fakeradio
+SupplementaryGroups=phone-hal
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+PrivateNetwork=yes
+DevicePolicy=closed
+DeviceAllow=char-binder rw
+# Among the other system services for the kernel's OOM killer (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=always
+RestartSec=1
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all (docs/17 §5.7).
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# Sockets: AF_UNIX alone (its own, the Shell's). No namespaces, and a
+# service's system calls: any other fails with EPERM.
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

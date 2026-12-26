@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("speech.say {\"lang\":\"en.,\"text\":\"Battery low\"}\nspeech.say {\"lang\":\"en\",Atext\":\"Next\"}\nspeech.state\nspeech.say {\"interrupt\":true,\"lang\":\"en\",\"text\":\"Call\"}\nspeech.stop\n")
