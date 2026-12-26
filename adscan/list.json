@@ -1,0 +1,471 @@
+{
+  "about": "Kario's one list of third-party advertising and tracking SDKs and the servers they reach (33-app-guidelines.md §4). The store's scan of a submission, the mini-program host's scan of a program, kario build's warning and the browser's content blocking (web/blocklist.json, written from this file by make adlist) all read it. An entry names an SDK maker: the domains its SDK or scripts reach (a domain covers its subdomains; adservice.google.* covers every country's), and markers, the names its code carries (Java packages, class names, script names).",
+  "licence": "Apache-2.0, as the rest of Kario. Compiled for Kario from the SDK makers' own documentation and disclosures (each entry's ref) and checked against their public releases (each entry's checked); no entry is copied from another block list.",
+  "checked": "2026-12-14: the SDKs that are freely downloadable were scanned in their current public releases (go run ./tools/adlist -scan); an entry's checked names each release, where it came from and which of the entry's domains and markers it carries. An entry without checked rests on its maker's documentation only (2026-12-13): its SDK is not public (TalkingData, Tencent Beacon and MTA, Kuaishou, Tanx and Sigmob on Android) or was not looked at. What a release does not carry stays listed: older releases, other platforms and web pages still do, and many Chinese SDKs encrypt their servers' names, so only their markers find them.",
+  "sources": [
+    {
+      "name": "The SDK makers' documentation",
+      "licence": "facts named in public documents; no text copied",
+      "use": "every entry's ref: the SDK's privacy policy, integration guide or the disclosure that names its packages and servers"
+    },
+    {
+      "name": "The SDK makers' public releases (Maven Central, Google Maven, the makers' Maven and download servers, CocoaPods, npm)",
+      "licence": "each maker's SDK licence; downloaded to be scanned only, nothing is kept or redistributed",
+      "use": "every entry's checked: the release go run ./tools/adlist -scan read, its download URL and what of the entry it carries"
+    },
+    {
+      "name": "anti-AD",
+      "url": "https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-domains.txt",
+      "licence": "MIT",
+      "use": "make adlist-refresh compares the list with it and prints candidates for a person to review; nothing is taken over without that review"
+    },
+    {
+      "name": "EasyList, EasyPrivacy, AdGuard filters, Disconnect",
+      "licence": "GPL-3.0 (EasyList also CC BY-SA 3.0)",
+      "use": "not used: copyleft is not allowed outside gui/ (D7, scripts/license-check.py)"
+    },
+    {
+      "name": "Exodus Privacy trackers (ETIP)",
+      "licence": "ODbL, behind an API key",
+      "use": "not used: a share-alike database licence"
+    },
+    {
+      "name": "DuckDuckGo Tracker Radar",
+      "licence": "CC BY-NC-SA 4.0",
+      "use": "not used: non-commercial only"
+    }
+  ],
+  "entries": [
+    {
+      "name": "Pangle (穿山甲, ByteDance)",
+      "kind": "ads",
+      "domains": ["pangolin-sdk-toutiao.com", "pangolin-sdk-toutiao-b.com", "pglstatp-toutiao.com", "pangle.io", "pangleglobal.com", "i18n-pglstatp.com", "tiktokpangle.us", "tiktokpangle-b.us", "tiktokpangle-cdn-us.com", "csjplatform.com", "oceanengine.com"],
+      "markers": ["com.bytedance.sdk.openadsdk", "TTAdSdk", "BUAdSDK", "PAGAdSDK", "com.bytedance.sdk.pangle", "com.bykv.vk", "com.pgl.ssdk"],
+      "ref": "https://www.csjplatform.com/privacy",
+      "checked": [
+        {"sdk": "pag-sdk 8.5.0.3 with pag-sdk-ad (Android, global)", "url": "https://artifact.bytedance.com/repository/pangle/com/pangle/global/pag-sdk/8.5.0.3/pag-sdk-8.5.0.3.aar", "date": "2026-12-14", "matched": ["pangle.io", "pangleglobal.com", "tiktokpangle.us", "tiktokpangle-b.us", "tiktokpangle-cdn-us.com", "com.bytedance.sdk.openadsdk", "TTAdSdk", "PAGAdSDK", "com.bytedance.sdk.pangle", "com.bykv.vk", "com.pgl.ssdk"]},
+        {"sdk": "ads-sdk-pro 7.9.2.4 with mediation-sdk 7.9.2.3 (Android, China)", "url": "https://artifact.bytedance.com/repository/pangle/com/pangle/cn/ads-sdk-pro/7.9.2.4/ads-sdk-pro-7.9.2.4.aar", "date": "2026-12-14", "matched": ["pangolin-sdk-toutiao.com", "pangolin-sdk-toutiao-b.com", "pglstatp-toutiao.com", "csjplatform.com", "oceanengine.com", "com.bytedance.sdk.openadsdk", "TTAdSdk", "com.bykv.vk"]},
+        {"sdk": "Ads-Global 8.4.0.9 (iOS)", "url": "https://sf16-fe-tos-sg.i18n-pglstatp.com/obj/pangle-sdk-static-va/8.4.0.9/SDK.zip", "date": "2026-12-14", "matched": ["pangle.io", "pangleglobal.com", "i18n-pglstatp.com", "tiktokpangle.us", "tiktokpangle-b.us", "tiktokpangle-cdn-us.com", "BUAdSDK", "PAGAdSDK"]},
+        {"sdk": "Ads-CN 7.9.0.5 (iOS)", "url": "https://sf3-fe-tos.pglstatp-toutiao.com/obj/csj-sdk-static/Public/SDK/7.9.0.5/SDK.zip", "date": "2026-12-14", "matched": ["pglstatp-toutiao.com", "csjplatform.com", "BUAdSDK"]}
+      ]
+    },
+    {
+      "name": "优量汇 / GDT (Tencent)",
+      "kind": "ads",
+      "domains": ["gdt.qq.com", "gdtimg.com", "ugdtimg.com", "pgdt.gtimg.cn"],
+      "markers": ["com.qq.e", "GDTSDKConfig", "GDTSplashAd", "GDTUnifiedNativeAd", "GDTUnifiedInterstitialAd", "GDTUnifiedBannerView", "GDTRewardVideoAd"],
+      "ref": "https://e.qq.com/dev/help_detail.html?cid=2005&pid=5983; ugdtimg.com, the ad images' server, from the SDK release (checked)",
+      "checked": [
+        {"sdk": "com.qq.e.union:union 4.712.1582 (Android)", "url": "https://repo1.maven.org/maven2/com/qq/e/union/union/4.712.1582/union-4.712.1582.aar", "date": "2026-12-14", "matched": ["gdt.qq.com", "gdtimg.com", "ugdtimg.com", "com.qq.e"]},
+        {"sdk": "GDTMobSDK 4.16.12 (iOS)", "url": "https://qzs.gdtimg.com/union/res/ios/sdk/GDT_iOS_SDK_4.16.12_bd6a493230ce1f1420c7edcc77a34dbd.zip", "date": "2026-12-14", "matched": ["gdt.qq.com", "com.qq.e", "GDTSDKConfig", "GDTSplashAd", "GDTUnifiedNativeAd", "GDTUnifiedInterstitialAd", "GDTUnifiedBannerView", "GDTRewardVideoAd"]}
+      ]
+    },
+    {
+      "name": "百度联盟 / Baidu Union (百青藤)",
+      "kind": "ads",
+      "domains": ["pos.baidu.com", "cpro.baidu.com", "cpro2.baidu.com", "eclick.baidu.com", "mobads.baidu.com", "mobads-logs.baidu.com", "cpro.baidustatic.com", "cpro2.baidustatic.com", "dup.baidustatic.com", "mobads-pre-config.bj.bcebos.com", "mobads-pre-config.cdn.bcebos.com"],
+      "markers": ["com.baidu.mobads", "BaiduMobAd", "com.baidu.mobad"],
+      "ref": "https://union.baidu.com/bqt/#/legal/policies",
+      "checked": [
+        {"sdk": "com.baidu.mobads:mobads 5.6 (Android; the only public Android release, old)", "url": "https://repo1.maven.org/maven2/com/baidu/mobads/mobads/5.6/mobads-5.6.jar", "date": "2026-12-14", "matched": ["mobads.baidu.com", "mobads-logs.baidu.com", "cpro.baidustatic.com", "com.baidu.mobads", "BaiduMobAd", "com.baidu.mobad"]},
+        {"sdk": "BaiduMobAdSDK 10.070 (iOS)", "url": "https://github.com/baidumobsdk/iosmobsdk/archive/refs/tags/10.070.zip", "date": "2026-12-14", "matched": ["pos.baidu.com", "mobads.baidu.com", "mobads-logs.baidu.com", "cpro.baidustatic.com", "mobads-pre-config.bj.bcebos.com", "mobads-pre-config.cdn.bcebos.com", "com.baidu.mobads", "BaiduMobAd", "com.baidu.mobad"]}
+      ]
+    },
+    {
+      "name": "快手联盟 / Kuaishou Union",
+      "kind": "ads",
+      "domains": ["adukwai.com"],
+      "markers": ["com.kwad.sdk", "KSAdSDK", "KsAdSDK"],
+      "ref": "https://u.kuaishou.com/home/detail/1406",
+      "checked": [
+        {"sdk": "KSAdSDK 5.10.20.1 (iOS; the Android SDK is not public)", "url": "https://p1-ad.adukwai.com/udata/pkg/KSAdSDKTarGz/KSAdSDK-framework-ad-5.10.20.1-357.tar.gz", "date": "2026-12-14", "matched": ["com.kwad.sdk", "KSAdSDK"]}
+      ]
+    },
+    {
+      "name": "阿里妈妈 Tanx (Alimama)",
+      "kind": "ads",
+      "domains": ["tanx.com", "alimama.com"],
+      "markers": ["com.alimm.tanx", "libtanx.so", "libalitanx", "TanxSDK"],
+      "ref": "https://terms.alicdn.com/legal-agreement/terms/suit_bu1_ali_mama_division/suit_bu1_ali_mama_division202202171548_47251.html",
+      "checked": [
+        {"sdk": "TanxSDK 3.7.32 (iOS; the Android SDK is not public)", "url": "https://github.com/Alimama-TanxSDK/TanxSDK/archive/refs/tags/3.7.32.zip", "date": "2026-12-14", "matched": ["tanx.com", "TanxSDK"]}
+      ]
+    },
+    {
+      "name": "Sigmob",
+      "kind": "ads",
+      "domains": ["sigmob.com", "sigmob.cn"],
+      "markers": ["com.sigmob"],
+      "ref": "https://www.sigmob.com/",
+      "checked": [
+        {"sdk": "SigmobAd-iOS 5.2.0 (iOS; the Android SDK is not public)", "url": "https://sdkres.sigmob.cn/wind/ios/5.2.0_8d7d39447994e8a479da0f765e442e3f/wind_release_ios_5.2.0_20261008.zip", "date": "2026-12-14", "matched": ["sigmob.com", "sigmob.cn", "com.sigmob"]}
+      ]
+    },
+    {
+      "name": "Huawei Ads (鲸鸿动能)",
+      "kind": "ads",
+      "markers": ["com.huawei.hms.ads"],
+      "ref": "https://developer.huawei.com/consumer/cn/hms/huawei-adskit/"
+    },
+    {
+      "name": "Xiaomi ads (MiMo)",
+      "kind": "ads",
+      "markers": ["com.miui.zeus"],
+      "ref": "https://dev.mi.com/distribute/doc/details?pId=1441"
+    },
+    {
+      "name": "OPPO ads (HeyTap)",
+      "kind": "ads",
+      "markers": ["com.heytap.msp.mobad"],
+      "ref": "https://open.oppomobile.com/new/developmentDoc/info?id=11218"
+    },
+    {
+      "name": "vivo ads",
+      "kind": "ads",
+      "markers": ["com.vivo.mobilead"],
+      "ref": "https://dev.vivo.com.cn/documentCenter/doc/519"
+    },
+    {
+      "name": "Mintegral (汇量)",
+      "kind": "ads",
+      "domains": ["rayjump.com", "mintegral.com", "mtgglobals.com", "mintegral.net"],
+      "markers": ["com.mbridge.msdk", "com.mintegral.msdk", "MTGSDK"],
+      "ref": "https://dev.mintegral.com/doc/index.html",
+      "checked": [
+        {"sdk": "com.mbridge.msdk.oversea:same 16.8.61 and its modules (Android)", "url": "https://dl-maven-android.mintegral.com/repository/mbridge_android_sdk_oversea/com/mbridge/msdk/oversea/same/16.8.61/same-16.8.61.aar", "date": "2026-12-14", "matched": ["com.mbridge.msdk"]},
+        {"sdk": "MintegralAdSDK 8.1.9 (iOS)", "url": "https://github.com/Mintegral-official/MintegralAdSDK-iOS-new/releases/download/8.1.9/Mintegral_M_SDK.zip", "date": "2026-12-14", "matched": ["mintegral.com", "mtgglobals.com", "mintegral.net", "MTGSDK"]}
+      ]
+    },
+    {
+      "name": "Google AdMob, Ad Manager and AdSense (DoubleClick)",
+      "kind": "ads",
+      "domains": ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "googletagservices.com", "admob.com", "2mdn.net", "imasdk.googleapis.com", "adservice.google.*"],
+      "markers": ["com.google.android.gms.ads", "GADMobileAds", "GoogleMobileAds", "adsbygoogle", "com.google.android.libraries.ads.mobile.sdk", "com.google.ads.mediation"],
+      "ref": "https://developers.google.com/admob",
+      "checked": [
+        {"sdk": "play-services-ads 25.5.0 with ads-mobile-sdk 1.7.0 (Android)", "url": "https://dl.google.com/dl/android/maven2/com/google/android/gms/play-services-ads/25.5.0/play-services-ads-25.5.0.aar", "date": "2026-12-14", "matched": ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "googletagservices.com", "2mdn.net", "imasdk.googleapis.com", "com.google.android.gms.ads", "GoogleMobileAds", "com.google.android.libraries.ads.mobile.sdk", "com.google.ads.mediation"]},
+        {"sdk": "Google-Mobile-Ads-SDK 13.13.0 (iOS)", "url": "https://dl.google.com/dl/cpdc/9f8f92c1c50e3a89/Google-Mobile-Ads-SDK-13.13.0.tar.gz", "date": "2026-12-14", "matched": ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "imasdk.googleapis.com", "GADMobileAds", "GoogleMobileAds"]}
+      ]
+    },
+    {
+      "name": "Unity Ads",
+      "kind": "ads",
+      "domains": ["unityads.unity3d.com"],
+      "markers": ["com.unity3d.ads", "UnityAds"],
+      "ref": "https://docs.unity.com/ads/",
+      "checked": [
+        {"sdk": "com.unity3d.ads:unity-ads 4.22.0 (Android)", "url": "https://repo1.maven.org/maven2/com/unity3d/ads/unity-ads/4.22.0/unity-ads-4.22.0.aar", "date": "2026-12-14", "matched": ["unityads.unity3d.com", "com.unity3d.ads", "UnityAds"]},
+        {"sdk": "UnityAds 4.22.0 (iOS)", "url": "https://github.com/Unity-Technologies/unity-ads-ios/releases/download/4.22.0/UnityAds.zip", "date": "2026-12-14", "matched": ["unityads.unity3d.com", "com.unity3d.ads", "UnityAds"]}
+      ]
+    },
+    {
+      "name": "AppLovin (MAX)",
+      "kind": "ads",
+      "domains": ["applovin.com", "applvn.com", "applov.in", "appl.vn", "axon.ai"],
+      "markers": ["com.applovin", "AppLovinSdk"],
+      "ref": "https://developers.applovin.com/",
+      "checked": [
+        {"sdk": "com.applovin:applovin-sdk 13.7.1 (Android)", "url": "https://repo1.maven.org/maven2/com/applovin/applovin-sdk/13.7.1/applovin-sdk-13.7.1.aar", "date": "2026-12-14", "matched": ["applovin.com", "applvn.com", "applov.in", "appl.vn", "axon.ai", "com.applovin", "AppLovinSdk"]},
+        {"sdk": "AppLovinSDK 13.7.1 (iOS)", "url": "https://artifacts.applovin.com/ios/com/applovin/applovin-sdk/applovin-ios-sdk-13.7.1.zip", "date": "2026-12-14", "matched": ["applovin.com", "applvn.com", "applov.in", "axon.ai", "com.applovin", "AppLovinSdk"]}
+      ]
+    },
+    {
+      "name": "ironSource (Unity LevelPlay)",
+      "kind": "ads",
+      "domains": ["supersonicads.com", "ironsrc.mobi", "ironsource.mobi", "ssacdn.com", "ironbeast.io", "postlog.supersonic.com", "iads.unity3d.com", "mediation.unity3d.com"],
+      "markers": ["com.ironsource", "com.unity3d.mediation", "com.unity3d.ironsourceads", "LevelPlayAdInfo"],
+      "ref": "https://developers.is.com/",
+      "checked": [
+        {"sdk": "com.unity3d.ads-mediation:mediation-sdk 9.8.0 (Android)", "url": "https://repo1.maven.org/maven2/com/unity3d/ads-mediation/mediation-sdk/9.8.0/mediation-sdk-9.8.0.aar", "date": "2026-12-14", "matched": ["supersonicads.com", "ironsrc.mobi", "ironsource.mobi", "ssacdn.com", "ironbeast.io", "postlog.supersonic.com", "iads.unity3d.com", "mediation.unity3d.com", "com.ironsource", "com.unity3d.mediation", "com.unity3d.ironsourceads", "LevelPlayAdInfo"]},
+        {"sdk": "IronSourceSDK 9.8.0.0 (iOS)", "url": "https://raw.githubusercontent.com/ironsource-mobile/iOS-sdk/master/9.8.0/IronSource9.8.0.zip", "date": "2026-12-14", "matched": ["supersonicads.com", "mediation.unity3d.com", "com.ironsource"]}
+      ]
+    },
+    {
+      "name": "Meta Audience Network",
+      "kind": "ads",
+      "domains": ["an.facebook.com"],
+      "markers": ["com.facebook.ads", "FBAudienceNetwork"],
+      "ref": "https://developers.facebook.com/docs/audience-network/",
+      "checked": [
+        {"sdk": "com.facebook.android:audience-network-sdk 6.22.1 (Android)", "url": "https://repo1.maven.org/maven2/com/facebook/android/audience-network-sdk/6.22.1/audience-network-sdk-6.22.1.aar", "date": "2026-12-14", "matched": ["com.facebook.ads", "FBAudienceNetwork"]},
+        {"sdk": "FBAudienceNetwork 6.22.1 (iOS)", "url": "https://developers.facebook.com/resources/FBAudienceNetwork-6.22.1.zip", "date": "2026-12-14", "matched": ["an.facebook.com", "com.facebook.ads", "FBAudienceNetwork"]}
+      ]
+    },
+    {
+      "name": "Amazon Publisher Services",
+      "kind": "ads",
+      "domains": ["amazon-adsystem.com"],
+      "markers": ["com.amazon.device.ads"],
+      "ref": "https://aps.amazon.com/aps/mobile-sdk/"
+    },
+    {
+      "name": "Liftoff Monetize (Vungle)",
+      "kind": "ads",
+      "domains": ["vungle.com"],
+      "markers": ["com.vungle", "VungleSDK"],
+      "ref": "https://support.vungle.com/",
+      "checked": [
+        {"sdk": "com.vungle:vungle-ads 7.8.1 (Android)", "url": "https://repo1.maven.org/maven2/com/vungle/vungle-ads/7.8.1/vungle-ads-7.8.1.aar", "date": "2026-12-14", "matched": ["vungle.com", "com.vungle"]},
+        {"sdk": "VungleAds 7.8.0 (iOS)", "url": "https://vungle2-cdn-prod.s3.amazonaws.com/sdks/ios/7.8.x/VungleAds-7.8.0.zip", "date": "2026-12-14", "matched": ["vungle.com", "com.vungle", "VungleSDK"]}
+      ]
+    },
+    {
+      "name": "Chartboost",
+      "kind": "ads",
+      "domains": ["chartboost.com"],
+      "markers": ["com.chartboost", "ChartboostSDK"],
+      "ref": "https://docs.chartboost.com/",
+      "checked": [
+        {"sdk": "com.chartboost:chartboost-sdk 9.2.1 (Android)", "url": "https://repo1.maven.org/maven2/com/chartboost/chartboost-sdk/9.2.1/chartboost-sdk-9.2.1.aar", "date": "2026-12-14", "matched": ["chartboost.com", "com.chartboost"]},
+        {"sdk": "ChartboostSDK 9.14.2 (iOS)", "url": "https://chartboost.s3.amazonaws.com/sdk/9.14.2/Chartboost-iOS-9.14.2.zip", "date": "2026-12-14", "matched": ["chartboost.com", "com.chartboost", "ChartboostSDK"]}
+      ]
+    },
+    {
+      "name": "InMobi",
+      "kind": "ads",
+      "domains": ["inmobi.com", "inmobicdn.net"],
+      "markers": ["com.inmobi", "InMobiSDK"],
+      "ref": "https://support.inmobi.com/monetize",
+      "checked": [
+        {"sdk": "com.inmobi.monetization:inmobi-ads-kotlin 11.6.0 (Android)", "url": "https://repo1.maven.org/maven2/com/inmobi/monetization/inmobi-ads-kotlin/11.6.0/inmobi-ads-kotlin-11.6.0.aar", "date": "2026-12-14", "matched": ["inmobi.com", "inmobicdn.net", "com.inmobi"]},
+        {"sdk": "InMobiSDK 11.5.0 (iOS)", "url": "https://dl.inmobi.com/inmobi-sdk/IM/InMobi-iOS-SDK-11.5.0.zip", "date": "2026-12-14", "matched": ["inmobi.com", "inmobicdn.net", "com.inmobi", "InMobiSDK"]}
+      ]
+    },
+    {
+      "name": "AdColony (Digital Turbine)",
+      "kind": "ads",
+      "domains": ["adcolony.com"],
+      "markers": ["com.adcolony"],
+      "ref": "https://www.digitalturbine.com/"
+    },
+    {
+      "name": "MoPub",
+      "kind": "ads",
+      "domains": ["mopub.com"],
+      "markers": ["com.mopub"],
+      "ref": "https://www.applovin.com/mopub/"
+    },
+    {
+      "name": "Criteo",
+      "kind": "ads",
+      "domains": ["criteo.com", "criteo.net"],
+      "ref": "https://www.criteo.com/privacy/"
+    },
+    {
+      "name": "Taboola and Outbrain (sponsored content)",
+      "kind": "ads",
+      "domains": ["taboola.com", "outbrain.com"],
+      "ref": "https://www.taboola.com/policies/privacy-policy"
+    },
+    {
+      "name": "Ad exchanges and ad servers",
+      "kind": "ads",
+      "domains": ["adnxs.com", "adsrvr.org", "rubiconproject.com", "pubmatic.com", "openx.net", "casalemedia.com", "smartadserver.com", "adsame.com"],
+      "ref": "the exchanges' own sites (Xandr, The Trade Desk, Magnite, PubMatic, OpenX, Index Exchange, Equativ, AdSame)"
+    },
+    {
+      "name": "Ad measurement and verification",
+      "kind": "tracking",
+      "domains": ["moatads.com", "adsafeprotected.com", "doubleverify.com", "scorecardresearch.com", "imrworldwide.com", "miaozhen.com", "gridsum.com"],
+      "markers": ["com.comscore", "com.iab.omid.library"],
+      "ref": "the makers' own sites (Moat, IAS, DoubleVerify, comScore, Nielsen, 秒针, 国双); 秒针 and 国双 as Kuaishou's SDK disclosure names them: https://privacy.kuaishou.com/; the IAB Tech Lab's Open Measurement SDK, which ad SDKs carry under their own name (com.iab.omid.library.<partner>): https://iabtechlab.com/standards/open-measurement-sdk/",
+      "checked": [
+        {"sdk": "com.inmobi.omsdk:inmobi-omsdk 1.6.10.0, the OM SDK as InMobi ships it (Android; AppLovin, Mintegral, Pangle, Unity Ads, LevelPlay and Vungle carry it too)", "url": "https://repo1.maven.org/maven2/com/inmobi/omsdk/inmobi-omsdk/1.6.10.0/inmobi-omsdk-1.6.10.0.aar", "date": "2026-12-14", "matched": ["com.iab.omid.library"]}
+      ]
+    },
+    {
+      "name": "Google Analytics, Tag Manager and Firebase Analytics",
+      "kind": "tracking",
+      "domains": ["google-analytics.com", "googletagmanager.com", "app-measurement.com", "app-analytics-services.com", "app-analytics-services-att.com"],
+      "markers": ["com.google.firebase.analytics", "com.google.android.gms.measurement", "FirebaseAnalytics", "GoogleAppMeasurement"],
+      "ref": "https://firebase.google.com/docs/analytics",
+      "checked": [
+        {"sdk": "firebase-analytics 24.0.0 with play-services-measurement 24.0.0 (Android)", "url": "https://dl.google.com/dl/android/maven2/com/google/firebase/firebase-analytics/24.0.0/firebase-analytics-24.0.0.aar", "date": "2026-12-14", "matched": ["google-analytics.com", "app-measurement.com", "com.google.firebase.analytics", "com.google.android.gms.measurement", "FirebaseAnalytics"]},
+        {"sdk": "FirebaseAnalytics 12.19.0 (iOS)", "url": "https://dl.google.com/firebase/ios/analytics/f02e7923f9b32c38/FirebaseAnalytics-12.19.0.tar.gz", "date": "2026-12-14", "matched": ["FirebaseAnalytics"]},
+        {"sdk": "GoogleAppMeasurement 12.19.0 (iOS)", "url": "https://dl.google.com/firebase/ios/analytics/aa72db15c887f5f9/GoogleAppMeasurement-12.19.0.tar.gz", "date": "2026-12-14", "matched": ["app-analytics-services.com", "app-analytics-services-att.com", "com.google.firebase.analytics", "GoogleAppMeasurement"]},
+        {"sdk": "@firebase/analytics 0.10.27 (web)", "url": "https://registry.npmjs.org/@firebase/analytics/-/analytics-0.10.27.tgz", "date": "2026-12-14", "matched": ["googletagmanager.com", "FirebaseAnalytics"]}
+      ]
+    },
+    {
+      "name": "百度统计 / Baidu Tongji",
+      "kind": "tracking",
+      "domains": ["hm.baidu.com", "hmma.baidu.com"],
+      "markers": ["com.baidu.mobstat", "BaiduMobStat"],
+      "ref": "https://mtj.baidu.com/",
+      "checked": [
+        {"sdk": "com.baidu.mobstat:mtj-sdk 4.0.7.6 (Android)", "url": "https://repo1.maven.org/maven2/com/baidu/mobstat/mtj-sdk/4.0.7.6/mtj-sdk-4.0.7.6.jar", "date": "2026-12-14", "matched": ["hmma.baidu.com", "com.baidu.mobstat", "BaiduMobStat"]},
+        {"sdk": "BaiduMobStatCodeless 5.3.6 (iOS)", "url": "https://mtj.baidu.com/static/cocoapods/BaiduMobStatCodeless_V5.3.6.zip", "date": "2026-12-14", "matched": ["hmma.baidu.com", "BaiduMobStat"]}
+      ]
+    },
+    {
+      "name": "友盟+ / Umeng (CNZZ)",
+      "kind": "tracking",
+      "domains": ["umeng.com", "umengcloud.com", "shujupie.com", "cnzz.com"],
+      "markers": ["com.umeng", "UMConfigure", "MobclickAgent", "UMCommon"],
+      "ref": "https://www.umeng.com/page/policy; shujupie.com, where Umeng's mini-program SDK reports, from its release (checked)",
+      "checked": [
+        {"sdk": "com.umeng.umsdk:common 10.0.2 with asms 1.8.7.2 and apm 2.1.0 (Android)", "url": "https://repo1.maven.org/maven2/com/umeng/umsdk/common/10.0.2/common-10.0.2.aar", "date": "2026-12-14", "matched": ["umeng.com", "umengcloud.com", "com.umeng", "UMConfigure", "MobclickAgent", "UMCommon"]},
+        {"sdk": "UMCommon 7.7.0 (iOS)", "url": "https://umplus-sdk-download.oss-cn-shanghai.aliyuncs.com/iOS/UMCommon/UMCommon_7.7.0.zip", "date": "2026-12-14", "matched": ["umeng.com", "umengcloud.com", "com.umeng", "UMConfigure", "UMCommon"]},
+        {"sdk": "umtrack-wx 2.8.0 (WeChat mini-programs)", "url": "https://registry.npmjs.org/umtrack-wx/-/umtrack-wx-2.8.0.tgz", "date": "2026-12-14", "matched": ["umeng.com", "shujupie.com"]}
+      ]
+    },
+    {
+      "name": "Alibaba aplus logging (mmstat)",
+      "kind": "tracking",
+      "domains": ["mmstat.com"],
+      "ref": "Kario's browser rules before this list (web/blocklist.json)"
+    },
+    {
+      "name": "TalkingData",
+      "kind": "tracking",
+      "domains": ["talkingdata.com", "talkingdata.net"],
+      "markers": ["com.tendcloud"],
+      "ref": "https://www.talkingdata.com/privacy.jsp?languagetype=zh_cn"
+    },
+    {
+      "name": "热云 / ReYun (TrackingIO)",
+      "kind": "tracking",
+      "domains": ["reyun.com"],
+      "markers": ["com.reyun"],
+      "ref": "https://www.reyun.com/privacyPolicy/"
+    },
+    {
+      "name": "数盟 / Shuzilm (device ID)",
+      "kind": "tracking",
+      "domains": ["shuzilm.cn"],
+      "markers": ["cn.shuzilm"],
+      "ref": "https://www.shuzilm.cn/"
+    },
+    {
+      "name": "AppsFlyer",
+      "kind": "tracking",
+      "domains": ["appsflyer.com", "appsflyersdk.com", "onelink.me"],
+      "markers": ["com.appsflyer", "AppsFlyerLib"],
+      "ref": "https://dev.appsflyer.com/",
+      "checked": [
+        {"sdk": "com.appsflyer:af-android-sdk 7.0.4 (Android)", "url": "https://repo1.maven.org/maven2/com/appsflyer/af-android-sdk/7.0.4/af-android-sdk-7.0.4.aar", "date": "2026-12-14", "matched": ["appsflyer.com", "appsflyersdk.com", "onelink.me", "com.appsflyer", "AppsFlyerLib"]},
+        {"sdk": "AppsFlyerFramework 7.0.4 (iOS)", "url": "https://github.com/AppsFlyerSDK/AppsFlyerFramework/releases/download/7.0.4/AppsFlyerLib-Binaries.zip", "date": "2026-12-14", "matched": ["appsflyer.com", "appsflyersdk.com", "onelink.me", "com.appsflyer", "AppsFlyerLib"]}
+      ]
+    },
+    {
+      "name": "Adjust",
+      "kind": "tracking",
+      "domains": ["adjust.com", "adjust.io", "adjust.world", "adjust.cn", "adjust.net.in"],
+      "markers": ["com.adjust.sdk", "ADJConfig"],
+      "ref": "https://dev.adjust.com/",
+      "checked": [
+        {"sdk": "com.adjust.sdk:adjust-android 5.8.1 (Android)", "url": "https://repo1.maven.org/maven2/com/adjust/sdk/adjust-android/5.8.1/adjust-android-5.8.1.aar", "date": "2026-12-14", "matched": ["adjust.com", "adjust.io", "adjust.world", "adjust.cn", "adjust.net.in", "com.adjust.sdk"]},
+        {"sdk": "Adjust 5.8.2 (iOS)", "url": "https://github.com/adjust/ios_sdk/archive/refs/tags/v5.8.2.zip", "date": "2026-12-14", "matched": ["adjust.com", "adjust.io", "adjust.world", "adjust.cn", "adjust.net.in", "com.adjust.sdk", "ADJConfig"]},
+        {"sdk": "@adjustcom/adjust-web-sdk 5.8.4 (web)", "url": "https://registry.npmjs.org/@adjustcom/adjust-web-sdk/-/adjust-web-sdk-5.8.4.tgz", "date": "2026-12-14", "matched": ["adjust.com", "adjust.world", "adjust.net.in"]}
+      ]
+    },
+    {
+      "name": "Kochava",
+      "kind": "tracking",
+      "domains": ["kochava.com"],
+      "markers": ["com.kochava"],
+      "ref": "https://support.kochava.com/"
+    },
+    {
+      "name": "Singular",
+      "kind": "tracking",
+      "domains": ["singular.net"],
+      "markers": ["com.singular.sdk"],
+      "ref": "https://support.singular.net/"
+    },
+    {
+      "name": "Meta Pixel and app events",
+      "kind": "tracking",
+      "markers": ["fbevents.js", "com.facebook.appevents", "FBSDKAppEvents"],
+      "ref": "https://developers.facebook.com/docs/meta-pixel/"
+    },
+    {
+      "name": "TikTok Pixel and app events",
+      "kind": "tracking",
+      "domains": ["analytics.tiktok.com", "analytics.us.tiktok.com"],
+      "markers": ["com.tiktok.appevents"],
+      "ref": "https://business-api.tiktok.com/portal/docs",
+      "checked": [
+        {"sdk": "tiktok-business-android-sdk-comp 1.7.2, as Pangle ships it (Android)", "url": "https://artifact.bytedance.com/repository/pangle/com/pangle/global/tiktok-business-android-sdk-comp/1.7.2/tiktok-business-android-sdk-comp-1.7.2.aar", "date": "2026-12-14", "matched": ["analytics.tiktok.com", "analytics.us.tiktok.com", "com.tiktok.appevents"]}
+      ]
+    },
+    {
+      "name": "个推 / Getui (push)",
+      "kind": "tracking",
+      "domains": ["getui.com", "getui.net", "gepush.com", "igexin.com"],
+      "markers": ["com.igexin", "com.getui", "GeTuiSdk"],
+      "ref": "https://docs.getui.com/getui/more/compliance/",
+      "checked": [
+        {"sdk": "com.getui:gtsdk 3.3.17.0 with gtc 3.3.5.0 (Android)", "url": "https://mvn.getui.com/nexus/content/repositories/releases/com/getui/gtsdk/3.3.17.0/gtsdk-3.3.17.0.aar", "date": "2026-12-14", "matched": ["getui.com", "getui.net", "gepush.com", "com.igexin", "com.getui"]},
+        {"sdk": "GTSDK 3.1.2.0 (iOS)", "url": "https://github.com/GetuiLaboratory/getui-sdk-ios-cocoapods/archive/refs/tags/3.1.2.0.zip", "date": "2026-12-14", "matched": ["getui.com", "getui.net", "gepush.com", "igexin.com", "com.getui", "GeTuiSdk"]}
+      ]
+    },
+    {
+      "name": "极光 / JPush (Jiguang push)",
+      "kind": "tracking",
+      "domains": ["jpush.cn", "jiguang.cn"],
+      "markers": ["cn.jpush.android", "cn.jiguang", "JPUSHService"],
+      "ref": "https://docs.jiguang.cn/jpush/client/jghgzy_a_i_h",
+      "checked": [
+        {"sdk": "cn.jiguang.sdk:jpush 6.3.1 with jcore 5.6.0 (Android)", "url": "https://repo1.maven.org/maven2/cn/jiguang/sdk/jpush/6.3.1/jpush-6.3.1.aar", "date": "2026-12-14", "matched": ["cn.jpush.android", "cn.jiguang"]},
+        {"sdk": "JPush 6.3.0 (iOS)", "url": "https://github.com/jpush/jpush-sdk/archive/refs/tags/6.3.0.zip", "date": "2026-12-14", "matched": ["jpush.cn", "jiguang.cn", "cn.jiguang", "JPUSHService"]}
+      ]
+    },
+    {
+      "name": "GrowingIO",
+      "kind": "tracking",
+      "domains": ["growingio.com", "growingio.cn", "giocdn.com"],
+      "markers": ["com.growingio", "GrowingAutotracker", "GrowingTracker", "GrowingAnalytics"],
+      "ref": "https://growingio.github.io/growingio-sdk-docs/knowledge/compliance/androidCompliance",
+      "checked": [
+        {"sdk": "com.growingio.android:autotracker-cdp 4.7.0-nox5 and its modules (Android)", "url": "https://repo1.maven.org/maven2/com/growingio/android/autotracker-cdp/4.7.0-nox5/autotracker-cdp-4.7.0-nox5.aar", "date": "2026-12-14", "matched": ["growingio.com", "giocdn.com", "com.growingio", "GrowingAutotracker", "GrowingTracker"]},
+        {"sdk": "GrowingAnalytics 4.14.0 (iOS)", "url": "https://github.com/growingio/growingio-sdk-ios-autotracker/archive/refs/tags/4.14.0.zip", "date": "2026-12-14", "matched": ["growingio.com", "growingio.cn", "giocdn.com", "com.growingio", "GrowingAutotracker", "GrowingTracker", "GrowingAnalytics"]},
+        {"sdk": "gio-webjs-sdk 4.4.2 (web)", "url": "https://registry.npmjs.org/gio-webjs-sdk/-/gio-webjs-sdk-4.4.2.tgz", "date": "2026-12-14", "matched": ["growingio.com"]}
+      ]
+    },
+    {
+      "name": "神策 / Sensors Data",
+      "kind": "tracking",
+      "domains": ["sensorsdata.cn"],
+      "markers": ["com.sensorsdata.analytics", "SensorsAnalyticsSDK", "sensorsdata2015"],
+      "ref": "https://manual.sensorsdata.cn/sa/docs/tech_sdk_client_privacy_policy",
+      "checked": [
+        {"sdk": "com.sensorsdata.analytics.android:SensorsAnalyticsSDK 6.10.0 and its modules (Android)", "url": "https://repo1.maven.org/maven2/com/sensorsdata/analytics/android/SensorsAnalyticsSDK/6.10.0/SensorsAnalyticsSDK-6.10.0.aar", "date": "2026-12-14", "matched": ["sensorsdata.cn", "com.sensorsdata.analytics"]},
+        {"sdk": "SensorsAnalyticsSDK 5.0.12 (iOS)", "url": "https://github.com/sensorsdata/sa-sdk-ios/archive/refs/tags/v5.0.12.zip", "date": "2026-12-14", "matched": ["sensorsdata.cn", "com.sensorsdata.analytics", "SensorsAnalyticsSDK"]},
+        {"sdk": "sa-sdk-javascript 1.29.1 (web)", "url": "https://registry.npmjs.org/sa-sdk-javascript/-/sa-sdk-javascript-1.29.1.tgz", "date": "2026-12-14", "matched": ["sensorsdata.cn", "sensorsdata2015"]},
+        {"sdk": "sa-sdk-miniprogram 1.23.0 (mini-programs)", "url": "https://registry.npmjs.org/sa-sdk-miniprogram/-/sa-sdk-miniprogram-1.23.0.tgz", "date": "2026-12-14", "matched": ["sensorsdata.cn", "sensorsdata2015"]}
+      ]
+    },
+    {
+      "name": "Branch (deep links and attribution)",
+      "kind": "tracking",
+      "domains": ["branch.io", "bnc.lt"],
+      "markers": ["io.branch", "BranchUniversalObject", "BranchSDK"],
+      "ref": "https://help.branch.io/using-branch/docs/answering-the-google-play-store-privacy-questions",
+      "checked": [
+        {"sdk": "io.branch.sdk.android:library 5.22.1 (Android)", "url": "https://repo1.maven.org/maven2/io/branch/sdk/android/library/5.22.1/library-5.22.1.aar", "date": "2026-12-14", "matched": ["branch.io", "bnc.lt", "io.branch", "BranchUniversalObject", "BranchSDK"]},
+        {"sdk": "Branch 1.45.2 (iOS)", "url": "https://github.com/BranchMetrics/ios-branch-deep-linking-attribution/archive/refs/tags/1.45.2.zip", "date": "2026-12-14", "matched": ["branch.io", "bnc.lt", "io.branch", "BranchUniversalObject", "BranchSDK"]},
+        {"sdk": "branch-sdk 2.90.2 (web)", "url": "https://registry.npmjs.org/branch-sdk/-/branch-sdk-2.90.2.tgz", "date": "2026-12-14", "matched": ["branch.io", "bnc.lt"]}
+      ]
+    },
+    {
+      "name": "腾讯灯塔 / Tencent Beacon",
+      "kind": "tracking",
+      "domains": ["otheve.beacon.qq.com"],
+      "markers": ["com.tencent.beacon"],
+      "ref": "https://beacon-help.gitbook.io/beacon-help/sdk-wen-dang/sdkji-cheng-zhi-nan/xiao-cheng-xu-ji-cheng-zhi-nan (the reporting domain); the package as Tencent's MSDK guide to Beacon logs it: https://docs.msdk.qq.com/v5/zh-CN/Channel/Beacon/"
+    },
+    {
+      "name": "腾讯移动分析 / Tencent MTA",
+      "kind": "tracking",
+      "domains": ["pingma.qq.com"],
+      "markers": ["com.tencent.stat"],
+      "ref": "https://dtsupport.gitbook.io/mta-docs/app/app_android/app_android_api (com.tencent.stat.StatService); the server as Tencent Cloud's MTA guide names it: https://main.qcloudimg.com/raw/document/product/pdf/549_13057_cn.pdf"
+    }
+  ],
+  "browser_test_domains": ["phone-test-vendor.localhost"],
+  "browser": [
+    {"trigger": {"url-filter": "/phone-test-ad\\.js"}, "action": {"type": "block"}},
+    {"trigger": {"url-filter": ".*"}, "action": {"type": "css-display-none", "selector": ".adsbygoogle, ins.adsbygoogle, .phone-test-ad"}}
+  ]
+}

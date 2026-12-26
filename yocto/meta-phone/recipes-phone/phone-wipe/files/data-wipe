@@ -1,0 +1,248 @@
+#!/bin/sh
+# A factory reset's wipe, before the phone's services start (docs/31 §11).
+# The Shell left a request in the persistent area (the state partition on
+# /var/lib/slots, outside the data partition) and restarted the phone. The
+# data keys are destroyed before anything else (docs/43 §11.6), the
+# device's identity (its keys and the factory's files under phone/, which
+# the factory's certificate names, and the record that it was ever
+# unlocked) is copied into the persistent area, the data area is made anew
+# (the initramfs on an A/B disk: wipe_format) or emptied and its free
+# blocks discarded (phone-wipe.service where the data shares the root file
+# system: wipe_empty, wipe_trim), the identity goes back with a new data
+# salt, and the request goes last: a wipe cut short by a power loss starts
+# over at the next boot. The same steps and paths as Go's package wipe.
+#
+# Sourced by the initramfs' /init; run as a program by phone-wipe.service:
+#   data-wipe empty <var/lib> <persistent area>
+
+WIPE_KEEP="phone/factory phone/keystore/device.key phone/keystore/device-sm2.key phone/keystore/device-p256.key phone/keystore/device-tee.json phone/keystore/seed.key phone/keystore/ever-unlocked"
+# What goes before anything else: the data classes' wrapped keys with the
+# secdiscardables their wraps mix in, and the data salt.
+WIPE_DESTROY="phone/keystore/data-keys phone/keystore/data.salt"
+
+wipe_log() {
+	if [ -w /dev/kmsg ]; then
+		echo "phone-wipe: $*" > /dev/kmsg
+	else
+		echo "phone-wipe: $*" >&2
+	fi
+}
+
+# wipe_requested <persistent area>
+wipe_requested() { [ -f "$1/wipe/request" ]; }
+
+# wipe_zero <file>: the file overwritten with as many zeros as it holds, in
+# place, 64 KiB at a time whatever its size. BusyBox's dd here has no
+# conv=notrunc: both dd write to their output, the file opened once
+# without truncating it.
+wipe_zero() {
+	n=$(($(wc -c < "$1")))
+	r=$((n % 65536))
+	{ dd bs=65536 count=$((n / 65536)) && { [ "$r" = 0 ] || dd bs="$r" count=1; }; } < /dev/zero 1<> "$1" 2> /dev/null
+}
+
+# wipe_zero_tree <path>: every regular file at or under path overwritten
+# with zeros in place (wipe_zero); links are never followed.
+wipe_zero_tree() {
+	if [ -L "$1" ]; then
+		return 0
+	elif [ -d "$1" ]; then
+		for f in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+			if [ -e "$f" ] || [ -L "$f" ]; then
+				wipe_zero_tree "$f" || return 1
+			fi
+		done
+	elif [ -f "$1" ]; then
+		wipe_zero "$1"
+	fi
+}
+
+# wipe_destroy <var/lib>: WIPE_DESTROY's paths removed, the files directly
+# in a directory among them first overwritten with zeros in place and
+# synced: a removed file's blocks read back from the partition until they
+# are reused or discarded, an overwritten one's no longer (the flash may
+# keep copies of its own). Links are removed, never followed.
+wipe_destroy() {
+	for p in $WIPE_DESTROY; do
+		[ -d "$1/$p" ] && [ ! -L "$1/$p" ] || continue
+		for f in "$1/$p"/* "$1/$p"/.[!.]* "$1/$p"/..?*; do
+			[ -f "$f" ] && [ ! -L "$f" ] || continue
+			wipe_zero "$f" || return 1
+		done
+	done
+	sync
+	for p in $WIPE_DESTROY; do
+		rm -rf "$1/$p" || return 1
+	done
+	sync
+}
+
+# wipe_save <var/lib> <persistent area>: the identity into the persistent
+# area, unless an earlier try kept it already.
+wipe_save() {
+	[ -f "$2/wipe/kept" ] && return 0
+	rm -rf "$2/wipe/keep" || return 1
+	for p in $WIPE_KEEP; do
+		[ -e "$1/$p" ] || continue
+		mkdir -p "$2/wipe/keep/$(dirname "$p")" && cp -a "$1/$p" "$2/wipe/keep/$p" || return 1
+	done
+	sync
+	: > "$2/wipe/kept" || return 1
+	sync
+}
+
+# wipe_repaired <var/lib>: a data partition mounted once slot-abl's
+# data_repair repaired it. e2fsck clears the inodes it finds damaged, the
+# keystore's among them, and a keystore without its device key makes a new
+# one at the next start: said, and what survived is kept all the same (the
+# factory's trust roots). A phone before its first start has no device key
+# either, so only after a repair is its absence news.
+wipe_repaired() {
+	[ -e "$1/phone/keystore/device.key" ] || [ -e "$1/phone/keystore/device-tee.json" ] ||
+		wipe_log "the data partition's repair left no device key: the device's keys and certificates are lost"
+	return 0
+}
+
+# wipe_restore <var/lib> <persistent area>: the identity back, a new data
+# salt, the notes of the move into encryption gone from the persistent area
+# (datacrypt/: a request or a move of the data wiped), then the copies and
+# their mark gone and the request last: a power loss in between leaves a
+# request, whose wipe starts over from the identity put back, never a mark
+# without one that the next reset would take these copies by.
+wipe_restore() {
+	mkdir -p "$1/phone/keystore" || return 1
+	chmod 0711 "$1/phone" && chmod 0700 "$1/phone/keystore" || return 1
+	for p in $WIPE_KEEP; do
+		[ -e "$2/wipe/keep/$p" ] || continue
+		mkdir -p "$1/$(dirname "$p")" && cp -a "$2/wipe/keep/$p" "$1/$p" || return 1
+	done
+	# BusyBox's head here has no -c.
+	dd if=/dev/urandom of="$1/phone/keystore/data.salt" bs=32 count=1 2> /dev/null && chmod 0600 "$1/phone/keystore/data.salt" || return 1
+	sync
+	rm -rf "$2/datacrypt" && sync || return 1
+	rm -rf "$2/wipe/kept" "$2/wipe/keep" && sync && rm -rf "$2/wipe" || return 1
+	sync
+}
+
+# wipe_empty <var/lib> <persistent area>: the data keys destroyed, then the
+# phone's state emptied in place, and its Wi-Fi networks and Bluetooth
+# pairings removed with their directories. The state directory, the
+# identity's parent, stays unencrypted; every directory in it goes. Where
+# the user data is encrypted a directory emptied in place keeps the policy
+# of the key just destroyed, and phone-datakeys would hold back the units
+# using it: it makes them anew with the new keys (docs/43 §11.6), iwd's and
+# bluetoothd's units where it is not (StateDirectory=). What a repair moved
+# into lost+found (slot-abl's data_check and data_repair: the user's files
+# among it, and maybe a directory of data keys it named nowhere, out of
+# wipe_destroy's reach) goes too, where <var/lib> is the data partition's
+# top, every regular file in it overwritten with zeros in place and synced
+# first; the directory stays, for e2fsck to reconnect into without
+# allocating.
+wipe_empty() {
+	wipe_destroy "$1" || return 1
+	wipe_save "$1" "$2" || return 1
+	for d in phone iwd bluetooth; do
+		case $d in
+		phone)
+			[ -d "$1/$d" ] || continue
+			for f in "$1/$d"/* "$1/$d"/.[!.]* "$1/$d"/..?*; do
+				if [ -e "$f" ] || [ -L "$f" ]; then
+					rm -rf "$f" || return 1
+				fi
+			done
+			;;
+		*) rm -rf "${1:?}/$d" || return 1 ;;
+		esac
+	done
+	if [ -d "$1/lost+found" ] && [ ! -L "$1/lost+found" ]; then
+		wipe_zero_tree "$1/lost+found" || return 1
+		sync
+		for f in "$1/lost+found"/* "$1/lost+found"/.[!.]* "$1/lost+found"/..?*; do
+			if [ -e "$f" ] || [ -L "$f" ]; then
+				rm -rf "$f" || return 1
+			fi
+		done
+	fi
+	wipe_restore "$1" "$2"
+}
+
+# wipe_trim <dir>: the free blocks of the file system dir is on discarded
+# where its storage can, so that what the wipe removed no longer reads back
+# from the partition. Best effort: without fstrim, or on storage without
+# discard, the wipe stands as it is.
+wipe_trim() {
+	if ! command -v fstrim > /dev/null; then
+		wipe_log "no fstrim: the blocks the wipe freed are not discarded"
+		return 0
+	fi
+	said=$(fstrim -v "$1" 2>&1)
+	rc=$?
+	if [ $rc = 0 ]; then
+		wipe_log "fstrim: $said"
+	else
+		wipe_log "fstrim failed (exit $rc; storage without discard?), the wipe stands: ${said:-no message}"
+	fi
+	return 0
+}
+
+# wipe_format <data partition> <mount point> <persistent area>: the data
+# keys destroyed and the data partition made anew (mke2fs discards its
+# blocks first where the storage can; with slot-abl's data_features, which
+# a board encrypting its user data gives encrypt,stable_inodes), the
+# identity kept: one that does not mount is repaired as far as e2fsck can
+# (slot-abl's data_repair; the initramfs sources slot-abl first) and
+# mounted again before the identity is given up (what the repair left of
+# it kept: wipe_repaired), and made anew without its keys destroyed first.
+# Without mke2fs it is emptied in place instead.
+wipe_format() {
+	if ! command -v mkfs.ext4 > /dev/null; then
+		wipe_log "no mkfs.ext4: emptying the data partition instead"
+		mount -t ext4 "$1" "$2" || return 1
+		wipe_empty "$2" "$3"
+		rc=$?
+		umount "$2"
+		return $rc
+	fi
+	if [ ! -f "$3/wipe/kept" ]; then
+		repaired=
+		if mount -t ext4 "$1" "$2" || { repaired=1; data_repair "$1" "${data_part:-data}"; mount -t ext4 "$1" "$2"; }; then
+			[ -z "$repaired" ] || wipe_repaired "$2"
+			wipe_destroy "$2" || wipe_log "the data keys could not be destroyed first: the new file system replaces them"
+			wipe_save "$2" "$3"
+			rc=$?
+			umount "$2"
+			[ $rc = 0 ] || return 1
+		else
+			wipe_log "the data partition does not mount: the device's keys and certificates are lost"
+			mkdir -p "$3/wipe" && : > "$3/wipe/kept" || return 1
+		fi
+	fi
+	# shellcheck disable=SC2154 # slot-abl's parts_conf sets it
+	mkfs.ext4 -F -q ${data_features:+-O "$data_features"} -L data "$1" || return 1
+	mount -t ext4 "$1" "$2" || return 1
+	wipe_restore "$2" "$3"
+	rc=$?
+	umount "$2"
+	return $rc
+}
+
+if [ "${0##*/}" = data-wipe ]; then
+	case "$1" in
+	empty)
+		[ $# = 3 ] || { echo "usage: data-wipe empty <var/lib> <persistent area>" >&2; exit 2; }
+		wipe_requested "$3" || exit 0
+		wipe_log "factory reset: emptying the data in $2"
+		if wipe_empty "$2" "$3"; then
+			wipe_trim "$2"
+			wipe_log "factory reset: done"
+		else
+			wipe_log "factory reset: the wipe failed; it is tried again at the next boot"
+			exit 1
+		fi
+		;;
+	*)
+		echo "usage: data-wipe empty <var/lib> <persistent area>" >&2
+		exit 2
+		;;
+	esac
+fi

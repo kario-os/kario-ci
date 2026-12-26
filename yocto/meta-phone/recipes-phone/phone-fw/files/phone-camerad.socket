@@ -1,0 +1,17 @@
+[Unit]
+Description=Socket of the camera's helper (an instance of phone-camerad@ runs it for each connection of phone-mediad's)
+# Only where the image has the helper (phone-camerad's recipe: the 6T's).
+ConditionPathExists=/usr/lib/phone/bin/phone-camerad
+
+[Socket]
+ListenStream=/run/phone/camerad.sock
+# root and phone-mediad's group (phone-camerastart answers no other).
+SocketGroup=phone-mediad
+SocketMode=0660
+# One instance, as root, for each connection: mediad runs one helper at a
+# time, the one it closes still ending while it lists or starts the next.
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

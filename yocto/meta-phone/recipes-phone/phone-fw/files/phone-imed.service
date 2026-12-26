@@ -1,0 +1,62 @@
+[Unit]
+# Socket-activated (phone-imed.socket): started when the shell first connects,
+# restarted after a crash; the shell types with its built-in engine meanwhile.
+Requires=phone-imed.socket
+After=phone-imed.socket
+Description=Phone input method (pinyin, English, 9-key; the dictionary is mapped from /usr/share/phone/ime.dict)
+# Never given up for good: the Shell on the screen wants it
+# (phone-display.service).
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+ExecStart=/usr/bin/phone-imed --run-dir /run/phone --state-dir /var/lib/phone
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=always
+RestartSec=1
+# At SIGTERM (a power-off, a restart, an update's) phone-imed writes the
+# picks answered into the user dictionary first and waits up to 30 s for
+# that on a busy disk (stopWait); the manager's 10 s
+# (system.conf.d/50-phone.conf) would lose them.
+TimeoutStopSec=35s
+# It pets the watchdog only where its requests pass (sdwatch.Watch): held
+# up there for a minute, it is aborted (SIGABRT, the stacks go to the
+# journal) and started again (docs/17 §5.6).
+WatchdogSec=60s
+NotifyAccess=main
+TimeoutAbortSec=10s
+# A user of its own (phone-fw's recipe): its directory is its own (systemd
+# hands it over before the start, and the boot's tmpfiles.d what an older
+# image left in it as root; docs/17 §5.8).
+User=phone-imed
+# Only keys and the user dictionary pass through here: no network, no
+# devices. It writes its own directory alone (made before each start: a
+# ReadWritePaths= path missing fails it), its socket being systemd's; the
+# device key (keystore/) and the factory identity (factory/) are not there
+# at all (docs/17 §5.7).
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+StateDirectory=phone/ime
+StateDirectoryMode=0700
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# Root with a capability could unmount those paths or read them through
+# another process's root (/proc/1/root), and root writing the kernel's
+# tunables (core_pattern) runs what it likes outside: it keeps none, and
+# they are read-only.
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+SystemCallArchitectures=native
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+# No namespaces, and a service's system calls: any other fails with EPERM.
+RestrictNamespaces=yes
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

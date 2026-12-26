@@ -1,0 +1,40 @@
+[Unit]
+Description=The chat sample's server (the reference app server that reaches its app by push)
+After=phone-pushgw.service
+Wants=phone-pushgw.service
+# Never given up for good: the Shell on the screen wants it
+# (phone-display.service).
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# The push gateway: the simulated one on this device, unless the product
+# layer names the cloud's (phone-services, /usr/share/phone/services.env).
+Environment=PHONE_PUSH_GATEWAY=https://127.0.0.1:8790 PHONE_PUSH_GATEWAY_CERT=/var/lib/phone/pushgw-tls/cert.pem
+EnvironmentFile=-/usr/share/phone/services.env
+# It is also the demo merchant: its signing key is the server's, kept over
+# a factory reset; it registers the key where the pay sample reads the
+# merchants its simulated server knows, again after that app's data is
+# cleared.
+ExecStart=/usr/bin/phone-chatsrv --listen 127.0.0.1:8791 --gateway ${PHONE_PUSH_GATEWAY} --gateway-cert ${PHONE_PUSH_GATEWAY_CERT} --merchant-dir /var/lib/phone-chatsrv --merchant-registry /var/lib/phone/apps/com.example.pay/merchants.json
+# A stand-in for a cloud server: the kernel's OOM killer takes it after
+# the apps the Shell would end, before those it keeps (docs/17 §5.6).
+OOMScoreAdjust=500
+Restart=on-failure
+RestartSec=1
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all (docs/17 §5.7).
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# Root for the pay sample's merchants.json alone, in that app's own 0700
+# directory: no capability but passing file permissions, none gained by
+# what it runs, /usr, /boot and /etc read-only, no homes, the kernel's
+# tunables read-only.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+ProtectKernelTunables=yes
+
+[Install]
+WantedBy=multi-user.target

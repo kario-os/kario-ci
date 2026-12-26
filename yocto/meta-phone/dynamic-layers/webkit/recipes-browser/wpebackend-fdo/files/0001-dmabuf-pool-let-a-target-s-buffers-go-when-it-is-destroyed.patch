@@ -1,0 +1,102 @@
+From: The Kario authors
+Subject: [PATCH] dmabuf-pool: let a target's buffers go when it is destroyed
+
+WebKit before 2.50 destroys a renderer target without deinitializing it
+(AcceleratedSurfaceLibWPE::finalize), and a DMA-BUF pool target let its
+buffers go only in deinitialize: their wl_buffers stayed with the
+compositor, and their EGLImages in the web process, for as long as the web
+process lived, one set for each page closed in it. Let them go in the
+destructor too, with the EGL display their images were made on: by then no
+context is current, and the GL objects went with WebKit's.
+
+The compositor holds on to the buffers until it reads their destroy
+requests, and nothing sends those while the web process has no other
+target (WebKit 2.50 and later deinitialize a target right before
+destroying it, then may leave the process idle): flush once they are
+destroyed.
+
+Upstream-Status: Pending
+---
+ src/egl-client-dmabuf-pool.cpp | 32 ++++++++++++++++++++++++++------
+ 1 file changed, 26 insertions(+), 6 deletions(-)
+
+diff --git a/src/egl-client-dmabuf-pool.cpp b/src/egl-client-dmabuf-pool.cpp
+--- a/src/egl-client-dmabuf-pool.cpp
++++ b/src/egl-client-dmabuf-pool.cpp
+@@ -62,12 +62,13 @@
+     } meta;
+ 
+     struct {
+-        EGLImageKHR image;
++        EGLDisplay display { EGL_NO_DISPLAY };
++        EGLImageKHR image { EGL_NO_IMAGE_KHR };
+     } egl;
+ 
+     struct {
+-        GLuint colorBuffer;
+-        GLuint dsBuffer;
++        GLuint colorBuffer { 0 };
++        GLuint dsBuffer { 0 };
+     } gl;
+ };
+ 
+@@ -94,7 +95,19 @@
+     m_renderer.height = height;
+ }
+ 
+-TargetDmabufPool::~TargetDmabufPool() = default;
++TargetDmabufPool::~TargetDmabufPool()
++{
++    // WebKit before 2.50 destroys a target without deinitializing it, which
++    // left its buffers with the compositor for as long as the connection
++    // lasted. Without a current context the GL objects went with WebKit's.
++    if (eglGetCurrentContext() == EGL_NO_CONTEXT) {
++        Buffer* buffer;
++        wl_list_for_each(buffer, &m_buffer.list, link)
++            buffer->gl.colorBuffer = buffer->gl.dsBuffer = 0;
++        m_renderer.framebuffer = 0;
++    }
++    deinitialize();
++}
+ 
+ EGLNativeWindowType TargetDmabufPool::nativeWindow() const
+ {
+@@ -243,7 +256,8 @@
+             attributes[attributesCount++] = EGL_NONE;
+         }
+ 
+-        buffer->egl.image = m_renderer.createImageKHR(eglGetCurrentDisplay(),
++        buffer->egl.display = eglGetCurrentDisplay();
++        buffer->egl.image = m_renderer.createImageKHR(buffer->egl.display,
+             EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr, attributes.data());
+ 
+         for (unsigned i = 0; i < bufferData.numPlanes; ++i) {
+@@ -295,6 +309,10 @@
+ {
+     m_buffer.current = nullptr;
+ 
++    // The compositor holds on to the buffers until it reads their destroy
++    // requests, and nothing else sends them while the process has no other
++    // target.
++    bool destroyed = !wl_list_empty(&m_buffer.list);
+     Buffer* buffer;
+     Buffer* tmp;
+     wl_list_for_each_safe(buffer, tmp, &m_buffer.list, link) {
+@@ -302,6 +320,8 @@
+         destroyBuffer(buffer);
+     }
+     wl_list_init(&m_buffer.list);
++    if (destroyed)
++        wl_display_flush(m_base.display());
+ 
+     if (m_renderer.framebuffer) {
+         glDeleteFramebuffers(1, &m_renderer.framebuffer);
+@@ -318,7 +338,7 @@
+     if (b.gl.dsBuffer)
+         glDeleteRenderbuffers(1, &b.gl.dsBuffer);
+     if (b.egl.image)
+-        m_renderer.destroyImageKHR(eglGetCurrentDisplay(), b.egl.image);
++        m_renderer.destroyImageKHR(b.egl.display, b.egl.image);
+ 
+     delete buffer;
+ }

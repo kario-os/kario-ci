@@ -1,0 +1,457 @@
+# The direct file writes outside package statefile (Go, C and C++, Rust,
+# the shell scripts of yocto/meta-phone/), none of them the phone's state
+# written in place but the slots kind's, in two slots written in turn
+# (scripts/statefile-check.py says what each kind means).
+#   dir/                      kind
+#   path:function  count      kind   ("-": outside any function)
+
+statefile/                    whole
+
+# On a computer: developer tools, the factory station, the servers.
+tools/                        host
+cmd/kario/                    host
+cmd/phone-pkg/                host
+cmd/phone-provision/          host
+cmd/phone-pushgw/             host
+cmd/phone-chatsrv/            host
+cmd/phone-storesrv/           host
+appreview/                    host
+# The store's thinned packages and deltas, made once beside its packages.
+appstore/serve.go:result 1    host
+appstore/serve.go:makeResult 1 host
+cmd/phone-ota-delta/main.go:generate 3 host
+sdk/ts/embed.go:BuildAddon 3  host
+ime/dict.go:WriteDict 2       host
+# The factory station's CA; the emulator keeps one in its run directory.
+keystore/provision.go:LoadCA 2 host
+# kario-jsrt --compile into a file: the build's bytecode (the Shell
+# compiles to standard output, shell/jscache.go).
+jsrt/src/main.c:compile 2     host
+
+# Tests' helpers, the selftest, benchmarks, traces and profiles.
+antitheft/antitheftest/       test
+camerad/cameradtest/          test
+jsrt/nativetest/              test
+media/decoder/decodertest/    test
+media/testmedia/              test
+factory/fake.go:sleep 1       test
+factory/fake.go:write 1       test
+factory/fake.go:build 1       test
+boardprobe/fake.go:write 1    test
+# phone-cryptbench, a development image's benchmark: its files measured,
+# the references it leaves and its report (43-phone-partitions.md §11.8).
+cryptbench/                   test
+programs/shellcmd/main.go:shellMain 2 test
+programs/shellcmd/main.go:pushCluster 1 test
+programs/shellcmd/main.go:keepLogs 1 test
+programs/shellcmd/parallel.go:writePartResult 1 test
+programs/shellcmd/parallel.go:child 1 test
+programs/shellcmd/parallel.go:adopt 1 test
+programs/shellcmd/parallel.go:merge 1 test
+programs/shellcmd/parallel.go:newCopy 1 test
+# phone-audiod's debugging recording.
+programs/audiod/sink.go:newFileSink 1 test
+# phone-statecut on the emulator: a file written in place the old way and
+# a control file never synced, both for its power cut to lose.
+programs/statecutcmd/main.go:tear 1 test
+programs/statecutcmd/main.go:unsynced 1 test
+# phone-sandbox --selfcheck's probes, in a scratch directory.
+sandbox/selfcheck_linux.go:SelfChecks 4 test
+shell/audiohal_headless.go:audioHalStart 1 test
+shell/bt_headless.go:openLog 1 test
+shell/devbench.go:devSummary 1 test
+shell/amr_headless.go:playVoiceNote 1 test
+shell/devbench.go:jsCacheCmd 1 test
+shell/family_headless.go:familyStep 1 test
+shell/fetch_headless.go:fetchTrustOn 1 test
+shell/firstclock_headless.go:start 2 test
+shell/formats_headless.go:musicFormats 1 test
+shell/gostats.go:StartGoTrace 1 test
+shell/gostats.go:writeAllocProfile 1 test
+shell/headless.go:WriteJUnit 1 test
+shell/headless.go:SaveResume 1 test
+shell/headless.go:Run 1       test
+shell/headless.go:keepGoing 1 test
+shell/headless.go:step 2      test
+shell/install.go:signExample 1 test
+shell/install.go:withAdServer 2 test
+shell/keepstate.go:Save 1     test
+shell/keepstate.go:copyOnce 1 test
+shell/radio_hostapd.go:startEAP 1 test
+shell/radio_hostapd.go:upAP 1 test
+shell/radio_hostapd.go:startPSK 1 test
+shell/radio_iwd.go:startAP 1  test
+shell/reset_headless.go:theftStep 2 test
+shell/reset_headless.go:deviceWipe 1 test
+shell/snapcmp.go:snapshot 2   test
+shell/snapcmp.go:textSnap 2   test
+shell/snapcmp.go:keepImage 1  test
+shell/snapcmp.go:writePNG 1   test
+shell/snapcmp.go:writeManifest 1 test
+shell/snapcmp.go:Adopt 1      test
+shell/speechunit_headless.go:up 1 test
+shell/storepub.go:PublishExample 1 test
+shell/tee_headless.go:teeWithoutREEFS 2 test
+shell/trace.go:StartTrace 1   test
+shell/update_headless.go:otaSimulate 2 test
+shell/update_headless.go:installed 1 test
+shell/update_headless.go:otaStep 1 test
+# The renderers' snapshots, step and input logs, dumps and statistics,
+# each named by the selftest (PHONE_PAINT_*), and two unit tests in perf.rs.
+gui/src/main.rs:write_png 1   test
+paint/src/main.rs:snap 3      test
+paint/src/main.rs:new 2       test
+paint/src/main.rs:main 1      test
+paint/src/perf.rs:open 1      test
+paint/src/perf.rs:each_input_shown_goes_to_the_log_with_its_parts 1 test
+paint/src/perf.rs:a_live_fields_key_is_timed_again_to_its_answer 1 test
+paint/src/timing.rs:open 1    test
+# The outer display's tests' bitmap font, in a directory of their own.
+paint/src/outer.rs:outer 1    test
+paint/src/outer.rs:a_frame_is_drawn_in_its_languages_han_forms 1 test
+# The dmabuf tests' udmabuf (a device opened read-write, as mediad does).
+paint/src/surfaces.rs:udmabuf 1 test
+# The test images' boot scripts (benchmark, charger, factory mode, soak,
+# stress, update and cloud tests) and what they report.
+yocto/meta-phone/recipes-phone/phone-fw/files/bench-boot.sh:- 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/charger-test.sh:- 8 test
+yocto/meta-phone/recipes-phone/phone-fw/files/charger-test.sh:ask 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/charger-test.sh:low 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/charger-test.sh:tell 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/factory-test.sh:- 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/factory-test.sh:auto 2 test
+yocto/meta-phone/recipes-phone/phone-fw/files/factory-test.sh:has 6 test
+yocto/meta-phone/recipes-phone/phone-fw/files/factory-test.sh:tell 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/lastboot-test.sh:- 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/lastboot-test.sh:tell 1 test
+# The emulator's servicepaths test puts phone-pushd's files at the state
+# directory's top as an older image left them, and a file of root's in
+# phone-keystored's directory as phone-datakeys leaves them at a boot.
+yocto/meta-phone/recipes-phone/phone-fw/files/servicepaths-test.sh:- 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/servicepaths-test.sh:put_top 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/servicepaths-test.sh:plant 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/shellwatchdog-test.sh:- 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/shellwatchdog-test.sh:tell 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/soak-boot.sh:- 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/soak-boot.sh:sample 2 test
+yocto/meta-phone/recipes-phone/phone-fw/files/stoptimeout-test.sh:- 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/stoptimeout-test.sh:tell 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/stress-boot.sh:- 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/stress-boot.sh:noswap 1 test
+yocto/meta-phone/recipes-phone/phone-fw/files/stress-boot.sh:reloadcheck 5 test
+yocto/meta-phone/recipes-phone/phone-ota/files/cloud-test:- 1 test
+yocto/meta-phone/recipes-phone/phone-ota/files/cloud-test:tell 1 test
+yocto/meta-phone/recipes-phone/phone-ota/files/cryptmove-test:- 6 test
+yocto/meta-phone/recipes-phone/phone-ota/files/cryptmove-test:say 1 test
+yocto/meta-phone/recipes-phone/phone-ota/files/cryptmove-test:status 1 test
+yocto/meta-phone/recipes-phone/phone-ota/files/fulldata-test:- 2 test
+yocto/meta-phone/recipes-phone/phone-ota/files/fulldata-test:fill_root 2 test
+yocto/meta-phone/recipes-phone/phone-ota/files/fulldata-test:say 1 test
+yocto/meta-phone/recipes-phone/phone-ota/files/ota-test:- 2 test
+yocto/meta-phone/recipes-phone/phone-ota/files/ota-test:say 1 test
+yocto/meta-phone/recipes-phone/phone-ota/files/ota-test:fill_data 2 test
+yocto/meta-phone/recipes-phone/phone-ota/files/ota-test:mv 2 test
+
+# /run, /tmp, the run directory.
+apps/miniapp/runtime.go:writeFile 2 run
+# An app's network namespace's mount point in /run/phone/netns.
+appnet/appnet_linux.go:bind 1 run
+audio/ucm/ucm.go:save 2       run
+factory/gate.go:Enter 1       run
+# /run/phone/factory/report.json on the phone; the station's is host.
+factory/report.go:Write 2     run
+programs/chargercmd/main.go:writeJSON 2 run
+programs/shellcmd/main.go:startServices 1 run
+programs/shellcmd/main.go:shellMain 2 run
+shell/appnet.go:networkdOff 1 run
+shell/appnet.go:serviceOn 1 run
+# An app's resolv.conf in its sandbox's own /run (a tmpfs).
+sandbox/apply_linux.go:emptyDir 1 run
+shell/cellnet.go:write 2      run
+shell/core.go:spawn 1         run
+shell/dump.go:WriteDump 1     run
+shell/frontback.go:recordFront 1 run
+shell/gui.go:launchRenderer 1 run
+shell/health.go:CheckHealth 1 run
+shell/hotspot_client.go:startHotspotClient 1 run
+shell/hotspot_client.go:start 1 run
+shell/hotspot_client.go:dhcp 1 run
+shell/photo.go:shrunkPhoto 1  run
+shell/thermal.go:SetThermal 2 run
+shell/updateauto.go:stopInstall 1 run
+shell/updatetrial.go:trialTick 1 run
+shell/usb.go:usbNetwork 2     run
+shell/usb.go:usbUnmanaged 1   run
+shell/usbhelper.go:launchUSBHelper 1 run
+shell/usbmtp.go:mtpLibmtp 1   run
+shell/vpn.go:writeNetworkd 1  run
+shell/webview.go:startWebProc 1 run
+# phone-telephonyd's emergency numbers for ModemManager (its runtime
+# directory's emergency-numbers, /run/phone/telephony, written again at
+# every start), and its ask for the modem's restart there (modem-restart,
+# removed by the program that restarts it).
+telephonyd/src/mm.cpp:set_emergency 2 run
+telephonyd/src/mm.cpp:ask_restart 2 run
+# The update hook's log (/run/phone-ota-delta.log), the console's steps
+# (/run/phone), systemd generators' drop-ins (/run/systemd), the module
+# check's copy in /tmp.
+yocto/meta-phone/dynamic-layers/rauc/recipes-phone/phone-bundle/files/delta-hook:- 3 run
+yocto/meta-phone/dynamic-layers/rauc/recipes-phone/phone-bundle/files/delta-hook:can_apply 1 run
+yocto/meta-phone/recipes-phone/phone-fw/files/gui-console:- 1 run
+yocto/meta-phone/recipes-phone/phone-fw/files/gui-console:- 1 sys
+yocto/meta-phone/recipes-phone/phone-fw/files/phone-gui-console-generator:- 1 run
+yocto/meta-phone/recipes-phone/phone-fw/files/phone-charger-generator:- 1 run
+yocto/meta-phone/recipes-phone/phone-fw/files/module-check.sh:- 2 run
+# Rescue mode's logs, errors and installer output under /run/rescue; the
+# boot logs it saves go to a USB stick or SD card instead, into a
+# directory of their own, synced before the unmount: none of the phone's
+# state.
+yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_install 1 run
+yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_logs 4 run
+yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_save 1 run
+yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_view 1 run
+# The data partition's check output, e2fsck's configuration and its watchdog's mark of a pass cut short, in the initramfs's /tmp.
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:fsck_pass 3 run
+yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_wipe 2 run
+# The firmware sources fw-parts reads back, on its tmpfs under /run/phone-firmware.
+yocto/meta-phone/recipes-phone/phone-ota/files/fw-parts:fw_parts 1 run
+
+# sysfs, procfs, configfs, cgroupfs, device nodes, a slot's block device.
+cmd/phone-ota-delta/main.go:apply 1 sys
+cmd/phone-rescue/main.go:logf 1 sys
+cmd/phone-rescue/outer.go:openOuter 1 sys
+cmd/phone-rescue/ui.go:uiMain 1 sys
+cmd/phone-super/dm_linux.go:ioctl 1 sys
+cmd/phone-super/main.go:grow 1 sys
+hal/lastboot/lastboot.go:GuardPanics 1 sys
+hal/input/uinput.go:NewSwitch 1 sys
+hal/led/uleds.go:NewUser 1    sys
+hal/nfc/nci.go:OpenNCI 1      sys
+hal/nfc/wake.go:WakeSource 1  sys
+hal/se/p73_linux.go:OpenP73 1 sys
+hal/usbgadget/ffs.go:OpenMTP 1 sys
+hal/usbgadget/ffs.go:openEP0 1 sys
+hal/usbgadget/ffs.go:use 3    sys
+hal/usbgadget/gadget.go:Setup 2 sys
+hal/usbhost/typec.go:SetDataRole 1 sys
+hal/usbhost/usbhost.go:Hold 1 sys
+hal/usbhost/usbhost.go:Authorize 1 sys
+hal/vibrator/vibrator.go:Vibrate 1 sys
+location/sim.go:Feed 1        sys
+location/stream.go:open 1     sys
+media/dmabuf.go:Udmabuf 1     sys
+programs/abcopycmd/main.go:copyPair 1 sys
+programs/abcopycmd/main.go:writable 1 sys
+programs/oemunlockcmd/main.go:last 1 sys
+programs/oemunlockcmd/main.go:set 1 sys
+programs/statecutcmd/main.go:sysrq 1 sys
+yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_off 2 sys
+yocto/meta-phone/recipes-phone/phone-fw/files/zram.sh:- 4 sys
+programs/btbridge/main.go:Main 2 sys
+# The HAL host's binder device and its binderfs's binder-control.
+halhost/src/servicemanager.c:open_device 2 sys
+halhost/src/node.c:node_make 1 sys
+# bootloader_control in the misc partition, its 32 bytes in one write; the
+# bootloader message's command, its 32 bytes in one write.
+yocto/meta-phone/recipes-phone/phone-bootctl/files/bootctl.c:main 1 sys
+yocto/meta-phone/recipes-phone/phone-bootctl/files/bootctl.c:next_boot 1 sys
+programs/displayd/drm_linux.go:readKMS 1 sys
+shell/bt_headless.go:openPTY 2 sys
+shell/cgroup.go:cgWrite 1     sys
+# The kernel's forwarding switches and a veth's accept_ra (procfs).
+netfw/forward.go:write 1 sys
+appnet/appnet_linux.go:noRA 1 sys
+shell/oomscore.go:setOOMScore 1 sys
+programs/shellcmd/main.go:setServiceOOMScore 1 sys
+sandbox/apply_linux.go:Apply 1 sys
+shell/usb.go:startUSB 1       sys
+shell/usb.go:PlugUSB 1        sys
+usbshare/mtp/usbfs.go:OpenUSB 1 sys
+camerad/src/lens.cpp:open 1   sys
+paint/src/kms.rs:open 1       sys
+paint/src/outer.rs:open 1     sys
+paint/src/node.rs:open_rw 1   sys
+webview/gpu.c:start_on 1      sys
+# The bring-up's wake lock (sysfs) and USB console gadget (configfs), and
+# slot-init's USB serial gadget (configfs) for the debug hold and backup-read,
+# and backup-read's answers on its port (a device node), and fw-parts' kernel
+# firmware path (the firmware_class module's path parameter).
+yocto/meta-phone/recipes-bsp/phone-bringup/files/bringup-awake:hold 1 sys
+yocto/meta-phone/recipes-bsp/phone-bringup/files/bringup-awake:release 1 sys
+yocto/meta-phone/recipes-bsp/phone-bringup/files/usb-console:- 14 sys
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-init:usb_acm 7 sys
+yocto/meta-phone/recipes-phone/phone-ota/files/backup-read:backup_serve 1 sys
+yocto/meta-phone/recipes-phone/phone-ota/files/fw-parts:fw_parts 1 sys
+
+# Handed to another program: iwd's network profiles (it reads them by
+# inotify), the web process's copies of an upload and of the block list.
+shell/hotspot.go:startHotspot 1 handoff
+shell/radio_iwd.go:provision 1 handoff
+shell/webbrowse.go:webDataOpen 1 handoff
+
+# Checked before use: the store's download (SHA-256, then its signature at
+# install), a package unpacked into a directory synced whole before its
+# rename (shell/install.go), the developer's bundle (synced, then
+# verified), a device switch's files (SHA-256), an app's data restored
+# from a backup into a directory synced whole before it takes the app's
+# place (shell/backup.go).
+apps/store/main.go:main 1     staged
+pkg/pkg.go:Extract 2          staged
+shell/install.go:unpack 1     staged
+shell/backup.go:restoreAppFile 1 staged
+shell/backup.go:backupSwap 3  staged
+shell/devupdate.go:receiveFile 2 staged
+switchrecv/files.go:offer 1   staged
+switchrecv/files.go:writeAt 1 staged
+# A directory moved into its class (43-phone-partitions.md §11.9): copied
+# into a new directory synced whole before the two renames, each step
+# recorded first for the next boot to go on from (datacrypt/move.go).
+datacrypt/move.go:copyFile 1  staged
+datacrypt/move.go:from 2      staged
+
+# Downloaded again at each start: the streaming video sample's video.
+examples/videofeed/main.go:start 1 cache
+# kario.cache's entries: each written as a part, synced and renamed before
+# its index names it; one the index names but a power cut lost is a miss
+# (get finds none, the app downloads it again).
+jsrt/src/cache.c:part_create 1 cache
+jsrt/src/cache.c:part_write 1 cache
+jsrt/src/cache.c:finish 2     cache
+# Learned again when missing or unreadable: the glyph warm-up's spots,
+# opened before the renderer's sandbox (no rename in it), written in two
+# checksummed slots in turn; and its tests' foreign and damaged files, and
+# the old file and the stand-in for shell/ of its move.
+paint/src/warm.rs:spots_file 1 cache
+paint/src/warm.rs:a_foreign_or_damaged_spots_file_is_ignored 2 test
+paint/src/warm.rs:spots_move_into_the_shells_directory 2 test
+
+# Append-only: phone-smsd's log (synced each change, a torn last line cut
+# off on replay), the power log (a line that does not decode is skipped).
+programs/smsd/store.go:openStore 1 journal
+hal/powerlog/powerlog.go:write 2 journal
+# The push gateway's log beside its state file: a record a write, each with
+# its length and CRC-32C and synced before its answers; a load stops at the
+# first record cut short or damaged (docs/21 section 5).
+pushgw/statelog.go:snapshot 1 journal
+# The chat sample's chat logs: appended to and synced, then counted by the summary
+# statefile.Write replaces; what lies past the count is cut off.
+examples/chat-sample/store.go:appendLog 1 journal
+# The Go runtime's crash output (debug.SetCrashOutput), written as the Shell
+# dies; the next Shell reads its lines into a report, a torn last one too.
+shell/reports.go:KeepCrashOutput 1 journal
+
+# A damaged file renamed (or copied) out of the way.
+examples/chat-sample/store.go:rebuild 1 aside
+contacts/groups.go:loadGroups 1 aside
+contacts/store.go:Open 1      aside
+programs/smsd/store.go:setAside 1 aside
+programs/smsd/store.go:setLogAside 1 aside
+push/tls.go:setAside 1        aside
+shell/schedule.go:loadSchedule 1 aside
+
+# Whole by their own means: the install's and uninstall's directory renames
+# (packages/ synced after them; a mini-program's: mp/ and mp-old/, and
+# mp/ and mp-data/ for its delete), the update checkpoint, the wipe request.
+shell/install.go:unpack 3     whole
+shell/install.go:recoverPackages 1 whole
+shell/install.go:remove 2     whole
+apps/miniapp/install.go:place 3 whole
+apps/miniapp/install.go:recoverInstalled 1 whole
+apps/miniapp/install.go:removeFiles 2 whole
+ota/delta/resume.go:WriteCheckpoint 2 whole
+ota/avb/rollback.go:WriteRollback 2 whole
+wipe/wipe.go:Request 1        whole
+wipe/wipe.go:writeSync 1      whole
+# A backup written as its .part, fsynced, renamed, its directory synced; a
+# .part left is removed when the backups are next listed.
+shell/backuprun.go:backupMake 2 whole
+# A backup a computer copies in, the same way; its .part is spared while
+# the copy runs.
+shell/backupusb.go:copyBackup 2 whole
+# A whole file renamed under its new name; the next start renames it again
+# until the rename is on the disk.
+shell/accounts.go:migrateAccount 1 whole
+# Renamed without fsync after the words picked, by the writer behind them;
+# statefile.WriteKeep at most once a minute keeps a copy that a torn file
+# reads from.
+ime/user.go:write 2           whole
+# The Shell's stops (crashes/shell.json): renamed without fsync, as systemd
+# waits for the write to restart the Shell; only the boot it names tells
+# the user of it, and a power cut ends that boot. A torn file reads as none.
+hal/lastboot/shellstop.go:renameInto 2 whole
+# A video or a switched file, too big for statefile.Write's []byte: synced
+# (syncFile), renamed into the library, then named by the index, whose
+# statefile.Write syncs the same directory.
+shell/media.go:copyToLibrary 1 whole
+shell/media.go:adoptVideo 1   whole
+shell/files.go:addPath 1      whole
+# Through an os.Root, so a link out of the directory is not followed, each
+# synced, renamed and its folder synced: a track a computer copies into the
+# music library (a .copy- file the library's next opening removes), a file
+# the developer link pushes, a file saved onto a USB stick (a .part), a
+# backup copied or written onto one (a .part, read back before the
+# rename).
+shell/music.go:createTemp 1   whole
+shell/music.go:usbSave 1      whole
+shell/devtools.go:devPush 2   whole
+shell/stickcopy.go:stickSave 2 whole
+shell/stickbackup.go:stickWriteBackup 1 whole
+shell/stickbackup.go:backupMakeOnStick 1 whole
+# kario-jsrt's mini-program store and phone-telephonyd's state files.
+jsrt/src/store.c:write_file 2 whole
+telephonyd/src/statefile.cpp:replace 2 whole
+# The boot state and its copy (slot-choose's state_save, for itself, RAUC's
+# backends rauc-boot and rauc-bootctl and slot-init where the bootloader
+# keeps the slot, which read back what they wrote to boot.new first), the
+# slots' descriptors and vbmeta images (the update hooks): each written,
+# synced, renamed, synced (cmd/phone-ota-delta's
+# TestBootStateWholeBeforeItsRename and TestHooksWholeBeforeTheirRenames).
+# The factory reset's copies and its marks: synced before the request
+# goes, and a wipe cut short starts over.
+# Rescue mode's count of boots not up healthy and its factory reset's
+# request (tools/rescue_test.py).
+# A slot's good mark and the record of a fallback to the other slot
+# (tools/slots_test.py's Fallback and AblGivesUp), the record of the data
+# partition's repairs after an unclean shutdown (ota/bootstate's
+# TestReadDataCheck), the persistent area a repair moved into lost+found
+# moved back, by slot-init and by rescue mode, or the note that it is lost
+# (tools/slots_test.py's StatePartition, tools/rescue_test.py).
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-choose:state_save 3 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-choose:good_mark 2 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-choose:fallback_note 2 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_due 2 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/rescue:rescue_request 2 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-init:keep_booted 5 whole
+yocto/meta-phone/recipes-phone/phone-bootctl/files/rauc-bootctl:save 1 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:data_told 2 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:persist_back 1 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:persist_point 2 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:crypt_mark 2 whole
+yocto/meta-phone/recipes-phone/phone-ota/files/slot-abl:crypt_note 2 whole
+yocto/meta-phone/dynamic-layers/rauc/recipes-phone/phone-bundle/files/verity-hook:- 6 whole
+yocto/meta-phone/dynamic-layers/rauc/recipes-phone/phone-bundle/files/delta-hook:- 6 whole
+# RAUC's status of a build before 2026-12-14, written whole by that RAUC,
+# renamed to its new name and synced before its old directory goes
+# (tools/sku_test.py's test_an_earlier_builds_rauc_directory_goes).
+yocto/meta-phone/dynamic-layers/rauc/recipes-core/rauc/files/rauc-olddir:- 1 whole
+yocto/meta-phone/recipes-phone/phone-wipe/files/data-wipe:wipe_save 2 whole
+yocto/meta-phone/recipes-phone/phone-wipe/files/data-wipe:wipe_restore 2 whole
+yocto/meta-phone/recipes-phone/phone-wipe/files/data-wipe:wipe_format 1 whole
+
+# A factory reset's data keys and secdiscardables, and what a repair moved
+# into lost+found, overwritten with zeros in place and synced, then
+# removed (docs/43 §11.6); a PIN change's old secdiscardable likewise
+# (docs/43 §11.4).
+wipe/wipe.go:zero 1           erase
+yocto/meta-phone/recipes-phone/phone-wipe/files/data-wipe:wipe_zero 1 erase
+keystore/software.go:erase 1  erase
+
+# A PIN's wrong tries in its counter file (docs/31 §3): made whole by
+# statefile.Write when the PIN is set, then only overwritten in place. Not
+# a statefile write, because the count must reach the disk before the PIN
+# is checked even on a disk full for root, and a new file and its rename
+# need blocks such a disk does not have, while writing over the file's own
+# blocks needs none. Two slots, each numbered and checksummed, written in
+# turn and synced: a write cut short leaves the other, as a rename leaves
+# the old file.
+keystore/tries.go:putTries 1  slots

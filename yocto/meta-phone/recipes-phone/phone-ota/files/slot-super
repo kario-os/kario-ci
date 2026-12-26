@@ -1,0 +1,229 @@
+# Sourced by phone-initramfs' /init (slot-init) after slot-abl, on a board
+# whose root slots are logical partitions of its super partition (Android's
+# dynamic partitions, 43-phone-partitions.md §7.2): the root pair mapped as
+# device-mapper linear devices named as the logical partitions, from the
+# metadata on super (AOSP liblp's format, which phone-lpmake.py writes),
+# as Android's first-stage init maps them; slot-abl's part then finds them
+# by name, and the slot opens through dm-verity as a GPT root slot does.
+# Both are mapped writable: RAUC writes the slot not running through its
+# device (system.conf), dm-verity opens the running one read-only. liblp
+# keeps a copy of the metadata per slot (a primary and a backup), and an
+# update that resizes a slot rewrites only the copy of the slot it writes:
+# each slot's partition comes from its own slot's copy, so the slot booted
+# from the one of the slot it boots, as Android's first-stage init reads
+# it, and the other from the copy its last install left with the extents
+# it wrote. The build writes every copy the same. A super spread over more
+# than one block device is not supported.
+# dmsetup makes /dev/mapper/<name> itself (DM_DISABLE_UDEV): this initramfs
+# has no udev and the system no device-mapper udev rules, and dmsetup built
+# with udev sync leaves the node to udev otherwise. The node goes with /dev
+# into the system, where RAUC finds the slot it writes by it.
+# PHONE_SYSFS and PHONE_DEV stand for /sys and /dev in the tests.
+# shellcheck disable=SC2154 # lp_table sets the tables' *_at and *_n, slot-abl root_part
+
+LP_RESERVED=4096
+LP_GEOMETRY_MAGIC=$((0x616C4467))
+LP_HEADER_MAGIC=$((0x414C5030))
+
+# super_conf <file>: super_part, the board's super partition ("" for none),
+# from its partitions.conf (tools/sku.py). Parsed, never run.
+super_conf() {
+	super_part=
+	[ -f "$1" ] || return 0
+	super_part=$(conf_name super "$1")
+}
+
+# lp_le <device> <offset> <count>: the little-endian number of count bytes
+# (at most 8) there.
+lp_le() {
+	_lp_n=0 _lp_shift=0
+	for _lp_b in $(magic "$1" "$2" "$3"); do
+		_lp_n=$((_lp_n + (0$_lp_b << _lp_shift)))
+		_lp_shift=$((_lp_shift + 8))
+	done
+	echo "$_lp_n"
+}
+
+# lp_hex <device> <offset> <count>: the bytes there in hex.
+lp_hex() {
+	_lp_at=$2 _lp_left=$3
+	while [ "$_lp_left" -gt 0 ]; do
+		_lp_n=16
+		[ "$_lp_left" -ge 16 ] || _lp_n=$_lp_left
+		for _lp_b in $(magic "$1" "$_lp_at" "$_lp_n"); do
+			printf '%02x' "$((0$_lp_b))"
+		done
+		_lp_at=$((_lp_at + _lp_n)) _lp_left=$((_lp_left - _lp_n))
+	done
+}
+
+# lp_sum <device> <offset> <count> [<at> <zeros>]: the SHA-256 of count
+# bytes from offset, in hex; with <at>, the <zeros> bytes from <at> into
+# them read as zeros (a checksum's own field, as liblp computes it).
+lp_sum() {
+	if [ $# -gt 3 ]; then
+		{
+			dd if="$1" bs=1 skip="$2" count="$4"
+			dd if=/dev/zero bs=1 count="$5"
+			dd if="$1" bs=1 skip=$(($2 + $4 + $5)) count=$(($3 - $4 - $5))
+		} 2> /dev/null
+	else
+		dd if="$1" bs=1 skip="$2" count="$3" 2> /dev/null
+	fi | openssl dgst -sha256 -r | sed 's/ .*//'
+}
+
+# lp_name <device> <offset>: the 36-byte name there.
+lp_name() {
+	dd if="$1" bs=1 skip="$2" count=36 2> /dev/null | tr -d '\000'
+}
+
+# lp_geometry <device>: the primary geometry or else its backup, checked
+# as liblp checks it; lp_max, the bytes of a metadata copy, and lp_slots,
+# the metadata slots.
+lp_geometry() {
+	for _lp_g in $LP_RESERVED $((LP_RESERVED + 4096)); do
+		if [ "$(lp_le "$1" "$_lp_g" 4)" != "$LP_GEOMETRY_MAGIC" ] || [ "$(lp_le "$1" $((_lp_g + 4)) 4)" != 52 ]; then
+			continue
+		fi
+		[ "$(lp_sum "$1" "$_lp_g" 52 8 32)" = "$(lp_hex "$1" $((_lp_g + 8)) 32)" ] || continue
+		lp_max=$(lp_le "$1" $((_lp_g + 40)) 4)
+		lp_slots=$(lp_le "$1" $((_lp_g + 44)) 4)
+		if [ "$lp_slots" -gt 0 ] && [ "$lp_max" -gt 0 ] && [ $((lp_max % 512)) = 0 ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+# lp_table <device> <header> <descriptor> <entry size> <name>: a table of
+# the metadata whose header is at <header>: <name>_at, where its entries
+# start, and <name>_n, how many; within the tables, of the entry size.
+lp_table() {
+	_lp_off=$(lp_le "$1" $(($2 + $3)) 4)
+	_lp_cnt=$(lp_le "$1" $(($2 + $3 + 4)) 4)
+	[ "$(lp_le "$1" $(($2 + $3 + 8)) 4)" = "$4" ] && [ "$_lp_off" -le "$lp_tsize" ] &&
+		[ $((lp_tsize - _lp_off)) -ge $((_lp_cnt * $4)) ] || return 1
+	eval "${5}_at=\$((lp_tables + _lp_off)) ${5}_n=\$_lp_cnt"
+}
+
+# lp_metadata <device> <offset>: whether the copy of the metadata there
+# checks out as liblp checks it (versions 10.0 to 10.2, the header's and
+# the tables' checksums, the tables' bounds and entry sizes, the metadata
+# before the first sector partitions may use); lp_parts, lp_extents and
+# lp_devices (lp_table), and lp_minor, its minor version.
+lp_metadata() {
+	[ "$(lp_le "$1" "$2" 4)" = "$LP_HEADER_MAGIC" ] && [ "$(lp_le "$1" $(($2 + 4)) 2)" = 10 ] || return 1
+	lp_minor=$(lp_le "$1" $(($2 + 6)) 2)
+	_lp_size=$(lp_le "$1" $(($2 + 8)) 4)
+	case $lp_minor/$_lp_size in
+	0/128 | 1/128 | 2/256) ;;
+	*) return 1 ;;
+	esac
+	[ "$(lp_sum "$1" "$2" "$_lp_size" 12 32)" = "$(lp_hex "$1" $(($2 + 12)) 32)" ] || return 1
+	lp_tsize=$(lp_le "$1" $(($2 + 44)) 4)
+	lp_tables=$(($2 + _lp_size))
+	[ "$lp_tsize" -le "$lp_max" ] && [ "$(lp_sum "$1" "$lp_tables" "$lp_tsize")" = "$(lp_hex "$1" $(($2 + 48)) 32)" ] || return 1
+	lp_table "$1" "$2" 80 52 lp_parts && lp_table "$1" "$2" 92 24 lp_extents && lp_table "$1" "$2" 104 48 lp_groups &&
+		lp_table "$1" "$2" 116 64 lp_devices && [ "$lp_devices_n" -gt 0 ] || return 1
+	lp_first=$(lp_le "$1" "$lp_devices_at" 8)
+	[ $((LP_RESERVED + (4096 + lp_max * lp_slots) * 2)) -le $((lp_first * 512)) ]
+}
+
+# lp_copy <device> <slot>: the copy of the metadata slot <slot> (a or b,
+# liblp's slots 0 and 1) checked (lp_metadata), its primary or else its
+# backup.
+lp_copy() {
+	_lp_slot=0
+	[ "$2" = a ] || _lp_slot=1
+	if [ "$_lp_slot" -ge "$lp_slots" ]; then
+		log "super: $1 has no metadata slot $2 ($lp_slots slots)"
+		return 1
+	fi
+	lp_metadata "$1" $((LP_RESERVED + 8192 + lp_max * _lp_slot)) && return 0
+	log "super: slot $2's primary metadata on $1 does not check out: its backup"
+	lp_metadata "$1" $((LP_RESERVED + 8192 + lp_max * (lp_slots + _lp_slot)))
+}
+
+# lp_map <device> <name> <sectors>: the logical partition <name> mapped
+# (dmsetup), each extent within the first block device's sectors from
+# its first logical sector to <sectors>.
+lp_map() {
+	_lp_i=0
+	while [ "$_lp_i" -lt "$lp_parts_n" ]; do
+		_lp_p=$((lp_parts_at + _lp_i * 52))
+		[ "$(lp_name "$1" "$_lp_p")" = "$2" ] && break
+		_lp_i=$((_lp_i + 1))
+	done
+	if [ "$_lp_i" = "$lp_parts_n" ]; then
+		log "super: no logical partition $2"
+		return 1
+	fi
+	_lp_attrs=$(lp_le "$1" $((_lp_p + 36)) 4)
+	_lp_e=$(lp_le "$1" $((_lp_p + 40)) 4)
+	_lp_ne=$(lp_le "$1" $((_lp_p + 44)) 4)
+	_lp_mask=15
+	[ "$lp_minor" -ge 1 ] || _lp_mask=3
+	# DISABLED (1 << 3): Android maps none such either.
+	if [ $((_lp_attrs & ~_lp_mask)) != 0 ] || [ $((_lp_attrs & 8)) != 0 ] || [ "$_lp_ne" = 0 ] ||
+		[ $((_lp_e + _lp_ne)) -gt "$lp_extents_n" ] || [ "$(lp_le "$1" $((_lp_p + 48)) 4)" -ge "$lp_groups_n" ]; then
+		log "super: $2: its attributes ($_lp_attrs), extents or group are not ones to map"
+		return 1
+	fi
+	_lp_table='' _lp_start=0
+	while [ "$_lp_ne" -gt 0 ]; do
+		_lp_x=$((lp_extents_at + _lp_e * 24))
+		_lp_len=$(lp_le "$1" "$_lp_x" 8)
+		_lp_type=$(lp_le "$1" $((_lp_x + 8)) 4)
+		_lp_to=$(lp_le "$1" $((_lp_x + 12)) 8)
+		_lp_src=$(lp_le "$1" $((_lp_x + 20)) 4)
+		if [ "$_lp_type" = 0 ] && [ "$_lp_src" = 0 ] && [ "$_lp_to" -ge "$lp_first" ] && [ $((_lp_to + _lp_len)) -le "$3" ]; then
+			_lp_table="$_lp_table$_lp_start $_lp_len linear $1 $_lp_to
+"
+		elif [ "$_lp_type" = 1 ]; then
+			_lp_table="$_lp_table$_lp_start $_lp_len zero
+"
+		else
+			log "super: $2: an extent off $1 (target type $_lp_type, block device $_lp_src, sectors $_lp_to to $((_lp_to + _lp_len)) of $3)"
+			return 1
+		fi
+		_lp_start=$((_lp_start + _lp_len)) _lp_e=$((_lp_e + 1)) _lp_ne=$((_lp_ne - 1))
+	done
+	if ! printf '%s' "$_lp_table" | DM_DISABLE_UDEV=1 dmsetup create "$2"; then
+		log "super: $2: dmsetup refused the table"
+		return 1
+	fi
+	log "super: $2, $_lp_start sectors of $1 (dm-linear): $(printf '%s' "$_lp_table" | tr '\n' ';')"
+}
+
+# super_map: the root pair (root_part's _a and _b) mapped from the metadata
+# on the board's super partition, once the kernel has found it (waiting
+# at most 30 s, as for a GPT root pair), each from its own slot's copy
+# (lp_copy). Each that maps is there even when the other does not.
+super_map() {
+	if ! wait_part "$super_part" 30; then
+		log "super: no partition $super_part after 30 s"
+		return 1
+	fi
+	_lp_dev=$(part "$super_part")
+	if ! lp_geometry "$_lp_dev"; then
+		log "super: $_lp_dev (the partition $super_part) holds no logical partition metadata that checks out"
+		return 1
+	fi
+	_lp_ok=0
+	for _lp_s in a b; do
+		if ! lp_copy "$_lp_dev" "$_lp_s"; then
+			log "super: no copy of slot $_lp_s's metadata on $_lp_dev checks out: ${root_part}_$_lp_s is not mapped"
+			_lp_ok=1
+			continue
+		fi
+		# The device's sectors as the kernel has them, else the metadata's.
+		_lp_sectors=$(cat "${PHONE_SYSFS:-/sys}/class/block/${_lp_dev##*/}/size" 2> /dev/null)
+		_lp_meta=$(($(lp_le "$_lp_dev" $((lp_devices_at + 16)) 8) / 512))
+		case $_lp_sectors in
+		'' | *[!0-9]*) _lp_sectors=$_lp_meta ;;
+		esac
+		[ "$_lp_meta" -ge "$_lp_sectors" ] || _lp_sectors=$_lp_meta
+		lp_map "$_lp_dev" "${root_part}_$_lp_s" "$_lp_sectors" || _lp_ok=1
+	done
+	return $_lp_ok
+}

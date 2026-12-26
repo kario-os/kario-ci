@@ -1,0 +1,21 @@
+# The one switch of the patented media formats (11-platform-architecture.md
+# §18.1; on in every image by the owner's decision of 2026-12-19,
+# kario-internal's strategy/82 lists their licences): an image without
+# them, for a product whose maker has not obtained those licences
+# (24-sku-framework.md). It empties phone-qemuarm64.yml's phone-patented
+# and webview.yml's zz-web-video-patented, so FFmpeg has no H.264, HEVC,
+# MPEG-4 Part 2, H.263, AAC, AC-3, E-AC-3 or AMR decoder for phone-mediad,
+# phone-audiod and the web view (gst-libav) alike, HEIC photos are not
+# decoded, the web view has no SoC decoder (the V4L2 plugin and its
+# group), there is no AMR-NB encoder for MMS voice notes (phone-amrenc,
+# opencore-amr), and phone-codecs says so. VP8, VP9, AV1, Opus, Vorbis, FLAC,
+# MP3, ALAC and PCM still play, in every container. WebKit and GStreamer
+# are built as with them. After the machine's or the SKU's kas file:
+#   make yocto-build KASEXTRA=yocto/kas/no-patented-codecs.yml
+#   make yocto-web-test KASEXTRA=yocto/kas/no-patented-codecs.yml
+header:
+  version: 14
+
+local_conf_header:
+  phone-patented: ""
+  zz-web-video-patented: ""

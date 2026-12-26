@@ -1,0 +1,31 @@
+# A product's own part of the QEMU selftest (make yocto-selftest
+# SELFTEST_EXTRA=yocto/testdata/selftest-extra-example.script; 40-testing.md
+# §2), with kario's own apps: the example the harness was run with. A
+# product's file names its own apps the same way, every case beginning
+# with require-app; yocto/selftest-plan.py refuses any other.
+
+#part extra-example
+== 产品自己的用例（示例）：镜像里没有这个应用时跳过
+require-app com.example.not-in-any-image
+key f4
+at sys.idle
+
+== 产品自己的用例（示例）：只记录，计算器两次起进程时 Shell 各记的一行（不判里面的数）
+require-app com.phone.calc
+appstop com.phone.calc
+type /
+type 计算器
+key enter
+at com.phone.calc/calc 10000
+record shell spawned com.phone.calc
+key f4
+at sys.idle
+appstop com.phone.calc
+type /
+type 计算器
+key enter
+at com.phone.calc/calc 10000
+record shell spawned com.phone.calc
+key f4
+at sys.idle
+appstop com.phone.calc

@@ -1,0 +1,13 @@
+{
+  "Already in a call": "已經在通話中",
+  "Call Sample": "通話範例",
+  "Call dropped": "通話中斷了",
+  "Call dropped: %s": "通話中斷了：%s",
+  "Calling %s…": "正在撥打給 %s…",
+  "Cannot call: %s": "無法通話：%s",
+  "Cannot switch the sound: %s": "無法切換聲音：%s",
+  "Hang up": "掛斷",
+  "In a call with %s": "正在和 %s 通話",
+  "Speaker": "擴音",
+  "Who to call": "打給誰"
+}

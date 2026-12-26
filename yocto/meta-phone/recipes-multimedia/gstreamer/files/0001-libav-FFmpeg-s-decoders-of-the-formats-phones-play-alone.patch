@@ -1,0 +1,124 @@
+From: The Kario Authors
+Subject: [PATCH] libav: FFmpeg's decoders of the formats phones play alone
+
+The web view (yocto/kas/webview.yml's zz-web-video) plays the formats
+phones play. Of gst-libav it needs FFmpeg's decoders of those that no
+other element of the image decodes: H.264, HEVC, MPEG-4 Part 2, H.263,
+AV1 (FFmpeg's libdav1d, which the plugin would skip as an external
+library's: the bad set's dav1d plugin is gone since 1.28), AAC, AC-3,
+E-AC-3, AMR, MP3, FLAC and ALAC (VP8 and VP9 are libvpx's, Opus and
+Vorbis the base set's). libdav1d takes its pictures from a pool of its
+own and never asks the plugin for a buffer, which is where the plugin
+stops treating a frame as one to decode and drop: each picture it gives
+back now counts as its frame's (else every frame is dropped and the
+stream ends in "No valid frames decoded"). The plugin would otherwise
+register a decoder, encoder, demuxer or muxer for everything the image's
+FFmpeg has (PNG, Monkey's Audio, WavPack, DST for phone-mediad and
+phone-audiod; Matroska, Ogg, MOV), where a page would reach them. It
+registers those decoders alone, and FFmpeg has the patented ones only in
+an image with them (yocto/kas/phone-qemuarm64.yml's phone-patented).
+
+Upstream-Status: Inappropriate [Kario's image configuration]
+Signed-off-by: The Kario Authors
+---
+--- a/ext/libav/gstav.c
++++ b/ext/libav/gstav.c
+@@ -148,14 +148,9 @@
+   /* build global ffmpeg param/property info */
+   gst_ffmpeg_cfg_init ();
+ 
+-  gst_ffmpegaudenc_register (plugin);
+-  gst_ffmpegvidenc_register (plugin);
++  /* Kario: FFmpeg's decoders alone (gstavauddec.c, gstavviddec.c). */
+   gst_ffmpegauddec_register (plugin);
+   gst_ffmpegviddec_register (plugin);
+-  gst_ffmpegdemux_register (plugin);
+-  gst_ffmpegmux_register (plugin);
+-  gst_ffmpegdeinterlace_register (plugin);
+-  gst_ffmpegvidcmp_register (plugin);
+ 
+   /* Now we can return the pointer to the newly created Plugin object. */
+   return TRUE;
+--- a/ext/libav/gstavauddec.c
++++ b/ext/libav/gstavauddec.c
+@@ -859,6 +859,25 @@
+       continue;
+     }
+ 
++    /* Kario: the sound of the formats phones play that no other element of
++     * the image decodes. FFmpeg has those of the image's codec sections
++     * alone (yocto/kas/phone-qemuarm64.yml): an image without the patented
++     * formats has no AAC, AC-3, E-AC-3 or AMR here. */
++    switch (in_plugin->id) {
++      case AV_CODEC_ID_AAC:
++      case AV_CODEC_ID_AAC_LATM:
++      case AV_CODEC_ID_AC3:
++      case AV_CODEC_ID_EAC3:
++      case AV_CODEC_ID_AMR_NB:
++      case AV_CODEC_ID_AMR_WB:
++      case AV_CODEC_ID_MP3:
++      case AV_CODEC_ID_FLAC:
++      case AV_CODEC_ID_ALAC:
++        break;
++      default:
++        continue;
++    }
++
+     /* Skip formats we don't handle */
+     if (!gst_ffmpeg_codecid_is_known (in_plugin->id)) {
+       continue;
+--- a/ext/libav/gstavviddec.c
++++ b/ext/libav/gstavviddec.c
+@@ -2064,6 +2064,14 @@
+     gst_buffer_replace (&output_frame->output_buffer, out_dframe->buffer);
+     gst_buffer_replace (&out_dframe->buffer, NULL);
+   }
++
++  /* Kario: a decoder that allocates its pictures itself (FFmpeg's libdav1d)
++   * never calls get_buffer2, where a frame stops being void: the picture it
++   * returned is that frame's. */
++  if (!GST_VIDEO_CODEC_FRAME_FLAG_IS_SET (output_frame,
++          GST_FFMPEG_VIDEO_CODEC_FRAME_FLAG_ALLOCATED))
++    GST_VIDEO_CODEC_FRAME_FLAG_UNSET (output_frame,
++        GST_VIDEO_CODEC_FRAME_FLAG_DECODE_ONLY);
+ 
+   /* Extract auxilliary info not stored in the main AVframe */
+   {
+@@ -2991,6 +2999,25 @@
+         || in_plugin->type != AVMEDIA_TYPE_VIDEO)
+       continue;
+ 
++    /* Kario: the video of the formats phones play that no other element of
++     * the image decodes (VP8 and VP9 are libvpx's), behind the SoC's
++     * decoders (v4l2h264dec, v4l2h265dec) where it has them; AV1 by
++     * FFmpeg's libdav1d, as phone-mediad decodes it (the bad set has no
++     * dav1d plugin since 1.28). FFmpeg has those of the image's codec
++     * sections alone (yocto/kas/phone-qemuarm64.yml): an image without the
++     * patented formats has AV1 alone of these. */
++    switch (in_plugin->id) {
++      case AV_CODEC_ID_H264:
++      case AV_CODEC_ID_HEVC:
++      case AV_CODEC_ID_MPEG4:
++      case AV_CODEC_ID_H263:
++      case AV_CODEC_ID_H263P:
++      case AV_CODEC_ID_AV1:
++        break;
++      default:
++        continue;
++    }
++
+     /* Skip formats we don't handle */
+     if (!gst_ffmpeg_codecid_is_known (in_plugin->id)) {
+       continue;
+@@ -3020,7 +3047,9 @@
+     /* No decoders depending on external libraries (we don't build them, but
+      * people who build against an external ffmpeg might have them.
+-     * We have native gstreamer plugins for all of those libraries anyway. */
+-    if (!strncmp (in_plugin->name, "lib", 3)) {
++     * We have native gstreamer plugins for all of those libraries anyway.
++     * Kario: but dav1d's, whose plugin the bad set no longer has. */
++    if (!strncmp (in_plugin->name, "lib", 3)
++        && strcmp (in_plugin->name, "libdav1d")) {
+       GST_DEBUG
+           ("Not using external library decoder %s. Use the gstreamer-native ones instead.",
+           in_plugin->name);

@@ -1,0 +1,22 @@
+{
+  "Gems: %d": "Gemas: %d",
+  "Gold theme on": "Tema dorado activado",
+  "Not paid yet: it comes here once paid": "Aún sin pagar: llegará aquí cuando se pague",
+  "Shop": "Tienda",
+  "Bought": "Comprado",
+  "Buy": "Comprar",
+  "Gems Sample": "Ejemplo de gemas",
+  "Restore purchases": "Restaurar compras",
+  "The shop is closed: %s": "La tienda está cerrada: %s",
+  "Not bought: %s": "No se compró: %s",
+  "Restored %d purchases": "Se restauraron %d compras",
+  "Not restored: %s": "No se restauró: %s",
+  "Member, renewed by itself on %s": "Miembro, se renueva solo el %s",
+  "Member until %s": "Miembro hasta el %s",
+  "Manage": "Gestionar",
+  "Not opened: %s": "No se abrió: %s",
+  "A parent was asked: it comes here once approved and paid": "Se pidió permiso a un adulto: llegará aquí cuando lo apruebe y se pague",
+  "A parent declined it": "Un adulto lo rechazó",
+  "Not bought: no one paid or answered in time": "No comprado: nadie pagó ni respondió a tiempo",
+  "The phone's storage is full, so the purchase was not saved. Free some space in Settings › My device › Storage, then Restore purchases.": "El almacenamiento del teléfono está lleno, así que la compra no se guardó. Libera espacio en Configuración › Mi dispositivo › Almacenamiento y luego usa Restaurar compras."
+}

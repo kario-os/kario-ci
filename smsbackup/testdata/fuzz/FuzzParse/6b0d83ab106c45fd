@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("<smses ><mms dAte=\"1000000000\"suB=\"0\"msg_BoX=\"1\"Address=\"insert-address-token\">")

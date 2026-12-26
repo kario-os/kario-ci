@@ -1,0 +1,91 @@
+From: The Kario authors
+Subject: [PATCH] shared-qmi: say the SIM left before probing the modem again
+
+As a SIM card is taken out of an active slot, the slot status indication
+has the modem disabled, removed and probed again
+(mm_iface_modem_process_sim_event): a new modem object, which without a
+card ends failed (sim-missing) only after the unlock checks, about 20 s
+later on the OnePlus 6T. Until then nothing on the bus says the card went:
+the old modem still has its SIM, and clients keep showing it.
+
+When the card that went (or was replaced in its slot) is the modem's
+primary SIM, by its ICCID, set the modem's Sim to "/" at once, before the
+disabling; the probe goes on as before. Cards in other slots, a slot whose
+card stays, and a SIM whose ICCID is not known yet change nothing.
+
+Upstream-Status: Pending
+---
+ src/mm-shared-qmi.c |   54 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 54 insertions(+)
+
+diff --git a/src/mm-shared-qmi.c b/src/mm-shared-qmi.c
+--- a/src/mm-shared-qmi.c
++++ b/src/mm-shared-qmi.c
+@@ -3841,6 +3841,59 @@ slot_array_status_equal (GArray   *slots_status1,
+     return TRUE;
+ }
+ 
++/* The ICCID of the card in a slot, NULL without a card or ICCID. */
++static gchar *
++slot_status_iccid (QmiPhysicalSlotStatusSlot *slot_status)
++{
++    g_autofree gchar *raw_iccid = NULL;
++
++    if (slot_status->physical_card_status != QMI_UIM_PHYSICAL_CARD_STATE_PRESENT || !slot_status->iccid->len)
++        return NULL;
++    raw_iccid = mm_utils_bin2hexstr ((const guint8 *)slot_status->iccid->data, slot_status->iccid->len);
++    return raw_iccid ? mm_3gpp_parse_iccid (raw_iccid, NULL) : NULL;
++}
++
++/* The modem's SIM card taken out of its slot, or another put in its place:
++ * the modem is disabled, removed and probed anew, which takes a while (with
++ * no card, the new modem fails only after its unlock checks). Until then the
++ * primary SIM path is "/", so that clients stop showing the card that went. */
++static void
++report_primary_sim_left (MMSharedQmi *self,
++                         GArray      *old_slots,
++                         GArray      *new_slots)
++{
++    g_autoptr(MMBaseSim)            sim = NULL;
++    g_autoptr(MmGdbusModemSkeleton) skeleton = NULL;
++    const gchar                    *primary_iccid;
++    guint                           i;
++
++    g_object_get (self,
++                  MM_IFACE_MODEM_SIM,           &sim,
++                  MM_IFACE_MODEM_DBUS_SKELETON, &skeleton,
++                  NULL);
++    if (!sim || !skeleton)
++        return;
++    primary_iccid = mm_gdbus_sim_get_sim_identifier (MM_GDBUS_SIM (sim));
++    if (!primary_iccid)
++        return;
++
++    for (i = 0; i < MIN (old_slots->len, new_slots->len); i++) {
++        g_autofree gchar *old_iccid = NULL;
++        g_autofree gchar *new_iccid = NULL;
++
++        old_iccid = slot_status_iccid (&g_array_index (old_slots, QmiPhysicalSlotStatusSlot, i));
++        if (g_strcmp0 (old_iccid, primary_iccid) != 0)
++            continue;
++        new_iccid = slot_status_iccid (&g_array_index (new_slots, QmiPhysicalSlotStatusSlot, i));
++        if (g_strcmp0 (new_iccid, primary_iccid) == 0)
++            return;
++        mm_obj_msg (self, "the primary SIM card left slot %u", i + 1);
++        mm_gdbus_modem_set_sim (MM_GDBUS_MODEM (skeleton), "/");
++        g_dbus_interface_skeleton_flush (G_DBUS_INTERFACE_SKELETON (skeleton));
++        return;
++    }
++}
++
+ static void
+ uim_slot_status_indication_cb (QmiClientUim                     *client,
+                                QmiIndicationUimSlotStatusOutput *output,
+@@ -3876,6 +3929,7 @@ uim_slot_status_indication_cb (QmiClientUim                     *client,
+      * active slot's status changed */
+     if (!slot_array_status_equal (priv->slots_status, new_slots_status, TRUE)) {
+         mm_obj_dbg (self, "An active slot had a status change, will reprobe the modem");
++        report_primary_sim_left (self, priv->slots_status, new_slots_status);
+         mm_iface_modem_process_sim_event (MM_IFACE_MODEM (self));
+         return;
+     }

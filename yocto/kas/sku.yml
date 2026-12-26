@@ -1,0 +1,16 @@
+# The SKU's lines of local.conf (24-sku-framework.md §8.7.1): tools/sku.py
+# gen --work writes them into the build directory's conf/sku.conf, which
+# bitbake finds by BBPATH (the build directory first), with the machine of
+# the SKU's board (MACHINE =, over the MACHINE ??= kas writes for the
+# chain's machine:). make yocto-build takes this file after the board's
+# kas file (KASFILE, sku.py kasfile) and the SKU's others (SKUEXTRA,
+# sku.py kasextra). A build without gen's sku.conf fails here.
+header:
+  version: 14
+
+local_conf_header:
+  # After every other overlay's section but product.yml's: kas writes them
+  # in the order of their names. An overlay that replaces the machine sets
+  # it again in a section after this one (tee-qemu.yml's zzz-sku-tee).
+  zzz-sku: |
+    require conf/sku.conf

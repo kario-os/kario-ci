@@ -1,0 +1,19 @@
+# A phone whose data partition was made before its board encrypted the
+# user data, on the emulator (43-phone-partitions.md §11.9, §11.10): the
+# image of a board whose [storage] crypt is iv_ino_lblk_64 as far as its
+# kernel and its partitions.conf go (PHONE_CRYPT, and the crypt= line
+# tools/sku.py writes, PHONE_PARTITIONS_CRYPT), while the root image and
+# the A/B disk's data partition are made without the features of
+# encrypted directories, as the plain image's are (tools/sku_test.py holds
+# these lines to tools/sku.py's). make yocto-cryptmove-test boots the
+# plain image's disk once, then this image on that disk's data partition:
+# the owner asks for the move in Settings, and the restart moves the
+# directories (yocto/qemu-cryptmove.sh). Not in the default build: it
+# replaces the plain image in its WORK.
+header:
+  version: 14
+
+local_conf_header:
+  crypt-olddisk-qemu: |
+    PHONE_CRYPT = "iv_ino_lblk_64"
+    PHONE_PARTITIONS_CRYPT = "iv_ino_lblk_64"

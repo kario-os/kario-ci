@@ -1,0 +1,150 @@
+From: The Kario authors
+Subject: [PATCH] tee-supplicant: keep the emulated RPMB in a file
+
+tee-supplicant's RPMB emulation (RPMB_EMU, on by default) keeps the
+device in memory: its key, write counter and blocks are gone when
+tee-supplicant stops, and the next one hands OP-TEE an RPMB without a key
+or data, so OP-TEE's RPMB file system loses every object in it. Kario's
+TA keeps its keys in RPMB on QEMU (yocto/kas/tee-qemu.yml), and the
+selftest stops and starts tee-supplicant.
+
+Keep the emulated device in RPMB_EMU_FILE: read at the first request
+(none there: a new device, as before), written through a temporary file,
+synced and renamed after every key programming and data write, before
+the reply. Not a real RPMB: whoever can write the file can roll it back.
+
+Upstream-Status: Inappropriate [Kario's emulator only]
+---
+--- a/tee-supplicant/src/rpmb.c
++++ b/tee-supplicant/src/rpmb.c
+@@ -44,7 +44,9 @@
+ #include <unistd.h>
+ 
+ #ifdef RPMB_EMU
++#include <errno.h>
+ #include <stdarg.h>
++#include <stdio.h>
+ #include "hmac_sha2.h"
+ #else
+ #include <errno.h>
+@@ -414,12 +416,101 @@
+ 	.size = EMU_RPMB_SIZE_BYTES
+ };
+ 
++/*
++ * The emulated device kept in a file, so that it outlives this process: its
++ * key, write counter and blocks, read at the first request and written
++ * (through a temporary file, synced, then renamed) after every key
++ * programming and data write, before the reply. Without it, a restart of
++ * tee-supplicant hands OP-TEE an RPMB without a key or data.
++ */
++#ifndef RPMB_EMU_FILE
++#define RPMB_EMU_FILE "/var/lib/slots/tee-rpmb/rpmb.img"
++#endif
++#define RPMB_EMU_MAGIC "KRPMBEM1"
++#define RPMB_EMU_HEAD (8 + 32 + 1 + 4)
++
++static bool emu_io(int fd, void *b, size_t n, bool wr)
++{
++	uint8_t *p = b;
++	ssize_t r = 0;
++
++	while (n) {
++		r = wr ? write(fd, p, n) : read(fd, p, n);
++		if (r < 0 && errno == EINTR)
++			continue;
++		if (r <= 0)
++			return false;
++		p += r;
++		n -= r;
++	}
++	return true;
++}
++
++static bool emu_load(struct rpmb_emu *mem)
++{
++	uint8_t head[RPMB_EMU_HEAD] = { 0 };
++	struct stat st = { 0 };
++	bool ok = false;
++	int fd = open(RPMB_EMU_FILE, O_RDONLY);
++
++	if (fd < 0)
++		return errno == ENOENT;
++	if (!fstat(fd, &st) &&
++	    st.st_size == (off_t)(RPMB_EMU_HEAD + EMU_RPMB_SIZE_BYTES) &&
++	    emu_io(fd, head, sizeof(head), false) &&
++	    !memcmp(head, RPMB_EMU_MAGIC, 8) &&
++	    emu_io(fd, mem->buf, EMU_RPMB_SIZE_BYTES, false)) {
++		memcpy(mem->key, head + 8, 32);
++		mem->key_set = head[40];
++		mem->write_counter = (uint32_t)head[41] << 24 |
++				     (uint32_t)head[42] << 16 |
++				     (uint32_t)head[43] << 8 | head[44];
++		ok = true;
++	}
++	close(fd);
++	if (!ok)
++		EMSG("%s is not an emulated RPMB", RPMB_EMU_FILE);
++	return ok;
++}
++
++static bool emu_save(struct rpmb_emu *mem)
++{
++	uint8_t head[RPMB_EMU_HEAD] = { 0 };
++	char tmp[] = RPMB_EMU_FILE ".tmp";
++	bool ok = false;
++	int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
++
++	if (fd < 0) {
++		EMSG("%s: %s", tmp, strerror(errno));
++		return false;
++	}
++	memcpy(head, RPMB_EMU_MAGIC, 8);
++	memcpy(head + 8, mem->key, 32);
++	head[40] = mem->key_set;
++	head[41] = mem->write_counter >> 24;
++	head[42] = mem->write_counter >> 16;
++	head[43] = mem->write_counter >> 8;
++	head[44] = mem->write_counter;
++	ok = emu_io(fd, head, sizeof(head), true) &&
++	     emu_io(fd, mem->buf, EMU_RPMB_SIZE_BYTES, true) && !fsync(fd);
++	if (close(fd))
++		ok = false;
++	if (ok && rename(tmp, RPMB_EMU_FILE))
++		ok = false;
++	if (!ok)
++		EMSG("%s: %s", RPMB_EMU_FILE, strerror(errno));
++	return ok;
++}
++
+ static struct rpmb_emu *mem_for_fd(int fd)
+ {
+ 	static int sfd = -1;
+ 
+-	if (sfd == -1)
++	if (sfd == -1) {
++		if (!emu_load(&rpmb_emu))
++			return NULL;
+ 		sfd = fd;
++	}
+ 	if (sfd != fd) {
+ 		EMSG("Emulating more than 1 RPMB partition is not supported");
+ 		return NULL;
+@@ -655,6 +746,8 @@
+ 		case RPMB_MSG_TYPE_REQ_AUTH_KEY_PROGRAM:
+ 			mem->last_op.msg_type = msg_type;
+ 			mem->last_op.op_result = ioctl_emu_setkey(mem, frm);
++			if (!emu_save(mem))
++				return -1;
+ 			break;
+ 
+ 		case RPMB_MSG_TYPE_REQ_AUTH_DATA_WRITE:
+@@ -663,6 +756,8 @@
+ 			mem->last_op.op_result =
+ 					ioctl_emu_mem_transfer(mem, frm,
+ 							       cmd->blocks, 1);
++			if (!emu_save(mem))
++				return -1;
+ 			break;
+ 
+ 		case RPMB_MSG_TYPE_REQ_WRITE_COUNTER_VAL_READ:

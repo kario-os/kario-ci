@@ -1,0 +1,118 @@
+Power log 2026-11-28 23:00 to 2026-11-29 03:31 (2.9 h), 2 boot(s), 15 lines
+
+Time
+  suspended          2.5 h     87 %
+  awake, screen off  4.2 min   2 %
+  screen on          10.0 min  6 %
+  on external power  9.0 min   5 %
+Suspends: 3 (0 called off by a wake-up event, 0 failed); median 1.0 h asleep, longest 1.0 h
+Awake after a wake with the screen off: median 12.0 s, longest 12.0 s (1 wakes)
+
+Battery: 100 % to 97 % (full charge 2700 mAh)
+  state              hours  mAh  mA     %/h
+  suspended          2.50   48   19.2   0.71
+  awake, screen off  0.07   10   145.2  5.38
+  screen on          0.17   20   120.0  4.44
+  8 hours at the suspended rate: 5.7 % of the full charge
+  8 hours with the screen off as in this log: 6.7 % of the full charge
+
+What woke the phone (3 wakes)
+  wakes  share  by
+  1      33 %   4080000.remoteproc:glink-edge.IPCRTR.-1.-1
+  1      33 %   alarmtimer
+  1      33 %   irq 167 pm8xxx_rtc_alarm
+
+Wake-up sources (wakeups: ended or called off a suspend; events: reported awake)
+  wakeups  events  active  kind   source
+  1        4       0.0 s   modem  4080000.remoteproc:glink-edge.IPCRTR.-1.-1
+  1        1       0.0 s   RTC    alarmtimer
+  the modem's wakeups: 1, Wi-Fi's: 0
+
+Network (packets; while suspended: over a suspend's span)
+  in  out  in suspended  out suspended  down over a suspend  interface
+  40  0    0             0              1 of 2               wlan0
+
+Awake with the screen off, by what the Shell said kept it awake
+  time     share  reason
+  2.4 min  57 %   just woke
+  1.0 min  24 %   ?
+  45.0 s   18 %   app chat awake
+
+Interrupts (suspended: over a suspend's span, which they woke the CPU in or ended)
+  all   suspended  kind  interrupt
+  1025  505              11 arch_timer
+
+CPU busy 2.8 % of the CPU time awake (3.5 min of 2.1 h)
+Services by CPU time (share of the time awake)
+  CPU      share  group
+  1.0 min  7 %    phone-display.service
+Apps and the services' groups by CPU time (share of the time awake)
+  CPU    share  group
+  3.0 s  0 %    app chat
+
+CPU idle states (awake: share of the CPUs' time; suspended: entries a CPU and a suspend, whose time the kernel does not count)
+  awake  suspended  state
+  0.0 %  -          WFI
+
+SoC low-power modes and subsystems' sleep (qcom_stats; aosd and cxsd: the share of the time suspended)
+  entered  time     share  mode
+  2        1.0 min  1 %    aosd
+
+Power domains' idle states (share of the whole time)
+  entered  time   share  domain state
+  30       1.9 h  67 %   cluster-pd.S0
+
+Suspend failure: 01:11:10 dev alarmtimer, errno -16, step suspend
+Lines the Shell dropped (the disk did not keep up): 2
+--- from 00:10:50
+Power log 2026-11-29 00:10 to 2026-11-29 03:31 (1.7 h), 2 boot(s), 10 lines
+
+Time
+  suspended          1.5 h    88 %
+  awake, screen off  3.2 min  3 %
+  screen on          0.0 s    0 %
+  on external power  9.0 min  9 %
+Suspends: 2 (0 called off by a wake-up event, 0 failed); median 1.0 h asleep, longest 1.0 h
+
+Battery: 100 % to 97 % (full charge 2700 mAh)
+  state              hours  mAh  mA     %/h
+  suspended          1.50   28   18.7   0.69
+  awake, screen off  0.05   8    150.8  5.58
+  8 hours at the suspended rate: 5.5 % of the full charge
+  8 hours with the screen off as in this log: 6.9 % of the full charge
+
+What woke the phone (2 wakes)
+  wakes  share  by
+  1      50 %   4080000.remoteproc:glink-edge.IPCRTR.-1.-1
+  1      50 %   irq 167 pm8xxx_rtc_alarm
+
+Wake-up sources (wakeups: ended or called off a suspend; events: reported awake)
+  wakeups  events  active  kind   source
+  1        4       0.0 s   modem  4080000.remoteproc:glink-edge.IPCRTR.-1.-1
+  the modem's wakeups: 1, Wi-Fi's: 0
+
+Awake with the screen off, by what the Shell said kept it awake
+  time     share  reason
+  2.2 min  68 %   just woke
+  1.0 min  31 %   ?
+
+Interrupts (suspended: over a suspend's span, which they woke the CPU in or ended)
+  all   suspended  kind  interrupt
+  1025  505              11 arch_timer
+
+CPU busy 4.5 % of the CPU time awake (1.9 min of 42.8 min)
+
+CPU idle states (awake: share of the CPUs' time; suspended: entries a CPU and a suspend, whose time the kernel does not count)
+  awake  suspended  state
+  0.0 %  -          WFI
+
+SoC low-power modes and subsystems' sleep (qcom_stats; aosd and cxsd: the share of the time suspended)
+  entered  time     share  mode
+  2        1.0 min  1 %    aosd
+
+Power domains' idle states (share of the whole time)
+  entered  time   share  domain state
+  30       1.9 h  114 %  cluster-pd.S0
+
+Suspend failure: 01:11:10 dev alarmtimer, errno -16, step suspend
+Lines the Shell dropped (the disk did not keep up): 2

@@ -1,0 +1,13 @@
+[Unit]
+# phone-telephonyd asks for the modem's restart by this file in its runtime
+# directory (--modem-restart), which only it and root write: a modem held
+# offline, which only its processor's restart ends (telephonyd/src/mm.hpp).
+# PathExists, not PathChanged: telephonyd renames the file into place, and
+# the service takes it away.
+Description=Modem restart asked by phone-telephonyd
+
+[Path]
+PathExists=/run/phone/telephony/modem-restart
+
+[Install]
+WantedBy=multi-user.target

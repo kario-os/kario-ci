@@ -1,0 +1,71 @@
+name: Bug report
+description: Something in Kario does not work as it should (a phone, QEMU or a development machine)
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write in Chinese or English. One problem per report.
+
+        **Never paste your IMEI, serial number, phone numbers or SIM card numbers** (ICCID, IMSI): not in the text, not in logs, not in photos or screenshots. Cover or cut them out first.
+
+        A security problem does not go here: report it privately, as [SECURITY.md](https://github.com/kario-os/kario/blob/main/SECURITY.md) says.
+  - type: input
+    id: release
+    attributes:
+      label: Release
+      description: "What Settings › About phone › Version shows (e.g. 0.6.0), or the commit you built (git rev-parse HEAD)."
+      placeholder: "0.6.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - OnePlus 6T
+        - QEMU (make yocto-selftest, make yocto-vnc)
+        - A development machine (make run, make preview, kario run)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: "On a OnePlus 6T: its model and memory (e.g. A6010, 8 GB), and the OxygenOS it had before Kario. Elsewhere: the device or the computer's system."
+      placeholder: "A6010, 8 GB, OxygenOS 11.1.2.2"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you did, from a state anyone can reach (after a restart, in which app, which keys).
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should have happened.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: What happened instead, and whether it happens every time. A photo of the screen helps (kario device screenshot takes one).
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >-
+        From a phone with the developer account and the trusted cable: kario device bugreport -o bug.zip
+        (docs/27-usb-typec.md §4; kario is usr/bin/kario in the release's kario-<version>-linux-amd64.tar.gz,
+        or make install-kario in a checkout). Look through the zip first (its README.txt says what it holds),
+        then drag it here. On a development machine: the files under ~/.local/state/phone-sim/run/.

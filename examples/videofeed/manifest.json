@@ -1,0 +1,24 @@
+{
+  "id": "com.example.videofeed",
+  "name": "边下边播示例",
+  "icon": "播",
+  "description": "示例第三方应用：视频还在下载就交给系统播放，没到的地方系统等着、告诉应用先下哪里",
+  "version": "1.0",
+  "exec": "phone-app-videofeed",
+  "order": 63,
+  "permissions": [],
+  "locales": {
+    "zh-Hant": {
+      "name": "邊下載邊播放範例",
+      "description": "範例第三方應用程式：影片還在下載就交給系統播放，沒到的地方系統等著、告訴應用程式先下載哪裡"
+    },
+    "en": {
+      "name": "Streaming Video Sample",
+      "description": "A sample third-party app that hands the system a video while it still downloads; the system waits where bytes have not arrived and tells the app which to fetch first"
+    },
+    "es": {
+      "name": "Ejemplo de vídeo en descarga",
+      "description": "Una app de terceros de ejemplo que pasa al sistema un vídeo mientras aún se descarga; el sistema espera donde faltan bytes y dice a la app cuáles descargar primero"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+#!/bin/sh
+# RAUC hook of the system update bundle (phone-bundle.bb): once a system slot
+# is written, its signed verity descriptor goes into the boot state, where
+# phone-initramfs looks for it. RAUC makes the slot primary only after this.
+# Before RAUC writes the slot, an incremental install's checkpoint for it
+# goes (delta-hook): it would vouch for blocks this install overwrites; and
+# so does the slot's old descriptor: a half-written slot (an install that
+# failed or was stopped) has none to be opened with. The slot's vbmeta image
+# (43-phone-partitions.md §7.1) goes and comes with it, before the
+# descriptor: a slot with a descriptor has its vbmeta whole. Each copy is
+# synced before its rename, so a power cut never leaves a name with half
+# its file. RAUC writes no vbmeta slot here: a system that has none in its
+# system.conf would refuse every bundle with one.
+# A slot in super (43-phone-partitions.md §8.8.3) grows to hold the image
+# here, before RAUC measures and opens it: the system's phone-super, which
+# a phone without super does not have. When super has no room for it
+# (phone-super's 3), nothing changed and RAUC's own measure fails the
+# install, as the Shell reads a slot too small; the reason is in RAUC's log.
+case "$1" in
+slot-pre-install)
+	[ "$RAUC_SLOT_CLASS" = rootfs ] || exit 0
+	slots=${PHONE_SLOTS:-/var/lib/slots}
+	to=$slots/rootfs_$RAUC_SLOT_BOOTNAME
+	rm -f "$to.progress" "$to.verity" "$to.verity.sig" "$slots/vbmeta_$RAUC_SLOT_BOOTNAME.img" && sync || exit 1
+	super=${PHONE_SUPER:-/usr/bin/phone-super}
+	if [ -x "$super" ] && [ -n "$RAUC_IMAGE_SIZE" ]; then
+		"$super" grow -size "$RAUC_IMAGE_SIZE" "$RAUC_SLOT_DEVICE"
+		case $? in 0 | 3) ;; *) exit 1 ;; esac
+	fi
+	;;
+slot-post-install)
+	[ "$RAUC_SLOT_CLASS" = rootfs ] || exit 0
+	desc=
+	for f in "$RAUC_BUNDLE_MOUNT_POINT"/*.verity.desc; do desc=$f; done
+	if [ ! -f "$desc" ] || [ ! -f "$desc.sig" ]; then
+		echo "the bundle carries no verity descriptor for slot $RAUC_SLOT_BOOTNAME" >&2
+		exit 1
+	fi
+	slots=${PHONE_SLOTS:-/var/lib/slots}
+	for f in "$RAUC_BUNDLE_MOUNT_POINT"/*.vbmeta; do
+		if [ -f "$f" ]; then
+			cp "$f" "$slots/vbmeta.new" && sync && mv "$slots/vbmeta.new" "$slots/vbmeta_$RAUC_SLOT_BOOTNAME.img" || exit 1
+		fi
+	done
+	to=$slots/rootfs_$RAUC_SLOT_BOOTNAME.verity
+	cp "$desc" "$to.new" && cp "$desc.sig" "$to.sig.new" && sync && mv "$to.new" "$to" && mv "$to.sig.new" "$to.sig" && sync
+	;;
+esac
