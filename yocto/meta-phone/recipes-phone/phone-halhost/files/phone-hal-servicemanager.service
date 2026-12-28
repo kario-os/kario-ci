@@ -1,0 +1,45 @@
+[Unit]
+Description=Phone HAL host: the servicemanager of its binder
+RequiresMountsFor=/dev/binderfs
+# Never given up for good: without it no HAL service is found.
+StartLimitIntervalSec=0
+
+[Service]
+# Ready once it is the context manager of the device.
+Type=notify
+# The device made and given to the phone-hal group by root ("+"), at every
+# start: binderfs makes its nodes root's and 0600, takes no owner or mode
+# at the mount and tells udev nothing of them. binder-control stays root's.
+ExecStartPre=+/usr/bin/phone-hal-servicemanager --make phone-hal /dev/binderfs/hal
+ExecStart=/usr/bin/phone-hal-servicemanager /dev/binderfs/hal
+# A user of its own (docs/17 §5.8), not the HAL services': binder keeps the
+# first context manager's uid for the device's life, so no HAL service can
+# take its place while it restarts. The device by the phone-hal group; no
+# capability, nothing writable, no network, no device but binder's.
+User=phone-hal-servicemanager
+SupplementaryGroups=phone-hal
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+PrivateNetwork=yes
+DevicePolicy=closed
+DeviceAllow=char-binder rw
+# Among the other system services for the kernel's OOM killer (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=always
+RestartSec=1
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all (docs/17 §5.7).
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# Sockets: AF_UNIX alone (systemd's notification). No namespaces, and a
+# service's system calls: any other fails with EPERM (the device's making
+# above, as root, is left out of all three).
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

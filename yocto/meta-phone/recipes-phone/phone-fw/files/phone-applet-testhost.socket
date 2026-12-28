@@ -1,0 +1,13 @@
+[Unit]
+Description=Socket of the test applet host (QEMU's images only; made by systemd: /run/phone is root's)
+
+# phone-nfcd's alone: its simulated eSE1 dials it for the applets of the
+# kind kario-test.json names (docs/30 §6.3.1); root connects anyway, and
+# the host answers no one else (wire.ServeGated).
+[Socket]
+ListenStream=/run/phone/applet-testhost.sock
+SocketUser=phone-nfcd
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Socket of phone-nfcd (made by systemd: /run/phone is root's, and phone-nfcd is not)
+
+# Enabled by phone-sku, and only where sku.json names an NFC controller:
+# on a board without one phone-nfcd exits at once, and the Shell takes no
+# socket for no NFC (shell/nfc.go).
+[Socket]
+ListenStream=/run/phone/nfcd.sock
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

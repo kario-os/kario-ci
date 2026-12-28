@@ -1,0 +1,46 @@
+[Unit]
+Description=Phone HAL host: the bridge from phone-audiod to the vendor's audio HAL (a cellular call's route)
+Wants=phone-hal-servicemanager.service
+After=phone-hal-servicemanager.service systemd-tmpfiles-setup.service
+StartLimitIntervalSec=0
+
+[Service]
+# Its socket where phone-audiod dials it (--hal-call, on a board whose
+# calls go through the audio HAL: phone-sku's drop-in), in a runtime
+# directory of its own (/run/phone is root's), under its old name too
+# (phone-halhost-tmpfiles.conf): the socket 0660 and the directory 0750,
+# both of its group, which phone-audiod joins there; the Shell, root,
+# reaches it as it is.
+ExecStart=/usr/bin/phone-hal-audio --device /dev/binderfs/hal --socket /run/phone/hal-audio/hal-audio.sock
+RuntimeDirectory=phone/hal-audio
+RuntimeDirectoryMode=0750
+# A user of its own (docs/17 §5.8): the device by the phone-hal group, which
+# the servicemanager's unit gives it; no capability, nothing writable but
+# its runtime directory, no network, no device but binder's.
+User=phone-hal-audio
+Group=phone-hal-audio
+SupplementaryGroups=phone-hal
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+PrivateNetwork=yes
+DevicePolicy=closed
+DeviceAllow=char-binder rw
+# Among the other system services for the kernel's OOM killer (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=always
+RestartSec=1
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all (docs/17 §5.7).
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# Sockets: AF_UNIX alone (its own, its clients'). No namespaces, and a
+# service's system calls: any other fails with EPERM.
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

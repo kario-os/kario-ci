@@ -1,0 +1,211 @@
+# Sourced by phone-initramfs' /init (slot-init) where the command line has
+# phone.backup=read, which fajita-flash.sh backup adds to a copy of the
+# build's boot image it starts once from RAM (39-oneplus-6t.md §3.5):
+# before any partition is mounted (no rmtfs, no modem, no e2fsck), the
+# partitions a backup takes are read over a USB serial port, each with its
+# SHA-256, and nothing else is done: no shell, nothing written to a disk,
+# no request run. Then a restart into the bootloader when the computer asks
+# for it (until then holding power restarts the phone).
+# PHONE_SYSFS and PHONE_DEV stand for /sys and /dev in the tests
+# (slot-abl's part).
+#
+# The protocol (yocto/fajita-backup.py speaks it): a line each way, words
+# separated by one space, every request carrying the computer's token (8 to
+# 32 lowercase hex digits), which the answer repeats. Nothing is sent before
+# a request: the computer's tty echoes what reaches it before it is made
+# raw. A line that is no request is ignored (ModemManager probes a USB
+# serial port with AT commands).
+#   hello <token>          kario-backup <token> 1 <serial> <name>...
+#   read <name> <token>    data <name> <token> <bytes>, the bytes, then
+#                          "\nend <name> <token> <sha256>" (of a second read)
+#                          or "\nfail <name> <token> <why>" where the read
+#                          stopped short; "no <name> <token>" for a name
+#                          not served
+#   reboot <token>         bye <token>, then the restart
+# The names are those of the board's backup= line in partitions.conf
+# (tools/sku.py: the phone's own partitions and both slots' boot and dtbo)
+# the kernel has found, then gpt-<disk> for each whole disk sda to sdz: its
+# first 24 KiB, a GPT with 4096-byte sectors.
+
+# backup_conf <partitions.conf>: the names its backup= line gives, each
+# letters, digits and _ as a GPT name, each after a space. Parsed, never
+# run.
+backup_conf() {
+	set -f
+	# shellcheck disable=SC2046 # the words, split
+	set -- $(sed -n 's/^backup=\([A-Za-z0-9_ ]*\)$/\1/p' "$1" 2> /dev/null | head -n 1)
+	set +f
+	for n; do
+		case $n in
+		[A-Za-z]*) [ ${#n} -gt 36 ] || printf ' %s' "$n" ;;
+		esac
+	done
+}
+
+# backup_disks: the whole disks the kernel names sd? (a UFS's logical
+# units).
+backup_disks() {
+	for u in "${PHONE_SYSFS:-/sys}"/class/block/sd?/uevent; do
+		grep -qx DEVTYPE=disk "$u" 2> /dev/null || continue
+		u=${u%/uevent}
+		printf ' %s' "${u##*/}"
+	done
+}
+
+# backup_serial <cmdline>: the serial number the bootloader appended
+# (androidboot.serialno=), else -.
+backup_serial() {
+	s=$(tr ' ' '\n' < "$1" | sed -n 's/^androidboot\.serialno=\([A-Za-z0-9]\{1,32\}\)$/\1/p' | tail -n 1)
+	echo "${s:--}"
+}
+
+# backup_token <word>: whether it is a token.
+backup_token() {
+	case $1 in
+	'' | *[!0-9a-f]*) return 1 ;;
+	esac
+	[ ${#1} -ge 8 ] && [ ${#1} -le 32 ]
+}
+
+# backup_dev <name>: the device a name served reads and its size in bytes
+# (dev, size); 1 for a name not served.
+backup_dev() {
+	case " $names " in
+	*" $1 "*) ;;
+	*) return 1 ;;
+	esac
+	case $1 in
+	gpt-*)
+		dev=${PHONE_DEV:-/dev}/${1#gpt-} size=24576
+		;;
+	*)
+		dev=$(part "$1")
+		[ -n "$dev" ] || return 1
+		size=$(cat "${PHONE_SYSFS:-/sys}/class/block/${dev##*/}/size" 2> /dev/null)
+		case $size in
+		'' | *[!0-9]*) return 1 ;;
+		esac
+		size=$((size * 512))
+		;;
+	esac
+	[ -r "$dev" ]
+}
+
+# backup_dd <name>: the bytes of the name's device, as read for it.
+backup_dd() {
+	case $1 in
+	gpt-*) dd if="$dev" bs=4096 count=6 2> /dev/null ;;
+	*) dd if="$dev" bs=65536 2> /dev/null ;;
+	esac
+}
+
+# backup_send <name> <token>: a read request answered.
+backup_send() {
+	if ! backup_dev "$1"; then
+		printf 'no %s %s\n' "$1" "$2"
+		return 0
+	fi
+	log "backup: reading $1 ($dev, $size bytes)"
+	printf 'data %s %s %s\n' "$1" "$2" "$size"
+	if backup_dd "$1"; then
+		sum=$(backup_dd "$1" | openssl dgst -sha256 -r | sed -n 's/^\([0-9a-f]\{64\}\) .*/\1/p')
+		if [ -n "$sum" ]; then
+			printf '\nend %s %s %s\n' "$1" "$2" "$sum"
+			return 0
+		fi
+		why="its SHA-256 could not be taken"
+	else
+		why="the read of $dev stopped short"
+	fi
+	log "backup: $1: $why"
+	printf '\nfail %s %s %s\n' "$1" "$2" "$why"
+}
+
+# backup_session: requests read from stdin, a tty made raw (no echo, no
+# newline made CR LF), and answered on stdout; status 0 once the computer
+# asked for the restart, 1 when the input ended (the cable pulled).
+backup_session() {
+	stty raw -echo 2> /dev/null
+	while IFS=' ' read -r what name token rest; do
+		case $what in
+		hello) backup_token "$name" && [ -z "$token" ] && printf 'kario-backup %s 1 %s%s\n' "$name" "$serial" "$names" ;;
+		read) backup_token "$token" && [ -z "$rest" ] && backup_send "$name" "$token" ;;
+		reboot) backup_token "$name" && [ -z "$token" ] && printf 'bye %s\n' "$name" && return 0 ;;
+		esac
+	done
+	return 1
+}
+
+# backup_off: the restart into the bootloader (fastboot mode on the 6T):
+# BusyBox's reboot names no target, phone-rescue restart does; where that
+# fails, a plain restart. Never returns.
+backup_off() {
+	log "backup: restarting into the bootloader"
+	sync
+	phone-rescue restart bootloader
+	reboot -f 2> /dev/null || echo b > /proc/sysrq-trigger
+	while :; do
+		sleep 60
+	done
+}
+
+# backup_serve <partitions.conf> <cmdline>: phone.backup=read. The board's
+# partitions waited for (a UFS brings its units up one after the other, 30 s
+# at most), the USB serial port brought up under the phone's serial number
+# (slot-init's usb_acm), then the computer served, session after session,
+# until it asks for the restart (backup_off). Without a backup= line
+# nothing is served: the restart. Without the port it stays up with the
+# reason on the screen until power is held, for the computer takes a phone
+# back in fastboot mode for one whose bootloader did not start this image.
+# Never returns.
+# shellcheck disable=SC2154 # slot-init's usb_acm sets udc
+backup_serve() {
+	serial=$(backup_serial "$2")
+	wanted=$(backup_conf "$1")
+	if [ -z "$wanted" ]; then
+		log "backup mode (phone.backup=read): the board's partitions.conf names nothing to back up (no backup= line): nothing served"
+		backup_off
+	fi
+	log "backup mode (phone.backup=read): reads only, of$wanted and each disk's GPT; nothing mounted, nothing written"
+	i=0
+	while :; do
+		missing=''
+		for n in $wanted; do
+			[ -n "$(part "$n")" ] || missing="$missing $n"
+		done
+		[ -n "$missing" ] && [ $i -lt 30 ] || break
+		sleep 1
+		i=$((i + 1))
+	done
+	[ -z "$missing" ] || log "backup: not found after 30 s, not served:$missing"
+	names=''
+	for n in $wanted; do
+		case "$missing " in
+		*" $n "*) ;;
+		*) names="$names $n" ;;
+		esac
+	done
+	names="$names$(backup_disks | sed 's/ / gpt-/g')"
+	why=''
+	usb_acm kario-backup "Kario backup" backup "${serial#-}"
+	case $? in
+	0) ;;
+	1) why="no USB device controller after 30 s" ;;
+	2) why="no USB serial function in the kernel (USB_CONFIGFS_ACM)" ;;
+	*) why="the USB serial port does not start on $udc" ;;
+	esac
+	if [ -n "$why" ]; then
+		log "backup: $why: nothing served; hold power to restart"
+		while :; do
+			sleep 60
+		done
+	fi
+	log "backup: USB serial port up on $udc, phone $serial:$names"
+	tty=${PHONE_DEV:-/dev}/ttyGS0
+	while :; do
+		if [ -c "$tty" ] && backup_session < "$tty" > "$tty"; then
+			backup_off
+		fi
+		sleep 1
+	done
+}

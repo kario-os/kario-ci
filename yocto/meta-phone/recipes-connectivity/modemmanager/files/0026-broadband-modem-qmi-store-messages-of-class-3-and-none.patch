@@ -1,0 +1,101 @@
+From: The Kario authors
+Subject: [PATCH] broadband-modem-qmi: store messages of class 3 and none
+
+ModemManager routes messages of classes 0 and 1 to its default storage,
+stored and announced (WMS Set Routes), and leaves the rest to the
+modem's routes. On a Qualcomm phone that ran Android those are the
+RIL's: classes 3 and none (most messages) handed over unstored, each
+waiting for the client's acknowledgement (Send Ack). One the network
+never gets (sent on the wrong domain, a client that did not take the
+message, ModemManager not running yet) leaves the message lost on the
+phone, and the network holds back the ones after it until it retries.
+
+Route classes 3 and none to the default storage too, stored and
+announced, as classes 0 and 1: the modem acknowledges them itself, and
+they wait in the storage until read (at once, on their indication) and
+deleted. A separate request, so that a modem refusing it still has the
+routes of classes 0 and 1; a refusal is a warning.
+
+Upstream-Status: Pending
+---
+ src/mm-broadband-modem-qmi.c |   61 ++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 61 insertions(+)
+
+diff --git a/src/mm-broadband-modem-qmi.c b/src/mm-broadband-modem-qmi.c
+--- a/src/mm-broadband-modem-qmi.c
++++ b/src/mm-broadband-modem-qmi.c
+@@ -7800,6 +7800,64 @@ wms_set_routes_ready (QmiClientWms *client,
+         qmi_message_wms_set_routes_output_unref (output);
+ }
+ 
++static void
++wms_set_unclassed_routes_ready (QmiClientWms *client,
++                                GAsyncResult *res,
++                                MMBroadbandModemQmi *self)
++{
++    QmiMessageWmsSetRoutesOutput *output;
++    GError *error = NULL;
++
++    output = qmi_client_wms_set_routes_finish (client, res, &error);
++    if (!output) {
++        mm_obj_warn (self, "couldn't store messages of class 3 and none: QMI operation failed: %s", error->message);
++        g_error_free (error);
++    } else if (!qmi_message_wms_set_routes_output_get_result (output, &error)) {
++        mm_obj_warn (self, "couldn't store messages of class 3 and none: %s", error->message);
++        g_error_free (error);
++    } else
++        mm_obj_msg (self, "messages of class 3 and none are stored and announced");
++
++    if (output)
++        qmi_message_wms_set_routes_output_unref (output);
++    g_object_unref (self);
++}
++
++/* Messages of class 3 and of no class (most of them) are stored and announced
++ * as classes 0 and 1 are. Handed over unstored, each waits for an
++ * acknowledgement the network may never get (over IMS above all), and the
++ * network holds back the messages after it. */
++static void
++set_unclassed_routes (MMBroadbandModemQmi *self,
++                      QmiClientWms *client,
++                      QmiWmsStorageType storage)
++{
++    QmiMessageWmsSetRoutesInput *input;
++    GArray *routes_array;
++    QmiMessageWmsSetRoutesInputRouteListElement route;
++
++    input = qmi_message_wms_set_routes_input_new ();
++    routes_array = g_array_sized_new (FALSE, FALSE, sizeof (route), 2);
++    route.message_type = QMI_WMS_MESSAGE_TYPE_POINT_TO_POINT;
++    route.message_class = QMI_WMS_MESSAGE_CLASS_3;
++    route.storage = storage;
++    route.receipt_action = QMI_WMS_RECEIPT_ACTION_STORE_AND_NOTIFY;
++    g_array_append_val (routes_array, route);
++    route.message_class = QMI_WMS_MESSAGE_CLASS_NONE;
++    g_array_append_val (routes_array, route);
++    qmi_message_wms_set_routes_input_set_route_list (input, routes_array, NULL);
++
++    qmi_client_wms_set_routes (client,
++                               input,
++                               5,
++                               NULL,
++                               (GAsyncReadyCallback)wms_set_unclassed_routes_ready,
++                               g_object_ref (self));
++
++    qmi_message_wms_set_routes_input_unref (input);
++    g_array_unref (routes_array);
++}
++
+ static void
+ messaging_set_default_storage (MMIfaceModemMessaging *_self,
+                                MMSmsStorage storage,
+@@ -7846,6 +7904,9 @@ messaging_set_default_storage (MMIfaceModemMessaging *_self,
+ 
+     qmi_message_wms_set_routes_input_unref (input);
+     g_array_unref (routes_array);
++
++    if (route.storage == QMI_WMS_STORAGE_TYPE_UIM || route.storage == QMI_WMS_STORAGE_TYPE_NV)
++        set_unclassed_routes (self, QMI_CLIENT_WMS (client), route.storage);
+ }
+ 
+ /*****************************************************************************/

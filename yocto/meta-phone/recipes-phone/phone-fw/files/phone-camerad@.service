@@ -1,0 +1,44 @@
+[Unit]
+Description=The camera's helper for phone-mediad (one connection of phone-camerad.socket)
+# Not given up on: each instance is one of mediad's requests.
+StartLimitIntervalSec=0
+# A failed instance is gone at once: one for each connection.
+CollectMode=inactive-or-failed
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# Root, as mediad was when it started the helper itself: phone-sandbox
+# gives the helper its own user (9900), the video group and fresh
+# namespaces, the network's empty, then Landlock and seccomp (docs/24
+# §8.4); the connection is the helper's socket, so the surface's memfd
+# and its lines reach mediad as before. LIBCAMERA_ settings for the
+# helper (the log's levels, the software ISP's mode) go in a drop-in here.
+ExecStart=/usr/lib/phone/bin/phone-camerastart
+# Not started again: a new instance would get the same connection, whose
+# request this one read; mediad asks again on a new one.
+Restart=no
+# The kernel's OOM killer takes every app before the helper, as before
+# (it had mediad's place).
+OOMScoreAdjust=-200
+# phone-sandbox's: its namespaces and mounts (CAP_SYS_ADMIN), the
+# helper's user and group (CAP_SETUID, CAP_SETGID); and the helper's kill
+# 3 s after mediad hung up or once --list outstayed its time (CAP_KILL:
+# it is no longer root's), else it runs on, the camera held, until the
+# instance has ended. Nothing writable, and
+# the device key (keystore/) and the factory identity (factory/) not
+# there at all (docs/17 §5.7). systemd's seccomp, which the helper keeps
+# under its own: the native architecture's calls, the namespaces
+# phone-sandbox makes for the helper alone (camerad's Cloneflags), sockets
+# of AF_UNIX alone (neither makes one: the connection is fd 3, libcamera
+# enumerates sysfs without udev). No SystemCallFilter=: it would hold the
+# helper too, libcamera and Mesa on the 6T, whose calls are still to be
+# found there (docs/17 §5.8).
+CapabilityBoundingSet=CAP_KILL CAP_SYS_ADMIN CAP_SETUID CAP_SETGID
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+SystemCallArchitectures=native
+RestrictNamespaces=mnt pid ipc uts net
+RestrictAddressFamilies=AF_UNIX

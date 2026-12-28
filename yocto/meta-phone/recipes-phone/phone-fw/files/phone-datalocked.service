@@ -1,0 +1,65 @@
+[Unit]
+Description=The user data is locked: why and what to do, on the display the Shell would have had (phone-charger --data-locked)
+# Only in the image of a board whose data is encrypted (package
+# phone-fw-datakeys, as phone-datakeys.conf). Exactly where that drop-in
+# keeps the Shell from starting for phone-datakeys (its conditions on
+# phone-display.service's %n and %p@.service, turned round): a directory
+# of the Shell's not as the list has it left the panel black, nothing on
+# it saying the data is locked (docs/43 §11.6). Where the Shell starts,
+# this does not.
+ConditionPathExists=|/run/phone/datakeys/held/phone-display.service
+ConditionPathExists=|/run/phone/datakeys/held/phone-display@.service
+# And where phone-datakeys failed (a crash, an exit status, a unit it
+# requires failing, never run): it makes the held directory at the end of
+# every start that succeeds, and the drop-in's Requires= keeps the Shell
+# from starting without one. Ordered after it, this sees how it ended.
+ConditionPathExists=|!/run/phone/datakeys/held
+# The Shell's own conditions on the display (phone-display.service).
+ConditionKernelCommandLine=phone.gui=1
+ConditionPathExists=/usr/lib/phone/renderer
+ConditionPathExists=/usr/share/phone/sku.json
+# After phone-datakeys, never before anything: the rest of the boot
+# (phone-telephonyd above all, emergency calls) starts as it would.
+After=phone-datakeys.service systemd-udev-settle.service getty@tty1.service
+# Emergency calls from the screen (phone-charger's sos.go): telephonyd
+# places them, root reaching its socket as the Shell does, the screen
+# connecting again whenever it comes up, so wanted and never required or
+# waited for: the screen stands without it, saying there is no phone
+# service. phone-audiod routes the call's sound (its followCalls); it is
+# socket-activated by the Shell, which is not there, and on a board with
+# a call verb (QCM6490's "Voice Call") must have set the card up before
+# q6voiced opens the voice PCM, so it starts with the screen.
+Wants=phone-telephonyd.service phone-audiod.service
+# The panel is its alone, as the Shell's.
+Conflicts=getty@tty1.service
+# Never given up for good: the phone's only screen then.
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# phone-datakeys stops the display of a move at boot before it ends; one
+# that failed meanwhile left it up, holding the panel: this takes it. Not
+# Conflicts=, whose stop would also cancel this start where phone-datakeys
+# starts that display later in the boot.
+ExecStartPre=-/usr/bin/systemctl stop phone-datamoving.service
+ExecStart=/usr/bin/phone-charger --data-locked /run/phone/datakeys/held/phone-display.service --status /run/phone/datalocked
+# The phone's only screen: the kernel's OOM killer takes it last, as
+# phone-charger's (docs/17 §5.6).
+OOMScoreAdjust=-900
+Restart=on-failure
+RestartSec=2
+# It pets the watchdog only from its loop (sdwatch.Watch): held up there
+# for a minute, it is aborted (SIGABRT, the stacks go to the journal), the
+# renderer with it, and started again.
+WatchdogSec=60s
+NotifyAccess=main
+TimeoutAbortSec=10s
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all (docs/17 §5.7).
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

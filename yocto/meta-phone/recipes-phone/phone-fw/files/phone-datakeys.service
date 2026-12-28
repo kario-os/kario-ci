@@ -1,0 +1,19 @@
+[Unit]
+Description=User data's classes: the device class's key into the kernel, the directories' policies checked (docs/43 §11.3)
+# Only in the image of a board whose data is encrypted (tools/sku.py's
+# crypt, PHONE_CRYPT; package phone-fw-datakeys). Before any service reads
+# the state directory: the units of datacrypt's list wait for it and do
+# not start where it failed or held them back (phone-datakeys.conf).
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/phone
+After=local-fs.target phone-wipe.service
+Before=sysinit.target systemd-tmpfiles-setup.service phone-lastboot.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/phone-datakeys start --crypt @CRYPT@
+StandardOutput=journal+console
+
+[Install]
+WantedBy=sysinit.target

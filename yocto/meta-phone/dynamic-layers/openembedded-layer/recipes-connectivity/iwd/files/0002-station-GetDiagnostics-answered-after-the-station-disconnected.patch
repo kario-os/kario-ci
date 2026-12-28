@@ -1,0 +1,36 @@
+From: The Kario authors
+Subject: [PATCH] station: GetDiagnostics answered after the station
+ disconnected
+
+station_get_diagnostics() asks the kernel for the station's info while
+connected, but the station can be disconnected before the reply comes,
+e.g. when the network it is on is forgotten: known_networks_remove()
+runs emit_known_network_removed(), whose station_disconnect() resets
+the connection state at once, and station_get_diagnostic_cb() then
+reads the NULL connected_bss:
+
+  Aborting (signal 11) [/usr/libexec/iwd]
+  #1 station_get_diagnostic_cb src/station.c:5366
+  #2 netdev_get_station_cb src/netdev.c:5838
+  #3 received_data ell/genl.c:860
+  #4 io_callback ell/io.c:105
+  #5 l_main_iterate ell/main.c:463
+
+Answer such a request as aborted, as one whose reply did not parse.
+
+Upstream-Status: Pending
+---
+ src/station.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+--- a/src/station.c
++++ b/src/station.c
+@@ -5358,7 +5358,7 @@ static void station_get_diagnostic_cb(
+ 	struct handshake_state *hs = netdev_get_handshake(station->netdev);
+ 	uint16_t channel_num;
+ 
+-	if (!info) {
++	if (!info || !station->connected_bss || !hs) {
+ 		reply = dbus_error_aborted(station->get_station_pending);
+ 		goto done;
+ 	}

@@ -1,0 +1,21 @@
+[Match]
+Name=dbg0
+
+# A link to a computer, never the phone's way to the internet: counted for
+# networkd's online state, it held that state at offline whenever the cable
+# was out, and systemd-timesyncd, which waits for it, left a freshly
+# flashed phone's clock months back on Wi-Fi and mobile data (docs/28 §6.1).
+[Link]
+RequiredForOnline=no
+
+[Network]
+Address=172.16.42.1/24
+DHCPServer=yes
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+
+[DHCPServer]
+PoolOffset=10
+PoolSize=10
+EmitDNS=no
+EmitRouter=no

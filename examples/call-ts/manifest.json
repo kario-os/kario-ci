@@ -1,0 +1,37 @@
+{
+  "id": "com.example.callts",
+  "name": "通话示例",
+  "icon": "话",
+  "description": "示例 TypeScript 应用：自己的语音通话，扬声器开关跟着系统说的声音去向",
+  "version": "1.0",
+  "runtime": "js",
+  "main": "main.js",
+  "permissions": ["voip", "microphone"],
+  "purposes": {
+    "microphone": "语音通话"
+  },
+  "privacy": {},
+  "locales": {
+    "zh-Hant": {
+      "name": "通話範例",
+      "description": "範例 TypeScript 應用程式：自己的語音通話，擴音開關跟著系統說的聲音去向",
+      "purposes": {
+        "microphone": "語音通話"
+      }
+    },
+    "en": {
+      "name": "Call Sample",
+      "description": "A sample TypeScript app with a voice call of its own, whose speaker switch follows where the system says the sound is",
+      "purposes": {
+        "microphone": "Voice calls"
+      }
+    },
+    "es": {
+      "name": "Ejemplo de llamada",
+      "description": "Una app de ejemplo en TypeScript con una llamada de voz propia, cuyo interruptor de altavoz sigue adonde el sistema dice que va el sonido",
+      "purposes": {
+        "microphone": "Llamadas de voz"
+      }
+    }
+  }
+}

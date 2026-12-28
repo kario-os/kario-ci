@@ -1,0 +1,16 @@
+{"t":"2026-11-28T23:00:00Z","ev":"start","mono":0,"boot":0,"full":true,"boot_id":"b1","v":{"bat.ext":0,"bat.full_uah":2700000,"bat.pct":100,"bat.uah":2700000,"cpu.phone-apps.slice/app-chat-5.scope":0,"cpu.system.slice/phone-display.service":0,"cpus":8,"idle.WFI.s2us":0,"idle.WFI.us":0,"irq.11 arch_timer":0,"net.wlan0.rx":0,"net.wlan0.up":1,"pd.cluster-pd.S0.ms":0,"pd.cluster-pd.S0.n":0,"screen":1,"soc.aosd.n":0,"soc.aosd.ticks":0,"stat.busy_ms":0,"stat.idle_ms":0,"ws.4080000.remoteproc:glink-edge.IPCRTR.-1.-1.ev":0,"ws.4080000.remoteproc:glink-edge.IPCRTR.-1.-1.wake":0,"ws.alarmtimer.ev":0,"ws.alarmtimer.wake":0},"l":{"active":[],"fail":[]}}
+{"t":"2026-11-28T23:10:00Z","ev":"screen-off","mono":600000,"boot":600000,"v":{"bat.uah":2680000,"cpu.system.slice/phone-display.service":60000,"screen":0,"stat.busy_ms":90000,"stat.idle_ms":4710000}}
+{"t":"2026-11-28T23:10:30Z","ev":"tick","mono":630000,"boot":630000,"why":"app chat awake","v":{"cpu.phone-apps.slice/app-chat-5.scope":3000,"stat.busy_ms":95000,"stat.idle_ms":4945000}}
+{"t":"2026-11-28T23:10:45Z","ev":"suspend","mono":645000,"boot":645000,"why":"until 00:15:00","v":{"bat.uah":2679000},"l":{"devs":["1d84000.ufshc"],"regs":["vreg_l14a_1p88"]}}
+{"t":"2026-11-29T00:10:46Z","ev":"resume","mono":646000,"boot":4246000,"why":"irq 167","wirq":"167 pm8xxx_rtc_alarm","v":{"bat.uah":2659000,"net.wlan0.up":0,"ws.alarmtimer.ev":1,"ws.alarmtimer.wake":1}}
+{"t":"2026-11-29T00:10:58Z","ev":"suspend","mono":658000,"boot":4258000,"v":{"bat.uah":2658000,"net.wlan0.rx":40,"net.wlan0.up":1}}
+{"t":"2026-11-29T01:10:59Z","ev":"resume","mono":659000,"boot":7859000,"v":{"bat.uah":2638000,"idle.WFI.s2us":14400000000,"irq.11 arch_timer":500,"pd.cluster-pd.S0.ms":7000000,"pd.cluster-pd.S0.n":30,"soc.aosd.n":2,"soc.aosd.ticks":1152000000,"ws.4080000.remoteproc:glink-edge.IPCRTR.-1.-1.ev":3,"ws.4080000.remoteproc:glink-edge.IPCRTR.-1.-1.wake":1}}
+{"t":"2026-11-29T01:11:10Z","ev":"aborted","mono":670000,"boot":7870000,"v":{"bat.pct":98,"bat.uah":2637000,"ws.4080000.remoteproc:glink-edge.IPCRTR.-1.-1.ev":4},"l":{"fail":["dev alarmtimer","errno -16","step suspend"]}}
+{"t":"2026-11-29T01:13:10Z","ev":"screen-on","mono":790000,"boot":7990000,"why":"key","v":{"bat.uah":2630000,"screen":1}}
+{"t":"2026-11-29T01:18:10Z","ev":"tick","mono":1090000,"boot":8290000,"dropped":2,"v":{"bat.ext":1,"bat.pct":99,"bat.uah":2650000,"stat.busy_ms":200000,"stat.idle_ms":7000000}}
+{"t":"2026-11-29T01:19:10Z","ev":"start","mono":1150000,"boot":8350000,"full":true,"boot_id":"b1","v":{"bat.ext":1,"bat.full_uah":2700000,"bat.pct":99,"bat.uah":2660000,"cpus":8,"irq.11 arch_timer":900,"screen":1,"stat.busy_ms":210000,"stat.idle_ms":7400000}}
+{"t":"2026-11-29T01:22:10Z","ev":"screen-off","mono":1330000,"boot":8530000,"why":"power key","v":{"bat.ext":0,"bat.uah":2662000,"irq.11 arch_timer":1000,"screen":0}}
+{"t":"2026-11-29T03:00:00Z","ev":"start","mono":5000,"boot":5000,"full":true,"boot_id":"b2","v":{"bat.ext":0,"bat.full_uah":2700000,"bat.pct":97,"bat.uah":2600000,"irq.11 arch_timer":5,"screen":0}}
+{"t":"2026-11-29T03:01:00Z","ev":"suspend","mono":65000,"boot":65000,"v":{"irq.11 arch_timer":25}}
+{"t":"2026-11-29T03:31:00Z","ev":"resume","mono":66000,"boot":1866000,"wirq":"167 pm8xxx_rtc_alarm","v":{"bat.uah":2592000,"irq.11 arch_timer":30}}
+{"t":"2026-11-29T03:31:30Z","ev":"tic

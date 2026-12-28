@@ -1,0 +1,4 @@
+# udmabuf, which phone-mediad exports video frames as dmabufs through (and
+# the camera's helper allocates through, beside the DMA heaps), to the
+# video group: mediad runs as phone-mediad, in that group (docs/17 §5.8).
+SUBSYSTEM=="misc", KERNEL=="udmabuf", GROUP="video", MODE="0660"

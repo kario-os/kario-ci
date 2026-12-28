@@ -1,0 +1,104 @@
+id = "qemuarm64"
+name = "QEMU 虚拟机（开发）"
+machine = "qemuarm64"
+# Its display and keyboard are QEMU's (virtio-gpu, USB keyboard).
+virtual = true
+modem = "sim"
+gpu = false
+
+# The fingerprint sensor (hal/fingerprint): simulated, for the lock-screen
+# and payment cases. Real boards leave it out until their sensor has a
+# driver (keystored then has none).
+fingerprint = "sim"
+# The NFC controller (phone-nfcd): simulated readers and cards. Boards with
+# an NCI controller say nci:/dev/<node>; boards without NFC leave it out.
+nfc = "sim"
+# The accelerometer (shell/accel.go): simulated, which way up the phone is
+# held and its steps set by the selftest. Real boards name theirs as a part.
+accelerometer = "sim"
+# The light and proximity sensors (hal/sensor): through the sensor program,
+# phone-hal-sensors in front of the fake sensors HAL on the HAL host's
+# binder (24-sku-framework.md §8.6.1, §8.10.4), as a phone whose sensors
+# sit behind a sensor hub reads them.
+sensors = "hub"
+# A cellular call's route (phone-audiod): through phone-hal-audio to the
+# fake audio HAL on the HAL host's binder (24-sku-framework.md §8.10.4), as
+# a phone whose calls only its vendor's audio HAL sets up; there is no card
+# to set up, and QEMU's plays what audiod mixes as it is.
+call_route = "hal"
+# The location receiver (location/): a named pipe in the Shell's run
+# directory, which the selftest writes NMEA into, so the emulator reads
+# position through the same parser as a phone's receiver.
+gnss = "fifo:gnss.nmea"
+
+# QEMU's RTC (pl031) can be set: setting the time writes it, and the
+# kernel sets the clock from it at boot.
+[rtc]
+read_only = false
+
+# The selftest's machine has QEMU's i6300esb (qemu-selftest.sh; its
+# driver takes 1 to 2046 s). 2 min, not a phone's 30 s: the emulator runs
+# about 3 times slower on a shared host, and PID 1 pings at half the
+# timeout, so a vCPU starved for less than a minute does not reset it in
+# the middle of a run. Its driver does not stop it across a suspend,
+# which the emulator never does (the Shell's sleep there is simulated).
+# Machines without the device run without one.
+[watchdog]
+max_timeout = 2046
+runtime = "2min"
+
+# A USB host of its own (QEMU's xHCI, where the keyboard is and where the
+# selftest plugs keyboards and mice), beside dummy_hcd's computer.
+[usb]
+host = true
+vbus_ma = 500
+# No device controller in the kernel: the computer's side is dummy_hcd's.
+device = "none"
+
+# The notification light and the torch (hal/led): QEMU has neither, so the
+# Shell makes a userspace LED of each name (uleds) to blink and to light;
+# the torch's is the name leds-qcom-flash gives a white flash LED.
+[leds]
+notify = "white:status"
+torch = "white:flash"
+
+# The A/B disk (phone-ab.wks.in, 25-system-update.md §1): phone-initramfs
+# keeps the slot in the state partition, QEMU passes the kernel itself.
+[partitions]
+layout = "ab"
+slots = "state"
+part = [
+    { name = "state", role = "state" },
+    { name = "rootfs", ab = true, role = "root" },
+    { name = "data", role = "data" },
+]
+
+# The devices the kernel makes for the emulator (the virtual bus), which
+# the line's hardware test checks on QEMU (40-testing.md §10): two Wi-Fi
+# radios (mac80211_hwsim), the Bluetooth controllers btvirt makes over
+# hci_vhci (only while it runs: the selftest's), the test-pattern camera
+# (vivid) and the sound card QEMU gives with -device virtio-sound-pci.
+[[part]]
+kind = "wifi"
+name = "mac80211_hwsim radios"
+bus = "virtual"
+driver = "drivers/net/wireless/virtual/mac80211_hwsim.c"
+
+[[part]]
+kind = "bluetooth"
+name = "btvirt's controllers (hci_vhci)"
+bus = "virtual"
+driver = "drivers/bluetooth/hci_vhci.c"
+
+[[part]]
+kind = "camera"
+name = "vivid"
+bus = "virtual"
+facing = "back"
+driver = "drivers/media/test-drivers/vivid/vivid-core.c"
+
+[[part]]
+kind = "sound-card"
+name = "virtio-sound"
+bus = "virtual"
+driver = "sound/virtio/virtio_card.c"

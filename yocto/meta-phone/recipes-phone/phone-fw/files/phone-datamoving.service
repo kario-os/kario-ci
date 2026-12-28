@@ -1,0 +1,43 @@
+[Unit]
+Description=How far the move of the user data into encryption is, on the display, while phone-datakeys moves it at boot (phone-charger --data-moving)
+# Only in the image of a board whose data is encrypted (package
+# phone-fw-datakeys, as phone-datakeys.conf). Nothing enables it:
+# phone-datakeys starts it once it has a directory to move, without
+# waiting for it, and stops it before it ends, so before the Shell starts
+# (docs/43 §11.9); the file it reads is there only meanwhile.
+ConditionPathExists=/run/phone/datakeys/moving
+# The Shell's own conditions on the display (phone-display.service).
+ConditionKernelCommandLine=phone.gui=1
+ConditionPathExists=/usr/lib/phone/renderer
+ConditionPathExists=/usr/share/phone/sku.json
+# Started before sysinit.target, as phone-datakeys runs: none of the
+# boot's default dependencies, which would hold it until the move is over.
+# The display's node may come after it starts: the renderer then exits,
+# and the unit starts again until it is there.
+DefaultDependencies=no
+After=systemd-udev-trigger.service
+Conflicts=shutdown.target
+Before=shutdown.target
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+ExecStart=/usr/bin/phone-charger --data-moving /run/phone/datakeys/moving --status /run/phone/datamoving
+# The phone's only screen then: the kernel's OOM killer takes it last, as
+# phone-charger's (docs/17 §5.6).
+OOMScoreAdjust=-900
+Restart=on-failure
+RestartSec=1
+# It pets the watchdog only from its loop (sdwatch.Watch): held up there
+# for a minute, it is aborted (SIGABRT, the stacks go to the journal), the
+# renderer with it, and started again.
+WatchdogSec=60s
+NotifyAccess=main
+TimeoutAbortSec=10s
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all (docs/17 §5.7); it starts before systemd-tmpfiles
+# makes them on a phone without them.
+InaccessiblePaths=-/var/lib/phone/keystore -/var/lib/phone/factory
+StandardOutput=journal+console
+StandardError=journal+console

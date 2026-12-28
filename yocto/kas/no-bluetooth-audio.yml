@@ -1,0 +1,13 @@
+# The one switch of Bluetooth headsets (20-audio.md §12.5): an image
+# without bluez-alsa's bluealsa, which phone-qemuarm64.yml's
+# phone-bluetooth-audio puts in every image (every SKU's). It empties
+# that section: no A2DP source, so a headset pairs and connects in
+# Settings › Bluetooth but is no output of phone-audiod, which goes on
+# with the speaker, the jack and USB devices. After the machine's or the
+# SKU's kas file:
+#   make yocto-build KASEXTRA=yocto/kas/no-bluetooth-audio.yml
+header:
+  version: 14
+
+local_conf_header:
+  phone-bluetooth-audio: ""

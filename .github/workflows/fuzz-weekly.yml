@@ -1,0 +1,308 @@
+# Every target of make fuzz-list fuzzed 5 minutes, every Monday and by
+# hand: Actions › fuzz-weekly › Run workflow, or gh workflow run
+# fuzz-weekly (docs/17-app-sandbox.md §9.2). Nothing waits for it: no pull
+# request, branch or release. Each libFuzzer target runs in a job of its own
+# (make fuzz-libfuzzer); the Go targets (make fuzz) in groups of up to 10, a
+# job each (scripts/fuzz-weekly.py), 4 of them at a time: the account's 20
+# runners also run platform and the account's other repositories. Each target
+# starts from its committed seeds and the corpus grown before, kept in the
+# cache under the key fuzz uses, so the two carry on from each other. A
+# failing input fails its job; it and the grown corpus are uploaded
+# (crashers-<target> and corpus-<target>, a Go group's crashers-go-NN and
+# corpus-go-NN). platform only replays the libFuzzer seeds (make
+# fuzz-libfuzzer-replay) and runs the Go seeds as tests. Like platform, it
+# ends by pruning the runs past the newest 3 of each workflow.
+name: fuzz-weekly
+
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-weekly
+  cancel-in-progress: false
+
+env:
+  CXX23: g++-14
+  MINUTES: 5
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+      groups: ${{ steps.groups.outputs.groups }}
+      timeout: ${{ steps.groups.outputs.timeout }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The libFuzzer targets (make fuzz-list)
+        id: plan
+        run: |
+          targets=$(make -s fuzz-list ONLY='^libfuzzer:' | jq -Rnc '[inputs | select(length > 0)]')
+          if [ "$targets" = "[]" ]; then echo "::error::make fuzz-list has no libFuzzer target"; exit 1; fi
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          {
+            echo "### fuzz-weekly"
+            echo
+            echo "$(jq length <<< "$targets") targets, $MINUTES minutes each:"
+            jq -r '.[] | "- `\(.)`"' <<< "$targets"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Sorted, so a package's targets share a group and its test binary;
+      # timeout leaves room for make fuzz's one rerun of each target.
+      - name: The Go targets in groups (make fuzz-list)
+        id: groups
+        run: make -s fuzz-list | python3 scripts/fuzz-weekly.py plan "$MINUTES" --summary "$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      ASAN_SYMBOLIZER_PATH: /usr/lib/llvm-19/bin/llvm-symbolizer
+    steps:
+      - uses: actions/checkout@v4
+      # clang 19 at least, as fuzz.yml says; llvm-19 for the symbolizer.
+      - name: Toolchain (the harnesses' C++23; clang and its libFuzzer runtime)
+        run: sh scripts/ci-apt.sh apt-get install -y g++-14 clang-19 libclang-rt-19-dev llvm-19
+      # The corpus directory and cache key as fuzz.yml's for the same target.
+      - name: Where the target keeps its corpus
+        id: corpus
+        run: |
+          dir=$RUNNER_TEMP/corpus/${TARGET#libfuzzer:}
+          mkdir -p "$dir" "$RUNNER_TEMP/crashers"
+          name=$(printf '%s' "$TARGET" | tr -c 'A-Za-z0-9._-' '_')
+          {
+            echo "dir=$dir"
+            echo "name=$name"
+            echo "key=fuzz-corpus-$name"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: ${{ steps.corpus.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key }}-
+      - name: Fuzz ${{ matrix.target }}
+        env:
+          CORPUS: ${{ steps.corpus.outputs.dir }}
+        run: |
+          echo "corpus: $(find "$CORPUS" -type f | wc -l) inputs from earlier runs"
+          make fuzz-libfuzzer ONLY="^$TARGET\$\$" FUZZTIME="${MINUTES}m" LF_CC=clang-19 LF_CXX=clang++-19 \
+            FUZZCORPUS="$RUNNER_TEMP/corpus" FUZZOUT="$RUNNER_TEMP/crashers"
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: ${{ steps.corpus.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # libFuzzer's failing input as raw bytes (crash-, leak-, timeout-,
+      # oom-): /tmp/fuzz/bin/lf-<target> <file> after make
+      # fuzz-libfuzzer-harnesses replays it.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crashers-${{ steps.corpus.outputs.name }}
+          path: ${{ runner.temp }}/crashers/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corpus-${{ steps.corpus.outputs.name }}
+          path: ${{ steps.corpus.outputs.dir }}
+          if-no-files-found: ignore
+
+  # A group of make fuzz's Go targets, each fuzzed in turn for MINUTES with
+  # a worker per CPU (Go's own, and the Go drivers of the C and C++
+  # harnesses built with ASan and UBSan): about an hour. A target that fails
+  # does not stop the others; the job fails at the end, naming them.
+  fuzz-go:
+    needs: plan
+    name: fuzz-go (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.timeout) }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.groups) }}
+    env:
+      GOFLAGS: -mod=vendor
+      TARGETS: ${{ matrix.targets }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # The calendar's FuzzICS and tools/cfuzz's FuzzTextDecoder start
+      # Node.js: platform's go job's.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Toolchain (the C and C++ harnesses' C++23)
+        run: sh scripts/ci-apt.sh apt-get install -y g++-14
+      - name: Go modules (vendor/ is not in git)
+        run: go mod vendor
+      # Each target's corpus where fuzz.yml keeps it (Go's build cache, by
+      # package and name) under fuzz.yml's cache key for it. GitHub runs no
+      # step in a loop: a restore and a save step for each of a group's at
+      # most 10 targets (dirN, keyN; scripts/fuzz-weekly.py's SIZE).
+      - name: Where the targets keep their corpora
+        id: corpus
+        run: python3 scripts/fuzz-weekly.py corpus "$(go env GOCACHE)" "$TARGETS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        if: steps.corpus.outputs.dir1 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir1 }}
+          key: ${{ steps.corpus.outputs.key1 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key1 }}-
+      - uses: actions/cache/restore@v4
+        if: steps.corpus.outputs.dir2 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir2 }}
+          key: ${{ steps.corpus.outputs.key2 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key2 }}-
+      - uses: actions/cache/restore@v4
+        if: steps.corpus.outputs.dir3 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir3 }}
+          key: ${{ steps.corpus.outputs.key3 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key3 }}-
+      - uses: actions/cache/restore@v4
+        if: steps.corpus.outputs.dir4 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir4 }}
+          key: ${{ steps.corpus.outputs.key4 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key4 }}-
+      - uses: actions/cache/restore@v4
+        if: steps.corpus.outputs.dir5 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir5 }}
+          key: ${{ steps.corpus.outputs.key5 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key5 }}-
+      - uses: actions/cache/restore@v4
+        if: steps.corpus.outputs.dir6 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir6 }}
+          key: ${{ steps.corpus.outputs.key6 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key6 }}-
+      - uses: actions/cache/restore@v4
+        if: steps.corpus.outputs.dir7 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir7 }}
+          key: ${{ steps.corpus.outputs.key7 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key7 }}-
+      - uses: actions/cache/restore@v4
+        if: steps.corpus.outputs.dir8 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir8 }}
+          key: ${{ steps.corpus.outputs.key8 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key8 }}-
+      - uses: actions/cache/restore@v4
+        if: steps.corpus.outputs.dir9 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir9 }}
+          key: ${{ steps.corpus.outputs.key9 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key9 }}-
+      - uses: actions/cache/restore@v4
+        if: steps.corpus.outputs.dir10 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir10 }}
+          key: ${{ steps.corpus.outputs.key10 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.corpus.outputs.key10 }}-
+      - name: Fuzz each target ${{ env.MINUTES }} minutes (make fuzz)
+        run: FUZZTIME="${MINUTES}m" FUZZPAR="$(nproc)" python3 scripts/fuzz-weekly.py run "$TARGETS"
+      - uses: actions/cache/save@v4
+        if: always() && steps.corpus.outputs.dir1 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir1 }}
+          key: ${{ steps.corpus.outputs.key1 }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        if: always() && steps.corpus.outputs.dir2 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir2 }}
+          key: ${{ steps.corpus.outputs.key2 }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        if: always() && steps.corpus.outputs.dir3 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir3 }}
+          key: ${{ steps.corpus.outputs.key3 }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        if: always() && steps.corpus.outputs.dir4 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir4 }}
+          key: ${{ steps.corpus.outputs.key4 }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        if: always() && steps.corpus.outputs.dir5 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir5 }}
+          key: ${{ steps.corpus.outputs.key5 }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        if: always() && steps.corpus.outputs.dir6 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir6 }}
+          key: ${{ steps.corpus.outputs.key6 }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        if: always() && steps.corpus.outputs.dir7 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir7 }}
+          key: ${{ steps.corpus.outputs.key7 }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        if: always() && steps.corpus.outputs.dir8 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir8 }}
+          key: ${{ steps.corpus.outputs.key8 }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        if: always() && steps.corpus.outputs.dir9 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir9 }}
+          key: ${{ steps.corpus.outputs.key9 }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        if: always() && steps.corpus.outputs.dir10 != ''
+        with:
+          path: ${{ steps.corpus.outputs.dir10 }}
+          key: ${{ steps.corpus.outputs.key10 }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # Go writes a failing input into the package's testdata/fuzz: commit it
+      # there as a regression once fixed.
+      - name: Collect the failing inputs
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/crashers"
+          git ls-files -z --others --exclude-standard -- '*/testdata/fuzz/*' | xargs -0 -r cp --parents -t "$RUNNER_TEMP/crashers"
+          find "$RUNNER_TEMP/crashers" -type f
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: crashers-${{ matrix.group }}
+          path: ${{ runner.temp }}/crashers/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.corpus.outputs.dirs != ''
+        with:
+          name: corpus-${{ matrix.group }}
+          path: ${{ steps.corpus.outputs.dirs }}
+          if-no-files-found: ignore
+
+  # The run history: only the newest 3 runs of each workflow stay, with
+  # their logs and artifacts (scripts/ci-prune.sh, as platform's prune).
+  prune:
+    if: always()
+    needs: [fuzz, fuzz-go]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete the runs past the newest 3 of each workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci-prune.sh "$GITHUB_REPOSITORY" 3

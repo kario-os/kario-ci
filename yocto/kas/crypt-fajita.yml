@@ -1,0 +1,24 @@
+# User data encryption on the OnePlus 6T, for its measurements
+# (43-phone-partitions.md §11.8, 45-6t-checklist.md §14.137): what
+# tools/sku.py writes for a board whose [storage] crypt is iv_ino_lblk_64
+# (tools/sku_test.py holds these lines to its), while the 6T's board file
+# and so its default image stay without it. The kernel contract then
+# requires fscrypt, the root image the build makes (which the userdata
+# layout flashes to userdata, the phone's data with it) takes encrypted
+# directories, and the image has phone-datakeys.service. The A/B disk's
+# line is the board's too; the userdata layout has no wic disk. Not in the
+# default build, built only when a round of measurements asks for it, in
+# a build directory of its own:
+#   make yocto-build KASFILE=yocto/kas/phone-fajita.yml SKU=oneplus-fajita-t9 \
+#       KASEXTRA=yocto/kas/crypt-fajita.yml WORK=$HOME/yocto/fajita-crypt-work
+# The 6T's kernel has no blk-crypto-fallback (phone-crypt-sim.cfg is
+# QEMU's): mounted with inlinecrypt, a file goes through the UFS ICE or,
+# where the engine does not take the policy, through the CPU.
+header:
+  version: 14
+
+local_conf_header:
+  crypt-fajita: |
+    PHONE_CRYPT = "iv_ino_lblk_64"
+    EXTRA_IMAGECMD:ext4:append:pn-phone-image = " -O encrypt,stable_inodes"
+    PHONE_DATA_WKS = "--mkfs-extraopts '-i 8192 -O encrypt,stable_inodes'"

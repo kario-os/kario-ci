@@ -1,0 +1,70 @@
+{
+  "id": "com.example.chat",
+  "name": "聊天示例",
+  "icon": "聊",
+  "icon_image": "icon.png",
+  "description": "即时通讯示例：消息和来电经推送，视频通话、语音消息、发图、转账",
+  "exec": "phone-app-chat-sample",
+  "order": 10,
+  "permissions": [
+    "camera",
+    "microphone",
+    "notifications",
+    "voip",
+    "net"
+  ],
+  "purposes": {
+    "camera": "视频通话、拍照发给好友",
+    "microphone": "视频通话和语音消息"
+  },
+  "background": [],
+  "share": [
+    "text",
+    "image",
+    "link",
+    "file"
+  ],
+  "notify_actions": [
+    {
+      "id": "reply",
+      "label": "回复",
+      "key": "r",
+      "input": "回复"
+    }
+  ],
+  "locales": {
+    "zh-Hant": {
+      "name": "聊天範例",
+      "description": "即時通訊範例：訊息和來電經由推播，視訊通話、語音訊息、傳圖、轉帳",
+      "purposes": {
+        "camera": "視訊通話、拍照傳給好友",
+        "microphone": "視訊通話和語音訊息"
+      },
+      "notify_actions": {
+        "reply": "回覆"
+      }
+    },
+    "en": {
+      "name": "Chat sample",
+      "description": "A messaging sample: messages and calls by push, video calls, voice messages, photos, transfers",
+      "purposes": {
+        "camera": "Video calls and photos for your friends",
+        "microphone": "Video calls and voice messages"
+      },
+      "notify_actions": {
+        "reply": "Reply"
+      }
+    },
+    "es": {
+      "name": "Chat de ejemplo",
+      "description": "Un ejemplo de mensajería: mensajes y llamadas por push, videollamadas, mensajes de voz, fotos, transferencias",
+      "purposes": {
+        "camera": "Videollamadas y fotos para tus amigos",
+        "microphone": "Videollamadas y mensajes de voz"
+      },
+      "notify_actions": {
+        "reply": "Responder"
+      }
+    }
+  }
+}

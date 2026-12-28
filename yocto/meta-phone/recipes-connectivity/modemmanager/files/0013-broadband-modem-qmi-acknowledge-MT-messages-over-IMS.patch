@@ -1,0 +1,67 @@
+From: The Kario authors
+Subject: [PATCH] broadband-modem-qmi: acknowledge MT messages over IMS when they came so
+
+A message the modem hands over without storing it (a transfer-route MT
+message: the route Android's RIL sets for every class but 2, and the one
+ModemManager leaves alone for classes 2, 3 and none) waits for the
+client's acknowledgement. When the
+network delivered it over IMS (VoLTE registered), the event report says
+so ("SMS on IMS", TLV 0x16), and the acknowledgement has to say so too
+("SMS on IMS", TLV 0x12 of Send Ack), as Qualcomm's RIL does
+(qcril_qmi_sms.c, gw_send_ack_on_ims). Without it the acknowledgement
+went to the default domain, the IMS network got no RP-ACK, and the
+network holds back the messages after an unacknowledged one. The answer
+to Send Ack was not looked at either: say when the modem refuses it.
+
+Upstream-Status: Pending
+---
+ src/mm-broadband-modem-qmi.c |   16 ++++++++++++----
+ 1 file changed, 12 insertions(+), 4 deletions(-)
+
+diff --git a/src/mm-broadband-modem-qmi.c b/src/mm-broadband-modem-qmi.c
+--- a/src/mm-broadband-modem-qmi.c
++++ b/src/mm-broadband-modem-qmi.c
+@@ -8364,9 +8364,10 @@ wms_send_ack_ready (QmiClientWms *client,
+     g_autoptr(GError) error= NULL;
+ 
+     output = qmi_client_wms_send_ack_finish (client, res, &error);
+-    if (!output) {
+-        mm_obj_dbg (self, "QMI operation failed: '%s'", error->message);
+-    }
++    if (!output)
++        mm_obj_warn (self, "couldn't acknowledge MT message: QMI operation failed: %s", error->message);
++    else if (!qmi_message_wms_send_ack_output_get_result (output, &error))
++        mm_obj_warn (self, "couldn't acknowledge MT message: %s", error->message);
+     g_object_unref (self);
+ }
+ 
+@@ -8381,6 +8382,7 @@ messaging_event_report_indication_cb (QmiClientNas *client,
+     guint32 transaction_id;
+     QmiWmsMessageFormat msg_format;
+     GArray *raw_data = NULL;
++    gboolean sms_on_ims = FALSE;
+ 
+     /* Handle transfer-route MT messages */
+     if (qmi_indication_wms_event_report_output_get_transfer_route_mt_message (
+@@ -8390,7 +8392,11 @@ messaging_event_report_indication_cb (QmiClientNas *client,
+             &msg_format,
+             &raw_data,
+             NULL)) {
+-        mm_obj_dbg (self, "Got transfer-route MT message");
++        /* A message the network delivered over IMS is acknowledged over IMS
++         * too; acknowledged on the default domain, the IMS network never
++         * gets its RP-ACK and holds back the messages after it. */
++        qmi_indication_wms_event_report_output_get_sms_on_ims (output, &sms_on_ims, NULL);
++        mm_obj_dbg (self, "Got transfer-route MT message%s", sms_on_ims ? " over IMS" : "");
+         /* If this is the first of a multi-part message, send an ACK to get the
+          * second part */
+         if (ack_ind == QMI_WMS_ACK_INDICATOR_SEND) {
+@@ -8415,6 +8421,8 @@ messaging_event_report_indication_cb (QmiClientNas *client,
+                                                             message_protocol,
+                                                             TRUE,
+                                                             NULL);
++            if (sms_on_ims)
++                qmi_message_wms_send_ack_input_set_sms_on_ims (ack_input, TRUE, NULL);
+             qmi_client_wms_send_ack (QMI_CLIENT_WMS (client),
+                                      ack_input,
+                                      MM_BASE_SMS_DEFAULT_SEND_TIMEOUT,

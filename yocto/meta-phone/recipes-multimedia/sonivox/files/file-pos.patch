@@ -1,0 +1,28 @@
+Kario's patch to Sonivox 4.0.2: a file EAS opens starts at its first byte
+(11-platform-architecture.md §18.1). EAS_HWOpenFile (arm-wt-22k/src/
+hostmm_ng.c, the host wrapper the CMake build uses) allocates the file's
+record and sets all of it but the read position, which the first read
+then takes from whatever the allocation held. The files EAS_OpenFile opens
+are sought before they are read; the one the XMF parser opens on the data
+its zlib unpacker gives (eas_xmf.c) is not, so a packed Mobile XMF played
+or not as the heap fell: with glibc's MALLOC_PERTURB_=165, phone-midi
+refused the test media's packed clip ("Failed to parse XMF file: 3"), and
+with this patch played it. The patch sets the position to 0.
+
+Like Sonivox, this patch is under the Apache License 2.0 (LICENSE in the
+Sonivox tree); Copyright (c) 2026 The Kario authors.
+
+Applied by make midi (Makefile) and by Yocto's sonivox recipe.
+
+Upstream-Status: Pending
+
+--- a/arm-wt-22k/src/hostmm_ng.c
++++ b/arm-wt-22k/src/hostmm_ng.c
+@@ -125,6 +125,7 @@
+     (*pFile)->own = EAS_FALSE;
+     (*pFile)->readAt = locator->readAt;
+     (*pFile)->size = locator->size;
++    (*pFile)->pos = 0;
+ 
+ #if defined(INTERNAL_READAT)
+     if ((*pFile)->readAt == NULL){

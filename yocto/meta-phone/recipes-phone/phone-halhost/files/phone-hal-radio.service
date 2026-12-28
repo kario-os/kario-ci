@@ -1,0 +1,43 @@
+[Unit]
+Description=Phone HAL host: the radio relay from a vendor's radio HAL to telephonyd
+Requires=phone-hal-radio.socket
+After=phone-hal-radio.socket
+Wants=phone-hal-servicemanager.service
+After=phone-hal-servicemanager.service
+StartLimitIntervalSec=0
+
+[Service]
+# Its socket from systemd (phone-hal-radio.socket): telephonyd's connections
+# alone, one at a time. It waits for the vendor's services as they come and
+# go, and for the servicemanager.
+ExecStart=/usr/bin/phone-hal-radio --device /dev/binderfs/hal --peer phone-telephonyd
+# A user of its own (docs/17 §5.8): the device by the phone-hal group, which
+# the servicemanager's unit gives it; no capability, nothing writable, no
+# network, no device but binder's.
+User=phone-hal-radio
+SupplementaryGroups=phone-hal
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+PrivateNetwork=yes
+DevicePolicy=closed
+DeviceAllow=char-binder rw
+# With telephonyd and ModemManager for the kernel's OOM killer (docs/17
+# §5.6): calls go through it.
+OOMScoreAdjust=-900
+Restart=always
+RestartSec=1
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all (docs/17 §5.7).
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# Sockets: AF_UNIX alone (telephonyd's). No namespaces, and a service's
+# system calls: any other fails with EPERM.
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

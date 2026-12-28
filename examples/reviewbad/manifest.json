@@ -1,0 +1,27 @@
+{
+  "id": "com.example.reviewbad",
+  "name": "审核测试",
+  "icon": "审",
+  "description": "故意违规的应用，供商店的运行时审核测试",
+  "version": "1.0",
+  "runtime": "js",
+  "main": "main.js",
+  "permissions": ["net", "notifications"],
+  "privacy": {
+    "collects": [{ "data": "usage", "use": ["app"] }]
+  },
+  "locales": {
+    "zh-Hant": {
+      "name": "審核測試",
+      "description": "故意違規的應用程式，供商店的執行時審核測試"
+    },
+    "en": {
+      "name": "Review test",
+      "description": "An app that misbehaves on purpose, for the store's runtime review"
+    },
+    "es": {
+      "name": "Prueba de revisión",
+      "description": "Una app que se porta mal a propósito, para la revisión en ejecución de la tienda"
+    }
+  }
+}

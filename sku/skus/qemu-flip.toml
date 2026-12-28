@@ -1,0 +1,24 @@
+# QEMU as a flip (24-sku-framework.md §9.10.14): the default image's 9-key
+# phone (qemu-t9) with an outer display, a second virtio-gpu device of the
+# reference flip's size, and a lid, which the selftest's lid step makes a
+# uinput device of: the flip's selftest cases run on it with snapshots of
+# both displays (make yocto-selftest SKU=qemu-flip, 13-prototype.md).
+id = "qemu-flip"
+board = "qemuarm64-flip"
+display = "qemu-480x640"
+outer_display = "qemu-144x168"
+keypad = "qemu-kbd"
+device = "bar-t9"
+memory = "2g"
+region = "cn"
+product = "kario-std"
+
+# The line's hardware test (40-testing.md §10): btvirt makes the
+# emulator's Bluetooth controller only for the selftest.
+[factory]
+optional = ["bluetooth"]
+
+# The emulator boots to standby without the setup wizard: the GUI run
+# (yocto/qemu-gui-drive.py) drives standby; the selftest shows it (setup start).
+[profile]
+setup = false

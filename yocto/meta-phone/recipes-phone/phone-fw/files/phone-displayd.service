@@ -1,0 +1,70 @@
+[Unit]
+Description=Phone display service (the panel's refresh rate: phone-displayd chooses it, the renderer switches the mode)
+# Its socket is systemd's (phone-displayd.socket): /run/phone is root's,
+# and phone-displayd is not (docs/17 §5.8). Started at boot all the same.
+Requires=phone-displayd.socket
+After=phone-displayd.socket
+# Never given up for good: without it the panel stays at the rate it had.
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# The panel's modes come from the DRM card, read once the renderer holds it
+# (08-display-adaptive-refresh.md); the emulator's virtio-gpu has one. A
+# board whose thermal zones cap the rate adds --thermal-zones here.
+ExecStart=/usr/bin/phone-displayd --run-dir /run/phone --panel auto
+# A user of its own (docs/17 §5.8): the DRM cards' nodes by the video
+# group (systemd's default rules; it opens them only to read the modes),
+# the thermal zones readable by all. The backlight is the Shell's. No
+# capability: a process that became a card's master by opening it may
+# drop that again without CAP_SYS_ADMIN (Linux 5.8 on).
+User=phone-displayd
+SupplementaryGroups=video
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=on-failure
+RestartSec=1
+# It pets the watchdog only where its requests and its decisions pass
+# (sdwatch.Watch): held up there for a minute, it is aborted (SIGABRT,
+# the stacks go to the journal) and started again (docs/17 §5.6).
+WatchdogSec=60s
+NotifyAccess=main
+TimeoutAbortSec=10s
+# The card's modes and the Shell's socket only: no network, nothing
+# writable, and the device key (keystore/) and the factory identity
+# (factory/) not there at all (docs/17 §5.7).
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+NoNewPrivileges=yes
+# No capability to keep, and the kernel's tunables and helpers
+# (core_pattern, modprobe), which run what is written there outside,
+# read-only all the same. Of the devices, the cards it tries (card0 to
+# card7: DRM's major 226, minors 0 to 7), not the render nodes: by number,
+# so that a card the driver makes after the start is let in too (docs/17
+# §5.8).
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+DevicePolicy=closed
+DeviceAllow=/dev/char/226:0 rw
+DeviceAllow=/dev/char/226:1 rw
+DeviceAllow=/dev/char/226:2 rw
+DeviceAllow=/dev/char/226:3 rw
+DeviceAllow=/dev/char/226:4 rw
+DeviceAllow=/dev/char/226:5 rw
+DeviceAllow=/dev/char/226:6 rw
+DeviceAllow=/dev/char/226:7 rw
+# Sockets: AF_UNIX alone (its own, the renderer's). No namespaces, and a
+# service's system calls: any other fails with EPERM.
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,79 @@
+# Sourced by phone-initramfs' /init (slot-init): a slot's vbmeta image
+# (Android Verified Boot 2.0, 43-phone-partitions.md §7.1), which phone-avb
+# checks before the slot is mapped.
+
+# avb_conf <file>: where the board's bootloader verifies the slot's vbmeta
+# (avb=bootloader in partitions.conf, tools/sku.py), avb_vbmeta and
+# avb_system are the vbmeta pair and the vbmeta_system pair it chains to
+# without their slot suffix ("" for none); else both "". Parsed, never run.
+# shellcheck disable=SC2034 # avb_check reads them
+avb_conf() {
+	avb_vbmeta='' avb_system=''
+	grep -qx 'avb=bootloader' "$1" 2> /dev/null || return 0
+	avb_vbmeta=$(conf_name vbmeta "$1")
+	avb_system=$(conf_name vbmeta_system "$1")
+}
+
+# avb_digest <file>: the vbmeta digest the bootloader verified, the last
+# androidboot.vbmeta.digest on the command line in <file> (the bootloader
+# adds its words after the boot image's); "" for none.
+avb_digest() {
+	tr ' ' '\n' < "$1" | sed -n 's/^androidboot\.vbmeta\.digest=\([0-9a-fA-F]\{64\}\)$/\1/p' | tail -n 1
+}
+
+# avb_check <slot> <descriptor> <vbmeta>: whether slot <slot>'s vbmeta is
+# signed with Kario's AVB key, its rollback index not below the minimum
+# kept beside it (rollback_index), and its root's hashtree descriptor
+# <descriptor>, whose signature open_slot has checked. The good slot, the
+# one marked good after it came up healthy, raises the minimum to its own
+# index. A slot written before vbmeta images passes only while no minimum
+# above 0 is kept. Without <vbmeta> (where the boot image carries the
+# descriptor, slots=abl or bootctl) the chain the bootloader verified is
+# checked where it verifies one (avb_chain), else there is nothing to check
+# here.
+# shellcheck disable=SC2154 # slot-abl, sourced first, sets root_part
+avb_check() {
+	if [ -z "$3" ]; then
+		[ -z "$avb_vbmeta" ] || avb_chain "$1" "$2"
+		return
+	fi
+	raise=
+	if [ "$1" = "$(sed -n 's/^good=\([ab]\)$/\1/p' "${3%/*}/boot" 2> /dev/null)" ]; then
+		raise=-raise
+	fi
+	if ! out=$(phone-avb check ${raise:+"$raise"} -key /etc/phone/avb.pub.pem -rollback "${3%/*}/rollback_index" \
+		-partition "$root_part" -verity "$2" "$3" 2>&1); then
+		log "slot $1: ${out#phone-avb: }"
+		return 1
+	fi
+	log "slot $1: $out"
+}
+
+# avb_chain <slot> <descriptor>: whether vbmeta_<slot> (and the
+# vbmeta_system_<slot> it chains to) are the images the bootloader verified,
+# their digest the command line's androidboot.vbmeta.digest, signed with
+# Kario's two AVB keys, and vouch for the root by its hashtree descriptor
+# <descriptor> (§8.8.1). No rollback minimum is kept here: the
+# bootloader's is the one that counts.
+avb_chain() {
+	avb_part=$(part "${avb_vbmeta}_$1")
+	if [ -z "$avb_part" ]; then
+		log "slot $1: no partition ${avb_vbmeta}_$1 for the vbmeta the bootloader verified"
+		return 1
+	fi
+	avb_sys=
+	if [ -n "$avb_system" ]; then
+		avb_sys=$(part "${avb_system}_$1")
+		if [ -z "$avb_sys" ]; then
+			log "slot $1: no partition ${avb_system}_$1 for the vbmeta_system the bootloader verified"
+			return 1
+		fi
+	fi
+	if ! out=$(phone-avb chain -key /etc/phone/avb.pub.pem \
+		${avb_sys:+-chain "$avb_system=$avb_sys" -chain-key /etc/phone/avb-system.pub.pem} \
+		-partition "$root_part" -verity "$2" -digest "$(avb_digest /proc/cmdline)" "$avb_part" 2>&1); then
+		log "slot $1: ${out#phone-avb: }"
+		return 1
+	fi
+	log "slot $1: $out"
+}

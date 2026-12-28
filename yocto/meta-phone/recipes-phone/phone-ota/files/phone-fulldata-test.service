@@ -1,0 +1,16 @@
+[Unit]
+Description=Full data partition test step (only with phone.fulldata-test= on the kernel command line, yocto/qemu-fulldata.sh)
+ConditionKernelCommandLine=phone.fulldata-test
+DefaultDependencies=no
+After=multi-user.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/phone/fulldata-test
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

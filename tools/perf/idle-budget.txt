@@ -1,0 +1,19 @@
+# Wake-ups a minute with the screen off and the phone awake, at most, a
+# process (tools/perf/idle.py, 28-battery.md §3): its comm (the first 15
+# bytes of its name; a glob), then the number, or - for one not judged.
+# The first line that matches is the one; total holds the judged together.
+# Set on the development machine on 2026-12-08 (host.sh's idle run, 600 s:
+# the Shell 175-190, phone-pushd 44-90 while it learns its heartbeat, the
+# other services 0-24, phone-paint 8), with room for the spread between
+# runs (up to twice): it catches a timer that fires every second or
+# faster, not a few tens of percent.
+phone-shell      300
+phone-pushd      150
+phone-paint      30
+# The simulated push gateway and the samples' servers run on the
+# development machine only.
+phone-pushgw*    -
+phone-chatsrv    -
+phone-storesrv   -
+phone-*          40
+total            700

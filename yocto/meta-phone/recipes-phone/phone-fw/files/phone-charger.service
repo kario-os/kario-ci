@@ -1,0 +1,32 @@
+[Unit]
+Description=Charger mode's screen: the battery's level and the power key to start (phone-charger)
+# The renderer shows the battery; the screen goes off after a few seconds,
+# the power key lights it, holding the key reboots into the system, a
+# charger unplugged for a few seconds powers the phone off (28-battery.md §10).
+ConditionPathExists=/usr/share/phone/sku.json
+# Never given up for good: charger mode's only screen and power key.
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+ExecStart=/usr/bin/phone-charger
+# Charger mode's only screen: the kernel's OOM killer takes it last, as
+# the Shell and its renderer (docs/17 §5.6).
+OOMScoreAdjust=-900
+Restart=on-failure
+RestartSec=2
+# It pets the watchdog only from its draw/charge loop (sdwatch.Watch): held
+# up there for a minute (a supply's read in a driver that does not answer,
+# a renderer that takes no more frames), it is aborted (SIGABRT, the stacks
+# go to the journal), the renderer with it, and started again on the
+# charger's screen; the system does not start (28-battery.md §10). Time
+# suspended does not count.
+WatchdogSec=60s
+NotifyAccess=main
+TimeoutAbortSec=10s
+# The device key (keystore/) and the factory identity (factory/) are not
+# there for it at all (docs/17 §5.7).
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+StandardOutput=journal+console
+StandardError=journal+console

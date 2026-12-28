@@ -1,0 +1,54 @@
+From: The Kario authors
+Subject: [PATCH] iface-modem-voice: don't match a call by number to another call's info
+
+A reported call info is matched to a known call by index, by direction
+and state, or by number alone (match_single_call_info), and the first
+known call it matches takes it. The direction and state match is not
+applied when both the call info and the call have an index and they
+differ, but the number match is, so with two calls to the same number a
+report of one may update the other.
+
+That happens when a number is dialed again while the previous call to it
+is still being released. On a QMI modem, whose All Call Status
+indications list every call with its index, the call just hung up is
+listed as DISCONNECTING or END (reported as terminated) next to the new
+one until the network has released it. The new call, tried first since
+the call list is newest first, takes the old call's report by number,
+with or without its own index yet, and is terminated: the modem goes on
+dialing it with no call object left to follow or hang it up, and the old
+call takes the new one's report, alive again until the modem answers End
+Call. A call being hung up may likewise take the report of a call ringing
+in from its number.
+
+Apply the number match only when the indexes don't tell the call info and
+the call apart, as the direction and state match, and never terminate a
+call on a matching number alone. A call without an index yet that the
+modem lists as terminated is still terminated as not found among the
+ongoing calls of the list.
+
+Upstream-Status: Pending
+---
+ src/mm-iface-modem-voice.c | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/src/mm-iface-modem-voice.c b/src/mm-iface-modem-voice.c
+--- a/src/mm-iface-modem-voice.c
++++ b/src/mm-iface-modem-voice.c
+@@ -255,9 +255,15 @@ match_single_call_info (MMIfaceModemVoice *self,
+         (!call_info->index || !idx || match_index))
+         match_direction_and_state = TRUE;
+ 
+-    /* Match number */
++    /* Match number.
++     * We cannot apply this match if both call info and call have an index set
++     * and they're different already, nor terminate a call on it alone: the
++     * modem may still list a call just hung up as terminated next to a new
++     * call to the same number which has no index yet. */
+     if (call_info->number && number &&
+-        g_strcmp0 (call_info->number, number) == 0)
++        g_strcmp0 (call_info->number, number) == 0 &&
++        (!call_info->index || !idx || match_index) &&
++        call_info->state != MM_CALL_STATE_TERMINATED)
+         match_number = TRUE;
+ 
+     /* Match special terminated event.

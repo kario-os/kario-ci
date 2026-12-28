@@ -1,0 +1,10 @@
+# The SoC's video decoders, stateful V4L2 memory-to-memory nodes (venus's
+# on the 6T's SDM845 and the QCM6490, iris's on later Qualcomm SoCs), to
+# the phone-videodec group: the Shell gives an app's web process that
+# group and these nodes, no other of /dev but the GPU's render nodes, for
+# a page's H.264 and HEVC (shell/webdecode.go, 14-tui-route-and-app-framework.md
+# §5). Not the video group's, which the camera's nodes are and the web
+# process is not in. phone-webview-videodec, an image with the patented
+# formats alone (yocto/kas/webview.yml's zz-web-video-patented).
+SUBSYSTEM=="video4linux", ATTR{name}=="qcom-venus-decoder", GROUP="phone-videodec", MODE="0660"
+SUBSYSTEM=="video4linux", ATTR{name}=="qcom-iris-decoder", GROUP="phone-videodec", MODE="0660"

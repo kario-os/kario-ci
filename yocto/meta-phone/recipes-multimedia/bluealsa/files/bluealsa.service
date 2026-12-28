@@ -1,0 +1,71 @@
+[Unit]
+Description=BlueALSA: Bluetooth headsets over A2DP for phone-audiod
+Documentation=man:bluealsa(8)
+Requisite=dbus.service
+After=bluetooth.service
+# Never given up for good: music on a headset waits for it.
+StartLimitIntervalSec=0
+
+[Service]
+Type=dbus
+BusName=org.bluealsa
+# The phone's end of A2DP alone, SBC alone (bluealsa_4.3.1.bb): no calls
+# over HFP or HSP (20-audio.md §12.8). A PCM's volume is the headset's
+# own (AVRCP's absolute volume, --a2dp-volume), never scaled into the
+# sound: a volume set on it bluealsa sets on bluetoothd's transport, and
+# the headset's buttons' come back on it. phone-audiod sets it only for a
+# headset that has said its volume (20-audio.md §12.4); for the others
+# it stays at full scale and the mixer sets media's volume.
+ExecStart=/usr/bin/bluealsa -p a2dp-source --a2dp-volume
+# A user of its own (docs/17 §5.8): the system bus lets it own its name
+# and call bluetoothd for A2DP alone (bluealsa.conf); raw HCI sockets for
+# the controllers' details (CAP_NET_RAW, as bluez-alsa's unit). No state
+# directory: what it would keep there (each headset's volume) phone-audiod
+# keeps.
+User=bluealsa
+Group=bluealsa
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+# The kernel's OOM killer takes every app before it, with bluetoothd
+# (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=on-failure
+RestartSec=1
+TimeoutStopSec=10s
+# Nothing writable, and the device key (keystore/) and the factory
+# identity (factory/) not there at all (docs/17 §5.7).
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+NoNewPrivileges=yes
+# The kernel's tunables and helpers read-only: /proc/sys by
+# ProtectKernelTunables=, /sys/kernel by hand, as systemd leaves /sys
+# writable outside a network namespace of its own, which Bluetooth
+# sockets do not work in.
+ProtectKernelTunables=yes
+ReadOnlyPaths=/sys/kernel
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+UMask=0077
+# The system bus and the headsets' links, which bluetoothd hands it as
+# Bluetooth sockets.
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_BLUETOOTH
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@resources @privileged
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=bluetooth.target

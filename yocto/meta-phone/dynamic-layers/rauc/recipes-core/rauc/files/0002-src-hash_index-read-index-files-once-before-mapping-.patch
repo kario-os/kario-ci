@@ -1,0 +1,119 @@
+From 7a748b16c3917b6dc1b7247a461ae9f887d4c09c Mon Sep 17 00:00:00 2001
+From: Utsav Balar <utsavbalar1231@gmail.com>
+Date: Wed, 4 Nov 2026 16:49:33 +0530
+Subject: [PATCH 2/3] src/hash_index: read index files once before mapping them
+
+The index files in the data directory are still mapped, so a bad block
+in one of them raises SIGBUS while the lookup table is built, on every
+attempt.
+
+Read the file once before mapping it. A read error is now reported and
+adaptive mode falls back to a full copy. A block that fails only after
+this read can still fault.
+
+Signed-off-by: Utsav Balar <utsavbalar1231@gmail.com>
+Upstream-Status: Submitted [https://github.com/rauc/rauc/pull/2037]
+[Kario: backported to 1.15.2; its test placed after test_invalid_size,
+1.15.2 having no test_small_image_progress]
+---
+ src/hash_index.c  |  8 ++++++-
+ test/hash_index.c | 58 +++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 65 insertions(+), 1 deletion(-)
+
+diff --git a/src/hash_index.c b/src/hash_index.c
+index 1623fbb..9e61ef3 100644
+--- a/src/hash_index.c
++++ b/src/hash_index.c
+@@ -332,9 +332,15 @@ RaucHashIndex *r_hash_index_open(const gchar *label, int data_fd, const gchar *h
+ 
+ 	/* load or calculate chunk hashes */
+ 	if (hashes_filename && g_file_test(hashes_filename, G_FILE_TEST_IS_REGULAR)) {
+-		g_autoptr(GMappedFile) mapped_file = g_mapped_file_new(hashes_filename, FALSE, &ierror);
++		g_autoptr(GMappedFile) mapped_file = NULL;
+ 		gsize mapped_size;
+ 
++		if (!read_index_file(hashes_filename, -1, &ierror)) {
++			g_propagate_error(error, ierror);
++			return NULL;
++		}
++
++		mapped_file = g_mapped_file_new(hashes_filename, FALSE, &ierror);
+ 		if (!mapped_file) {
+ 			g_propagate_error(error, ierror);
+ 			return NULL;
+diff --git a/test/hash_index.c b/test/hash_index.c
+index e9a40c6..c6ed01a 100644
+--- a/test/hash_index.c
++++ b/test/hash_index.c
+@@ -303,6 +303,63 @@ static void test_invalid_size(Fixture *fixture, gconstpointer user_data)
+ 	g_assert_null(index);
+ }
+ 
++/* Tests loading a previously exported hash index from a file, including the
++ * error reported for an index file which cannot be read */
++static void test_load_exported(Fixture *fixture, gconstpointer user_data)
++{
++	g_autoptr(GError) error = NULL;
++	g_autoptr(RaucHashIndex) index = NULL;
++	g_autoptr(RaucHashIndex) loaded = NULL;
++	g_autofree RaucHashIndexChunk *chunk = g_new0(RaucHashIndexChunk, 1);
++	g_autofree gchar *hashes_filename = NULL;
++	g_autofree guint8 *hash = NULL;
++	gboolean res = FALSE;
++	int datafd = -1;
++	guint32 tmp_u32 = 0;
++
++	datafd = g_open("test/dummy.verity", O_RDONLY|O_CLOEXEC, 0);
++	g_assert_cmpint(datafd, >, 0);
++
++	index = r_hash_index_open("test", datafd, NULL, &error);
++	g_assert_no_error(error);
++	g_assert_nonnull(index);
++
++	hashes_filename = g_build_filename(fixture->tmpdir, "hashes", NULL);
++	res = r_hash_index_export(index, hashes_filename, &error);
++	g_assert_no_error(error);
++	g_assert_true(res);
++
++	loaded = r_hash_index_open("loaded", datafd, hashes_filename, &error);
++	g_assert_no_error(error);
++	g_assert_nonnull(loaded);
++	g_assert_true(g_close(datafd, NULL));
++
++	g_assert_cmpuint(loaded->count, ==, index->count);
++	g_assert_true(g_bytes_equal(loaded->hashes, index->hashes));
++
++	hash = r_hex_decode("9573e6bd3320b3c85ef09743583ed1af87aa479bff046b32762f935b8ffd5ee8", 32);
++	res = r_hash_index_get_chunk(loaded, hash, chunk, &error);
++	g_assert_no_error(error);
++	g_assert_true(res);
++	memcpy(&tmp_u32, chunk->data, sizeof(tmp_u32));
++	g_assert_cmphex(4, ==, GUINT32_FROM_BE(tmp_u32));
++	g_clear_pointer(&loaded, r_hash_index_free);
++
++	/* a hash index which cannot be read must be reported as an error */
++	datafd = g_open("test/dummy.verity", O_RDONLY|O_CLOEXEC, 0);
++	g_assert_cmpint(datafd, >, 0);
++	g_assert_cmpint(g_chmod(hashes_filename, 0), ==, 0);
++	if (g_access(hashes_filename, R_OK) != 0) {
++		loaded = r_hash_index_open("unreadable", datafd, hashes_filename, &error);
++		g_assert_error(error, G_FILE_ERROR, G_FILE_ERROR_ACCES);
++		g_assert_null(loaded);
++		g_clear_error(&error);
++	} else {
++		g_test_message("skipping unreadable index check (running with CAP_DAC_OVERRIDE)");
++	}
++	g_assert_true(g_close(datafd, NULL));
++}
++
+ /* Tests that the index from the bundle is copied to the slot data directory
+  * and no longer depends on the bundle after opening */
+ static void test_open_image(Fixture *fixture, gconstpointer user_data)
+@@ -394,6 +451,7 @@ int main(int argc, char *argv[])
+ 	g_test_add("/hash_index/basic", Fixture, NULL, fixture_set_up, test_basic, fixture_tear_down);
+ 	g_test_add("/hash_index/ranges", Fixture, NULL, fixture_set_up, test_ranges, fixture_tear_down);
+ 	g_test_add("/hash_index/invalid-size", Fixture, NULL, fixture_set_up, test_invalid_size, fixture_tear_down);
++	g_test_add("/hash_index/load-exported", Fixture, NULL, fixture_set_up, test_load_exported, fixture_tear_down);
+ 	g_test_add("/hash_index/open-image", Fixture, NULL, fixture_set_up, test_open_image, fixture_tear_down);
+ 
+ 	return g_test_run();

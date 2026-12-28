@@ -1,0 +1,13 @@
+{
+  "lid": "Lid",
+  "outer": {
+    "display": "Sharp LS013B7DH05",
+    "width": 144,
+    "height": 168,
+    "width_mm": 20.88,
+    "height_mm": 24.36,
+    "kind": "memory-lcd",
+    "color": "mono",
+    "drm_driver": "sharp_memory_display"
+  }
+}

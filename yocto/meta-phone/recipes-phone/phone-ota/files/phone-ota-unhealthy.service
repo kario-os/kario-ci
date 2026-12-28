@@ -1,0 +1,10 @@
+[Unit]
+Description=Restart into the next try of a system slot on trial that failed its health check
+# Started by phone-ota-good.service's OnFailure=, after the system is up.
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/phone/ota-unhealthy

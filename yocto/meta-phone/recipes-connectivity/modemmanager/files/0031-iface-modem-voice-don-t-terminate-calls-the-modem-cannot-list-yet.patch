@@ -1,0 +1,110 @@
+From: The Kario authors
+Subject: [PATCH] iface-modem-voice: don't terminate calls the modem cannot list yet
+
+A full call list report terminates every known call it doesn't list
+(report_all_calls_foreach), including a call created but not started
+yet, of which the modem knows nothing, and a call being started that the
+modem has not listed yet. A call may be placed while others are ongoing
+or being hung up, and a report about those may come in between: on a QMI
+modem, the All Call Status indication saying that the call being hung up
+is disconnecting or has ended, when a number is dialed right after the
+hangup. The call not started yet is then terminated and cannot be
+started any more; the call being started is terminated while the QMI
+Dial Call request goes on (call_start in mm-call-qmi.c doesn't use the
+start cancellable), so the modem dials a call with no call object left
+to follow or hang it up.
+
+Leave the calls not started yet out of the call reports, as the
+terminated ones, and don't terminate a call being started that the modem
+has never reported (it has no index yet) for not being in the list: the
+modem lists it once it has processed the request, or the start fails and
+terminates it. A modem listing the new call as ended before it answers
+the request has it terminated by the next list without it, or by its
+hangup. A call being started that the modem has listed before is
+terminated as before once it is no longer listed.
+
+Upstream-Status: Pending
+---
+ src/mm-base-call.c         |  6 ++++++
+ src/mm-base-call.h         |  1 +
+ src/mm-iface-modem-voice.c | 22 ++++++++++++++++++----
+ 3 files changed, 25 insertions(+), 4 deletions(-)
+
+diff --git a/src/mm-base-call.c b/src/mm-base-call.c
+--- a/src/mm-base-call.c
++++ b/src/mm-base-call.c
+@@ -942,6 +942,12 @@ mm_base_call_set_multiparty (MMBaseCall *self,
+     return mm_gdbus_call_set_multiparty (MM_GDBUS_CALL (self), multiparty);
+ }
+ 
++gboolean
++mm_base_call_get_starting (MMBaseCall *self)
++{
++    return !!self->priv->start_cancellable;
++}
++
+ /*****************************************************************************/
+ /* Current call index, only applicable while the call is ongoing
+  * See 3GPP TS 22.030 [27], subclause 6.5.5.1.
+diff --git a/src/mm-base-call.h b/src/mm-base-call.h
+--- a/src/mm-base-call.h
++++ b/src/mm-base-call.h
+@@ -116,6 +116,7 @@ MMCallDirection  mm_base_call_get_direction  (MMBaseCall *self);
+ MMCallState      mm_base_call_get_state      (MMBaseCall *self);
+ guint            mm_base_call_get_index      (MMBaseCall *self);
+ gboolean         mm_base_call_get_multiparty (MMBaseCall *self);
++gboolean         mm_base_call_get_starting   (MMBaseCall *self);
+ 
+ void             mm_base_call_set_number     (MMBaseCall  *self,
+                                               const gchar *number);
+diff --git a/src/mm-iface-modem-voice.c b/src/mm-iface-modem-voice.c
+--- a/src/mm-iface-modem-voice.c
++++ b/src/mm-iface-modem-voice.c
+@@ -337,12 +337,16 @@ static void
+ report_call_foreach (MMBaseCall               *call,
+                      ReportCallForeachContext *ctx)
+ {
++    MMCallState state;
++
+     /* Do nothing if already matched */
+     if (!ctx->call_info)
+         return;
+ 
+-    /* fully ignore already terminated calls */
+-    if (mm_base_call_get_state (call) == MM_CALL_STATE_TERMINATED)
++    /* fully ignore already terminated calls, and the ones not started yet,
++     * which the modem knows nothing about */
++    state = mm_base_call_get_state (call);
++    if (state == MM_CALL_STATE_TERMINATED || state == MM_CALL_STATE_UNKNOWN)
+         return;
+ 
+     /* Reset call info in context if the call info matches an existing call */
+@@ -449,9 +453,10 @@ report_all_calls_foreach (MMBaseCall                   *call,
+     MMCallState state;
+     GList *l;
+ 
+-    /* fully ignore already terminated calls */
++    /* fully ignore already terminated calls, and the ones not started yet,
++     * which the modem knows nothing about */
+     state = mm_base_call_get_state (call);
+-    if (state == MM_CALL_STATE_TERMINATED)
++    if (state == MM_CALL_STATE_TERMINATED || state == MM_CALL_STATE_UNKNOWN)
+         return;
+ 
+     /* Iterate over the call info list */
+@@ -465,6 +470,15 @@ report_all_calls_foreach (MMBaseCall                   *call,
+         }
+     }
+ 
++    /* not found in list, but being started and never reported yet: the modem
++     * may list it only once it has processed the request, and the start
++     * result updates the call state otherwise */
++    if (!mm_base_call_get_index (call) && mm_base_call_get_starting (call)) {
++        mm_obj_dbg (ctx->self, "call '%s' being started not found in list yet",
++                    mm_base_call_get_path (call));
++        return;
++    }
++
+     /* not found in list! this call is now terminated */
+     mm_obj_dbg (ctx->self, "call '%s' with direction %s, state %s, number '%s', index %u"
+                 " not found in list, terminating",

@@ -1,0 +1,75 @@
+[Unit]
+Description=Phone messages service (SMS store, conversations, block list, emergency alerts)
+# Not after phone-telephonyd, which waits for the modem (on the 6T 23 s
+# at boot): the conversations are its own, and it connects to telephonyd
+# whenever that comes, every 0.5 s (39-oneplus-6t.md §16.13).
+After=systemd-tmpfiles-setup.service phone-factory-gate.service
+# Its socket is systemd's (phone-smsd.socket): /run/phone is root's, and
+# phone-smsd is not (docs/17 §5.8). Started at boot all the same, for the
+# messages telephonyd holds.
+Requires=phone-smsd.socket
+After=phone-smsd.socket
+# Not in factory mode: no user data path (docs/31 §13).
+ConditionPathExists=!/run/phone/factory/on
+# Never given up for good: the Shell on the screen wants it
+# (phone-display.service).
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# It takes each message from phone-telephonyd and acknowledges it once
+# stored; until then telephonyd keeps it (32-messaging.md).
+ExecStart=/usr/bin/phone-smsd --run-dir /run/phone --state-dir /var/lib/phone
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=always
+RestartSec=1
+# It pets the watchdog only where its requests and telephonyd's messages
+# pass (sdwatch.Watch): held up there for a minute (a synced write that
+# does not end), it is aborted (SIGABRT, the stacks go to the journal)
+# and started again (docs/17 §5.6).
+WatchdogSec=60s
+NotifyAccess=main
+TimeoutAbortSec=10s
+# A user of its own (phone-fw's recipe): its directory is its own (systemd
+# hands it over before the start, and the boot's tmpfiles.d what an older
+# image left in it as root), and telephonyd's socket is its group's,
+# phone-telephonyd (docs/17 §5.8).
+User=phone-smsd
+SupplementaryGroups=phone-telephonyd
+# Messages only pass between the two sockets and its own state: no network,
+# no devices. It writes its own directory alone (made before each start: a
+# ReadWritePaths= path missing fails it), its socket being systemd's; the
+# device key (keystore/) and the factory identity (factory/) are not there
+# at all (docs/17 §5.7), nor the simulated SIM card's directory, which its
+# group lets in (phone-tmpfiles.conf).
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+StateDirectory=phone/smsd
+StateDirectoryMode=0700
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory -/var/lib/phone/sim-card
+# Root with a capability could unmount those paths or read them through
+# another process's root (/proc/1/root), and root writing the kernel's
+# tunables (core_pattern) runs what it likes outside: it keeps none, and
+# they are read-only.
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+SystemCallArchitectures=native
+LockPersonality=yes
+# IP and netlink for MMS: its HTTP client, the simulated MMSC on a loopback
+# port, the MMS bearer's interface (32-messaging.md §11).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# No namespaces, and a service's system calls: any other fails with EPERM.
+RestrictNamespaces=yes
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,93 @@
+{
+  "about": "The words agreed for the system's apps (docs/22-developer-api.md §9.1). scripts/i18n-check.py fails a catalog under shell/ or apps/ that translates a message of terms otherwise, or that uses a word of avoid (en: in the English messages). short lists the short forms agreed where the whole wording does not fit a soft key, a title, a menu's entry, a list row or a dialog's title; phone-paint's tests measure the fit on the bar phones. A short form of a system dialog's title keeps the word for System: the Shell marks an app's title holding it as the app's (reservedTitle), so without it an app could copy the dialog.",
+  "terms": {
+    "Add": {"es": "Agregar"},
+    "Allow": {"zh-Hans": "允许", "zh-Hant": "允許", "es": "Permitir"},
+    "Back up": {"zh-Hans": "备份", "zh-Hant": "備份", "es": "Crear copia"},
+    "Call": {"zh-Hans": "拨打", "zh-Hant": "撥打", "es": "Llamar"},
+    "Cancel": {"zh-Hans": "取消", "zh-Hant": "取消", "es": "Cancelar"},
+    "Change": {"zh-Hans": "更改", "zh-Hant": "變更", "es": "Cambiar"},
+    "Copy": {"zh-Hans": "复制", "zh-Hant": "複製", "es": "Copiar"},
+    "Delete": {"zh-Hans": "删除", "zh-Hant": "刪除", "es": "Eliminar"},
+    "Deny": {"zh-Hans": "拒绝", "zh-Hant": "拒絕", "es": "Denegar"},
+    "Details": {"zh-Hans": "详情", "zh-Hant": "詳細資料", "es": "Detalles"},
+    "Edit": {"zh-Hans": "编辑", "zh-Hant": "編輯", "es": "Editar"},
+    "Erase all": {"zh-Hans": "清除全部数据", "zh-Hant": "清除全部資料", "es": "Borrar todo"},
+    "Open": {"zh-Hans": "打开", "zh-Hant": "開啟", "es": "Abrir"},
+    "Pause": {"zh-Hans": "暂停", "zh-Hant": "暫停", "es": "Pausar"},
+    "Play": {"zh-Hans": "播放", "zh-Hant": "播放", "es": "Reproducir"},
+    "Refresh": {"zh-Hans": "刷新", "zh-Hant": "重新整理", "es": "Actualizar"},
+    "Remove": {"zh-Hans": "移除", "zh-Hant": "移除", "es": "Quitar"},
+    "Rename": {"zh-Hans": "重命名", "zh-Hant": "重新命名", "es": "Renombrar"},
+    "Save": {"zh-Hans": "保存", "zh-Hant": "儲存", "es": "Guardar"},
+    "Search": {"zh-Hans": "搜索", "zh-Hant": "搜尋", "es": "Buscar"},
+    "Send": {"zh-Hans": "发送", "zh-Hant": "傳送", "es": "Enviar"},
+    "Settings": {"zh-Hans": "设置", "zh-Hant": "設定", "es": "Configuración"},
+    "Share": {"zh-Hans": "分享", "zh-Hant": "分享", "es": "Compartir"},
+    "Stop": {"zh-Hans": "停止", "zh-Hant": "停止", "es": "Detener"},
+    "Turn off": {"zh-Hans": "关闭", "zh-Hant": "關閉", "es": "Desactivar"},
+    "Turn on": {"zh-Hans": "打开", "zh-Hant": "開啟", "es": "Activar"},
+    "Undo": {"zh-Hans": "撤销", "zh-Hant": "復原", "es": "Deshacer"}
+  },
+  "avoid": {
+    "en": {"App Store": "App store", "Gallery": "Pictures", "Mini program": "Mini-program", "Mini programs": "Mini-programs"},
+    "zh-Hant": {
+      "內存": "記憶體", "創建": "建立", "加載": "載入", "卸載": "解除安裝", "導入": "匯入", "導出": "匯出", "優化": "最佳化",
+      "屏幕": "螢幕", "打印": "列印", "搜索": "搜尋", "文件夾": "資料夾", "服務器": "伺服器", "激活": "啟用", "用戶": "使用者",
+      "相冊": "相簿", "短信": "簡訊", "硬件": "硬體", "緩存": "快取", "網絡": "網路", "聯繫人": "聯絡人", "視圖": "檢視",
+      "視頻": "影片", "設置": "設定", "調試": "偵錯", "賬戶": "帳戶", "賬號": "帳號", "軟件": "軟體", "運營商": "電信業者",
+      "鏈接": "連結", "音頻": "音訊", "默認": "預設"
+    },
+    "es": {"Ajustes ›": "Configuración ›", "Añadir": "Agregar", "Cambiar el nombre": "Renombrar", "Galería": "Imágenes"}
+  },
+  "short": {
+    "en": {
+      "15 more minutes": "15 min more",
+      "e-mail address": "e-mail",
+      "web address": "link",
+      "Undo this import": "Undo import",
+      "Left parenthesis": "Left paren",
+      "Right parenthesis": "Right paren",
+      "Remove from the calendar": "Remove event",
+      "Update the event": "Update event",
+      "Edit this occurrence": "Edit this one",
+      "Cancel renewal": "Stop renewing",
+      "Resume renewal": "Renew again",
+      "contacts of the same person": "existing contacts",
+      "app-specific password": "app password",
+      "after the screen goes off": "after screen off"
+    },
+    "zh-Hans": {
+      "结束这次停用时间": "结束停用"
+    },
+    "zh-Hant": {
+      "電子郵件地址": "電子郵件",
+      "結束這次停用時間": "結束停用"
+    },
+    "es": {
+      "minutos": "min",
+      "correo electrónico": "correo",
+      "dirección web": "enlace",
+      "punto de acceso": "hotspot",
+      "Deshacer esta importación": "Deshacer",
+      "Agregar una dirección": "Agregar",
+      "Paréntesis izquierdo": "Abre (",
+      "Paréntesis derecho": "Cierra )",
+      "Quitar del calendario": "Quitar evento",
+      "Actualizar el evento": "Actualizar",
+      "Editar solo esta vez": "Editar solo esta",
+      "Cancelar renovación": "No renovar",
+      "Reanudar renovación": "Reanudar",
+      "Verificación de seguridad del sistema": "Seguridad del sistema",
+      "Actualizaciones automáticas del sistema": "Actualizaciones automáticas",
+      "Acceso directo de accesibilidad": "Acceso directo",
+      "Restablecer valores predeterminados": "Restablecer valores",
+      "Frecuencia de actualización": "Tasa de refresco",
+      "Transiciones de página": "Transiciones",
+      "números que no están en Contactos": "números desconocidos",
+      "la página de la cuenta": "la web de la cuenta",
+      "una computadora de confianza": "PC de confianza",
+      "la cuenta de la madre o el padre": "cuenta de madre o padre"
+    }
+  }
+}

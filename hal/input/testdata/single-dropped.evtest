@@ -1,0 +1,23 @@
+# A panel of one contact (ABS_X, ABS_Y, BTN_TOUCH; x, y 0..4095) as evtest
+# prints its events: a drag during which the reader fell behind and the kernel
+# dropped events (SYN_DROPPED), which cancels the touch at the report after
+# it; the finger is not followed again until it lifts, and a new touch is.
+# Written after what the kernel passes on, not captured.
+Event: time 77.500000, type 1 (EV_KEY), code 330 (BTN_TOUCH), value 1
+Event: time 77.500000, type 3 (EV_ABS), code 0 (ABS_X), value 2000
+Event: time 77.500000, type 3 (EV_ABS), code 1 (ABS_Y), value 3000
+Event: time 77.500000, -------------- SYN_REPORT ------------
+Event: time 77.512500, type 3 (EV_ABS), code 1 (ABS_Y), value 2900
+Event: time 77.512500, -------------- SYN_REPORT ------------
+Event: time 77.537500, >>>>>>>>>>>>>> SYN_DROPPED <<<<<<<<<<<<
+Event: time 77.550000, type 3 (EV_ABS), code 1 (ABS_Y), value 2500
+Event: time 77.550000, -------------- SYN_REPORT ------------
+Event: time 77.562500, type 3 (EV_ABS), code 1 (ABS_Y), value 2400
+Event: time 77.562500, -------------- SYN_REPORT ------------
+Event: time 77.575000, type 1 (EV_KEY), code 330 (BTN_TOUCH), value 0
+Event: time 77.575000, -------------- SYN_REPORT ------------
+Event: time 77.700000, type 1 (EV_KEY), code 330 (BTN_TOUCH), value 1
+Event: time 77.700000, type 3 (EV_ABS), code 0 (ABS_X), value 1000
+Event: time 77.700000, -------------- SYN_REPORT ------------
+Event: time 77.750000, type 1 (EV_KEY), code 330 (BTN_TOUCH), value 0
+Event: time 77.750000, -------------- SYN_REPORT ------------

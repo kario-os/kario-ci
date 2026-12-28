@@ -1,0 +1,73 @@
+[Unit]
+# Socket-activated (phone-mediad.socket): started when the shell first connects.
+Requires=phone-mediad.socket
+After=phone-mediad.socket
+Description=Phone media service (camera, call media, scanner, video playback)
+# Never given up for good: the Shell on the screen wants it
+# (phone-display.service).
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# The libcamera camera's helper, where the image has one (the 6T's), is
+# run by phone-camerad.socket's instances, as root for the helper's own
+# user, the video group and its namespaces; mediad asks there for each.
+ExecStart=/usr/bin/phone-mediad --run-dir /run/phone --camera-socket /run/phone/camerad.sock
+# A user of its own (docs/17 §5.8): the V4L2 cameras (the emulator's
+# vivid) by the video group, as udmabuf, which it exports video frames
+# through (60-phone-mediad.rules).
+User=phone-mediad
+SupplementaryGroups=video
+# ffprobe and ffmpeg are started by phone-decoders.socket's instances, as
+# root starts them, as the decoders' own user without groups: no camera,
+# no udmabuf, no signal to mediad (media/decoder). The socket lets this
+# group in.
+SupplementaryGroups=phone-decoders
+# Its frames socket (/run/phone is root's): phone-tmpfiles.conf links
+# /run/phone/mediad-frames.sock to it.
+RuntimeDirectory=phone/mediad
+RuntimeDirectoryPreserve=yes
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+Restart=on-failure
+RestartSec=1
+# It pets the watchdog only where its requests pass (sdwatch.Watch): held
+# up there for a minute, it is aborted (SIGABRT, the stacks go to the
+# journal) and started again (docs/17 §5.6).
+WatchdogSec=60s
+NotifyAccess=main
+TimeoutAbortSec=10s
+# Nothing writable but its runtime directory, and the device key
+# (keystore/) and the factory identity (factory/) not there at all
+# (docs/17 §5.7).
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+NoNewPrivileges=yes
+# No capability to keep, and the kernel's tunables and helpers
+# (core_pattern, modprobe), which run what is written there outside,
+# read-only all the same (/proc/sys; all of /sys, which systemd mounts
+# anew for its network namespace). Of the devices, the V4L2 nodes
+# (video4linux's major, 81: by number, so that a camera the driver makes
+# after the start is let in too) and udmabuf (docs/17 §5.8).
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+DevicePolicy=closed
+DeviceAllow=char-81 rw
+DeviceAllow=/dev/udmabuf rw
+# It talks to none but the Shell and the camera's helper, over AF_UNIX
+# sockets that have a path: no network, no socket of another family. No
+# namespaces, and a service's system calls, with phone-sandbox's
+# (seccomp, Landlock), which ffprobe and ffmpeg run under: refused
+# seccomp(2), it would start neither, refused Landlock's calls, start them
+# without. systemd 259's @system-service has them (in @default), 255's had
+# not. Any other fails with EPERM.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @sandbox
+SystemCallErrorNumber=EPERM

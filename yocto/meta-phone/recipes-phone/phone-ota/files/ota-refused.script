@@ -1,0 +1,23 @@
+# The update test's bundles that must not install (ota-test refused): 设置 ›
+# 系统更新 offers one (damaged, for another device), the install fails and
+# the page says why; the slot running stays the next to start.
+
+== 系统更新：损坏的、给别的设备的更新包装不上，设置里说明原因，下次启动的还是现在的系统
+type /
+type 设置
+key enter
+at root 30000
+type /
+type 设置 · 系统更新
+key enter
+key enter
+wait 正在运行 30000
+type c
+wait 可安装 60000
+type /
+type 可安装
+key enter
+wait 安装这个系统更新 10000
+key enter
+wait 没有更新： 120000
+gone 下次启动 2000

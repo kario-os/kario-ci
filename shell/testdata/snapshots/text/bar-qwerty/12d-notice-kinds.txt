@@ -1,0 +1,24 @@
+ 00:00                       4G ▂▄▆ 82%
+ 各种图
+▌ flowchart
+▌ 步骤和其间的选择
+  sequenceDiagram
+  谁按顺序给谁发了什么
+  stateDiagram-v2
+  一样东西经过的各种状态
+  classDiagram
+  类型、字段和它们之间的关系
+  erDiagram
+  记录，以及记录之间的数量关系
+  gitGraph
+  分支上的版本，以及在哪里合并
+  pie
+  整体中的各个部分，画成条形
+  mindmap
+  从一个想法分出来的想法
+  timeline
+  按发生顺序排列的事件
+
+
+
+ Tab选项         ⏎打开

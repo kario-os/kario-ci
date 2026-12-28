@@ -1,0 +1,278 @@
+# Speed as the user feels it (docs/37-motion.md §9): every core app opened
+# cold from the main menu and pressed once, then opened again warm (still
+# running), then a heavy user's lists (tools/perf/seed.py) scrolled and
+# searched: Contacts with thousands of entries, Phone's smart dialling over
+# them, Messages' conversations and its longest one, the Gallery's grid of
+# hundreds of photos, Settings' pages. Played by tools/perf/apps.sh into
+# phone-paint (tools/perf/host.sh --play). Each part is a scene, so its
+# keys are told apart (PHONE_PAINT_INPUTS' scene; tools/perf/apps.py): a
+# cold start is the renderer's, from the app's process started to its
+# first page on the panel; <app>-key is the first key after that page;
+# warm-<app> ends with the OK on the tile of the app still running.
+
+wait sys.idle 90000
+sleep 3000
+
+key enter
+wait sys.menu
+open dialer
+wait com.phone.dialer/ 20000
+scene dialer-key
+key down
+scene -
+key f4
+wait sys.idle
+
+key enter
+wait sys.menu
+open messages
+wait com.phone.messages/ 20000
+scene messages-key
+key down
+scene -
+key f4
+wait sys.idle
+
+key enter
+wait sys.menu
+open contacts
+wait com.phone.contacts/ 20000
+scene contacts-key
+key down
+scene -
+key f4
+wait sys.idle
+
+key enter
+wait sys.menu
+open settings
+wait com.phone.settings/ 20000
+scene settings-key
+key down
+scene -
+key f4
+wait sys.idle
+
+key enter
+wait sys.menu
+open gallery
+wait com.phone.gallery/ 20000
+scene gallery-key
+key down
+scene -
+key f4
+wait sys.idle
+
+key enter
+wait sys.menu
+open music
+wait com.phone.music/ 20000
+scene music-key
+key down
+scene -
+key f4
+wait sys.idle
+
+key enter
+wait sys.menu
+open folder-tools
+wait sys.folder:tools
+open clock
+wait com.phone.clock/ 20000
+scene clock-key
+key down
+scene -
+key f4
+wait sys.idle
+
+key enter
+wait sys.menu
+open folder-tools
+wait sys.folder:tools
+open calendar
+wait com.phone.calendar/ 20000
+scene calendar-key
+key down
+scene -
+key f4
+wait sys.idle
+
+key enter
+wait sys.menu
+open folder-tools
+wait sys.folder:tools
+open calc
+wait com.phone.calc/ 20000
+scene calc-key
+key down
+scene -
+key f4
+wait sys.idle
+
+key enter
+wait sys.menu
+open folder-tools
+wait sys.folder:tools
+open weather
+wait com.phone.weather/ 20000
+scene weather-key
+key down
+scene -
+key f4
+wait sys.idle
+
+key enter
+wait sys.menu
+open store
+wait com.phone.store/ 20000
+scene store-key
+key down
+scene -
+key f4
+wait sys.idle
+
+# Warm: the same apps again, their pages kept by the system.
+key enter
+wait sys.menu
+scene warm-dialer
+open dialer
+wait com.phone.dialer/
+scene -
+key f4
+wait sys.idle
+key enter
+wait sys.menu
+scene warm-messages
+open messages
+wait com.phone.messages/
+scene -
+key f4
+wait sys.idle
+key enter
+wait sys.menu
+scene warm-contacts
+open contacts
+wait com.phone.contacts/
+scene -
+key f4
+wait sys.idle
+key enter
+wait sys.menu
+scene warm-settings
+open settings
+wait com.phone.settings/
+scene -
+key f4
+wait sys.idle
+key enter
+wait sys.menu
+scene warm-gallery
+open gallery
+wait com.phone.gallery/
+scene -
+key f4
+wait sys.idle
+
+# Contacts: the list scrolled with the keys, searched by the 9-key digits
+# of a pinyin (94: zh), the digits erased, a contact opened.
+key enter
+wait sys.menu
+open contacts
+wait com.phone.contacts/list 20000
+scene contacts-scroll
+key down 20
+key up 20
+scene contacts-search
+type 94
+key backspace 2
+scene contacts-open
+key down 2
+key enter
+wait com.phone.contacts/view
+scene -
+key esc
+wait com.phone.contacts/list
+key f4
+wait sys.idle
+
+# Phone: smart dialling over the contacts, digit by digit (every number
+# starts with 1), then a pinyin (9426: zhang).
+key enter
+wait sys.menu
+open dialer
+wait com.phone.dialer/main 20000
+scene dialer-type
+type 138
+key backspace 3
+type 9426
+key backspace 4
+scene -
+key f4
+wait sys.idle
+
+# Messages: the conversation list, then the newest conversation (the long
+# one) opened and scrolled up, from the list's first row (the opens above
+# left the focus a row down).
+key enter
+wait sys.menu
+open messages
+wait com.phone.messages/list 20000
+key first
+scene messages-list
+key down 10
+key up 10
+scene messages-thread-open
+key enter
+wait com.phone.messages/thread 20000
+scene messages-thread-scroll
+key up 20
+scene -
+key esc
+wait com.phone.messages/list
+key f4
+wait sys.idle
+
+# Gallery: the grid of photos scrolled down and back, a photo opened.
+key enter
+wait sys.menu
+open gallery
+wait com.phone.gallery/list 20000
+scene gallery-scroll
+key down 15
+key up 15
+scene gallery-photo
+key enter
+key right 2
+key esc
+scene -
+key f4
+wait sys.idle
+
+# Settings: its pages in and out, from its first row (the opens above
+# left the focus a row down).
+key enter
+wait sys.menu
+open settings
+wait com.phone.settings/root 20000
+key first
+scene settings-pages
+key enter
+wait com.phone.settings/g.device
+key enter
+wait com.phone.settings/about
+key down 5
+key esc
+wait com.phone.settings/g.device
+key esc
+wait com.phone.settings/root
+key down 4
+key enter
+key esc
+wait com.phone.settings/root
+key down 4
+key enter
+key esc
+wait com.phone.settings/root
+scene -
+key f4
+wait sys.idle

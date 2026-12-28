@@ -1,0 +1,19 @@
+[Unit]
+Description=Phone HAL host: its own binderfs instance
+# Every binderfs mount is a binder of its own: the HAL host's services and
+# clients see no other binder, others do not see this one. Mounted apart
+# from the servicemanager so that its restart keeps the device clients have
+# open. Under /dev, not /run: phone-sandbox gives a helper (the camera's
+# with its hal backend) devices only there, and an empty /run (docs/17
+# §5.8). Not ordered after tmpfiles (local-fs.target), the mount makes the
+# directory itself.
+DefaultDependencies=no
+Conflicts=umount.target
+Before=umount.target
+
+[Mount]
+What=binder
+Where=/dev/binderfs
+Type=binder
+# The binder devices are character devices on this mount: no nodev.
+Options=nosuid,noexec

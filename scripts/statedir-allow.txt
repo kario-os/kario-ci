@@ -1,0 +1,19 @@
+# What the code keeps at the state directory's top in no directory
+# datacrypt/classes.txt lists (scripts/statedir-check.py), by its kind:
+# dir, a directory the list does not have yet (docs/43-phone-partitions.md
+# section 11.3's table gives its class); file, a file at the top still to go
+# into a listed directory (no new entry of this kind); moved and the
+# directory, a file the code moved there, named at the top only where it
+# was until every phone has moved it.
+factory              dir
+statecut             dir
+crashes.json         moved shell
+paint-spots          moved shell
+power.jsonl          moved shell
+push-heartbeat.json  moved pushd
+push-identity.json   moved pushd
+push-revoke.json     moved pushd
+pushgw-state.json    moved pushgw
+renderer             moved shell
+settings.json        moved shell
+sms-diag.txt         moved smsd

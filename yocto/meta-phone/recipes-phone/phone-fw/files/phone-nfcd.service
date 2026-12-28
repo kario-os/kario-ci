@@ -1,0 +1,83 @@
+[Unit]
+Description=Phone NFC service (the NFC controller, the cards, which card a reader sees)
+# Never given up for good: a few quick crashes on a tag left the phone
+# without NFC, its payments and transit cards too, until a restart.
+StartLimitIntervalSec=0
+# Its socket is systemd's (phone-nfcd.socket): /run/phone is root's, and
+# phone-nfcd is not (docs/17 §5.8). Neither wanted nor required: phone-sku
+# enables the socket only where the board names a controller; on a board
+# without one nfcd exits at once, and a socket nobody answers would tell
+# the Shell the phone has NFC. Where the controller is the kernel's NFC
+# subsystem (the 6T), phone-sku enables phone-nfcnetlink.socket too, which
+# it reaches the subsystem through.
+After=phone-nfcd.socket phone-nfcnetlink.socket
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# The controller is the board's (sku.json "nfc"): simulated on the emulator,
+# none (the service exits) on boards without NFC (30-nfc.md).
+ExecStart=/usr/bin/phone-nfcd --run-dir /run/phone --state-dir /var/lib/phone
+# The kernel's OOM killer takes every app before it, the Shell and
+# telephonyd after it; not lower, so one holding hundreds of MB more
+# than the app in front is still ended and restarted (docs/17 §5.6).
+OOMScoreAdjust=-200
+# A controller that fails at once is tried less and less often, a minute
+# apart at most, as iwd and bluetoothd are.
+Restart=on-failure
+RestartSec=1
+RestartSteps=5
+RestartMaxDelaySec=60
+# It pets the watchdog only where its requests and the controller's events
+# pass (sdwatch.Watch): held up there for a minute (a controller that does
+# not answer), it is aborted (SIGABRT, the stacks go to the journal) and
+# started again (docs/17 §5.6).
+WatchdogSec=60s
+NotifyAccess=main
+TimeoutAbortSec=10s
+# Card UIDs and the user's choices only: no network, on every board. The
+# kernel's NFC subsystem (nfc = "netlink", the 6T), which exists only in
+# the initial network namespace, it reaches through phone-nfcnetlink's
+# socket, which hands it a target's raw socket ready-made (docs/17 §5.8).
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+# A user of its own (phone-fw's recipe): its directory is its own (systemd
+# hands it over before the start, and the boot's tmpfiles.d what an older
+# image left in it as root); a raw NCI controller's node and its wake-up
+# attribute are its group's (60-phone-nfcd.rules); telephonyd's socket,
+# which apps reach the SIM through (SIM1), is its group's,
+# phone-telephonyd (docs/17 §5.8).
+User=phone-nfcd
+SupplementaryGroups=phone-telephonyd
+# It writes its own directory alone (made before each start: a
+# ReadWritePaths= path missing fails it), its socket being systemd's, and
+# the simulated SIM card's, telephonyd's group's, which the boot's
+# tmpfiles.d makes (phone-tmpfiles.conf; skipped where it is missing); the
+# device key (keystore/) and the factory identity (factory/) are not there
+# at all (docs/17 §5.7).
+ProtectSystem=strict
+ProtectHome=yes
+StateDirectory=phone/nfc
+StateDirectoryMode=0700
+ReadWritePaths=-/var/lib/phone/sim-card
+InaccessiblePaths=/var/lib/phone/keystore /var/lib/phone/factory
+# No capability: the simulated controller and a raw NCI node (its group's)
+# ask for none; the kernel's NFC subsystem asks CAP_NET_ADMIN of its
+# commands, which phone-nfcnetlink holds and sends them with, not
+# phone-nfcd. It makes a raw NCI controller a wake-up source under
+# /sys/devices, so not ProtectKernelTunables=; the kernel's tunables and
+# helpers (core_pattern, modprobe, uevent_helper), which run what is
+# written there outside, are read-only all the same.
+CapabilityBoundingSet=
+ReadOnlyPaths=/proc/sys /sys/kernel
+PrivateTmp=yes
+NoNewPrivileges=yes
+SystemCallArchitectures=native
+LockPersonality=yes
+# No namespaces, and a service's system calls: any other fails with EPERM.
+RestrictNamespaces=yes
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,90 @@
+From: The Kario authors
+Subject: [PATCH] broadband-modem: enable voice events of a locked or failed modem
+
+A modem whose initialization stops in the locked state (a SIM asking for
+its PIN) or the failed one (no SIM) keeps its Voice interface so that it
+can place emergency calls, but the interface's unsolicited events are
+set up and enabled only by the enabling sequence
+(ENABLING_STEP_IFACE_VOICE, mm_iface_modem_voice_enable), which never
+runs in those states. On QMI modems the calls' states come only from the
+All Call Status indications those events connect and register for
+(common_voice_setup_cleanup_unsolicited_events,
+common_voice_enable_disable_unsolicited_events; the call list is not
+polled, modem_voice_check_support), so such a call says dialing from its
+start until the phone hangs it up: the network ringing or answering it,
+or the other end or the network ending it, never reaches the call.
+
+Enable the Voice unsolicited events at the end of the limited
+initialization of a locked or failed modem. The QMI implementation skips
+what is already set up and enabled once the modem is enabled after its
+SIM is unlocked, and disabling the modem cleans them up as before.
+
+Upstream-Status: Pending
+---
+ src/mm-broadband-modem.c | 40 ++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 40 insertions(+)
+
+diff --git a/src/mm-broadband-modem.c b/src/mm-broadband-modem.c
+--- a/src/mm-broadband-modem.c
++++ b/src/mm-broadband-modem.c
+@@ -13312,6 +13312,7 @@ typedef enum {
+     INITIALIZE_STEP_FALLBACK_LIMITED,
+     INITIALIZE_STEP_IFACE_LOCATION,
+     INITIALIZE_STEP_IFACE_VOICE,
++    INITIALIZE_STEP_IFACE_VOICE_LIMITED,
+     INITIALIZE_STEP_IFACE_FIRMWARE,
+     INITIALIZE_STEP_IFACE_SIMPLE,
+     INITIALIZE_STEP_LAST,
+@@ -13493,6 +13494,28 @@ INTERFACE_INIT_READY_FN (iface_modem_sar,                  MM_IFACE_MODEM_SAR,
+ INTERFACE_INIT_READY_FN (iface_modem_cell_broadcast,       MM_IFACE_MODEM_CELL_BROADCAST,       FALSE)
+ 
+ static void
++iface_modem_voice_limited_enable_ready (MMBroadbandModem *self,
++                                        GAsyncResult     *result,
++                                        GTask            *task)
++{
++    InitializeContext *ctx;
++    GError            *error = NULL;
++
++    ctx = g_task_get_task_data (task);
++
++    if (!mm_iface_modem_voice_enable_finish (MM_IFACE_MODEM_VOICE (self), result, &error)) {
++        mm_obj_warn (self, "couldn't enable voice unsolicited events in limited state: %s", error->message);
++        g_error_free (error);
++    } else
++        mm_obj_msg (self, "voice unsolicited events enabled in %s state",
++                    mm_modem_state_get_string (self->priv->modem_state));
++
++    /* Go on to next step */
++    ctx->step++;
++    initialize_step (task);
++}
++
++static void
+ initialize_step (GTask *task)
+ {
+     InitializeContext *ctx;
+@@ -13673,6 +13696,23 @@ initialize_step (GTask *task)
+                                          task);
+         return;
+ 
++    case INITIALIZE_STEP_IFACE_VOICE_LIMITED:
++        /* A locked or failed modem is never enabled, but it may place
++         * emergency calls: enable the voice unsolicited events already, or
++         * the states of those calls are never reported (QMI modems report
++         * them only through indications). */
++        if ((ctx->self->priv->modem_state == MM_MODEM_STATE_LOCKED ||
++             ctx->self->priv->modem_state == MM_MODEM_STATE_FAILED) &&
++            ctx->self->priv->modem_voice_dbus_skeleton) {
++            mm_iface_modem_voice_enable (MM_IFACE_MODEM_VOICE (ctx->self),
++                                         g_task_get_cancellable (task),
++                                         (GAsyncReadyCallback)iface_modem_voice_limited_enable_ready,
++                                         task);
++            return;
++        }
++        ctx->step++;
++       /* fall through */
++
+     case INITIALIZE_STEP_IFACE_FIRMWARE:
+         /* Initialize the Firmware interface */
+         mm_iface_modem_firmware_initialize (MM_IFACE_MODEM_FIRMWARE (ctx->self),

@@ -1,0 +1,18 @@
+#!/bin/sh
+# RAUC's data directory of a build before 2026-12-14, /var/lib/slots/rauc,
+# out of the persistent area as rauc.service starts (phone-olddir.conf,
+# 43-phone-partitions.md §3.4). Its status, central.raucs, becomes RAUC's
+# status (system.conf's statusfile) unless that is there already, so
+# `rauc status` keeps the slots' versions; the rest, its block hash
+# indexes, goes. Nothing else of /var/lib/slots is touched, and a status
+# that does not move keeps the directory for the next start.
+dir=${PHONE_SLOTS:-/var/lib/slots}
+old=$dir/rauc
+[ -d "$old" ] || exit 0
+if [ -f "$old/central.raucs" ] && [ ! -e "$dir/rauc.raucs" ]; then
+	mv "$old/central.raucs" "$dir/rauc.raucs" && sync || exit 1
+	echo "RAUC's status from an earlier build moved: $old/central.raucs to $dir/rauc.raucs"
+fi
+kib=$(du -sk "$old" | cut -f 1)
+rm -rf "$old" || exit 1
+echo "RAUC's directory from an earlier build removed: $old, $kib KiB"

@@ -1,0 +1,53 @@
+# The switching run (stress-boot.sh with phone.stress-script=webswitch,
+# make yocto-webswitch): five small web apps, the sample sites
+# (examples/websites, each a page of the sample server's that keeps some
+# 30 MB of records in its script), opened one after the other every round
+# and left in the background, where they are frozen with their pages and
+# pile up: a page's tree is some 150-250 MB, five of them more than a 1 or
+# 2 GB phone holds beside the system. This is where zram keeps apps the
+# low-memory killer would otherwise end. Each step waits for the site's
+# page to be ready and painted again: a site whose page was ended loads it
+# again, a site that was ended starts again from its tombstone; the report
+# counts both, with the memory, the pressure and the swap by group. A site
+# is found by its name, which no other app's contains.
+#round
+== 切换 {n}：示例网站一
+key f4
+type /
+type 示例网站一
+key enter
+wait Sample site 1 · ready 90000
+painted 90000
+sleep 2000
+== 切换 {n}：示例网站二
+key f4
+type /
+type 示例网站二
+key enter
+wait Sample site 2 · ready 90000
+painted 90000
+sleep 2000
+== 切换 {n}：示例网站三
+key f4
+type /
+type 示例网站三
+key enter
+wait Sample site 3 · ready 90000
+painted 90000
+sleep 2000
+== 切换 {n}：示例网站四
+key f4
+type /
+type 示例网站四
+key enter
+wait Sample site 4 · ready 90000
+painted 90000
+sleep 2000
+== 切换 {n}：示例网站五
+key f4
+type /
+type 示例网站五
+key enter
+wait Sample site 5 · ready 90000
+painted 90000
+sleep 2000

@@ -1,0 +1,21 @@
+# The update test's install from the server, the Shell killed while it
+# downloads through the Shell's proxy (ota-test install-left): the Shell
+# systemd starts again takes the install over, RAUC fails it with the
+# proxy gone, and Settings says the download failed, the update still
+# there to install. Settings opened afresh: the restarted Shell shows it
+# on its page again only if its process came through, which it need not.
+
+== 系统更新：下载时 Shell 重启，安装失败，还能再装
+appstop com.phone.settings
+type /
+type 设置
+key enter
+at root 30000
+type /
+type 设置 · 系统更新
+key enter
+key enter
+wait 正在运行 30000
+wait 没有更新 120000
+wait 没有更新：下载更新包失败 10000
+wait 可安装：0.6 10000

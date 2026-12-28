@@ -1,0 +1,43 @@
+#!/bin/sh
+# modem-restart: restarts the modem's processor (its remoteproc), as
+# phone-modem-restart.service does when phone-telephonyd asks for it by
+# FILE, which it takes away first. A modem held offline, which
+# ModemManager's Modem.Reset leaves the OnePlus 6T's in (the mainline
+# kernel does not restart its processor for it), comes back only so
+# (telephonyd/src/mm.hpp): ModemManager loses the modem with it and makes
+# it anew, disabled, and telephonyd enables it.
+#
+#   modem-restart [FILE]
+#
+# The modem's processor: the remoteproc of a Qualcomm modem subsystem, by
+# its device tree node (the 6T's qcom,sdm845-mss-pil, the QCM6490's
+# qcom,sc7280-mpss-pas or qcom,sc7280-mss-pil). Running, it is stopped and
+# started; offline, started; crashed (recovery disabled), recovered. Run
+# as root: the remoteproc's state takes no one else's writes. Ends 1 when
+# no modem was restarted.
+set -u
+
+root=${PHONE_REMOTEPROC:-/sys/class/remoteproc}
+say() { echo "modem-restart: $*"; }
+
+if [ $# -gt 0 ] && [ -e "$1" ]; then
+	say "asked: $(head -n 1 "$1" | cut -c 1-200)"
+	rm -f "$1"
+fi
+status=1
+for r in "$root"/remoteproc*; do
+	[ -f "$r/state" ] || continue
+	compat=$(tr '\000' ' ' <"$r/device/of_node/compatible" 2>/dev/null)
+	case $compat in *-mss-pil* | *-mpss-pas*) ;; *) continue ;; esac
+	name=$(cat "$r/name" 2>/dev/null)
+	state=$(cat "$r/state")
+	say "$name (${compat% }) is $state: restarting it"
+	case $state in
+	running) echo stop >"$r/state" && echo start >"$r/state" ;;
+	crashed) echo recover >"$r/recovery" ;;
+	*) echo start >"$r/state" ;;
+	esac && status=0
+	say "$name is $(cat "$r/state")"
+done
+[ $status = 0 ] || say "no modem restarted in $root"
+exit $status

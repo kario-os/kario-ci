@@ -1,0 +1,31 @@
+[Unit]
+Description=Simulated store backend (catalogue, review, downloads, crash reports; stands in for the store's servers)
+# Only while the product layer names no cloud store (phone-services).
+ConditionPathExists=!/usr/share/phone/services/store
+# Never given up for good: the Shell on the screen wants it
+# (phone-display.service).
+StartLimitIntervalSec=0
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# --root-out stands in for the factory putting the store's root on the
+# device; --account-roots is where the selftest's simulated account server
+# (in the Shell) puts its root, by which buyers' assertions are checked.
+ExecStart=/usr/bin/phone-storesrv --listen 127.0.0.1:8793 --data /var/lib/phone-storesrv --root-out /var/lib/phone/factory/stores/store.pub --account-roots /run/phone/account-roots
+# A stand-in for a cloud server: the kernel's OOM killer takes it after
+# the apps the Shell would end, before those it keeps (docs/17 §5.6).
+OOMScoreAdjust=500
+Restart=on-failure
+RestartSec=1
+# The device key (keystore/) is not there for it at all, and the factory
+# identity (factory/) is read-only but stores/, where it puts the store's
+# root (--root-out). The development CA's keys keystored makes there on a
+# phone the factory has not certified are hidden too, when there at its
+# start (docs/17 §5.7).
+ReadOnlyPaths=/var/lib/phone/factory
+ReadWritePaths=/var/lib/phone/factory/stores
+InaccessiblePaths=/var/lib/phone/keystore -/var/lib/phone/factory/root.key -/var/lib/phone/factory/root-sm2.key
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,125 @@
+From: The Kario authors
+Subject: [PATCH] main: set the modems terse on SIGUSR1, sync them on SIGUSR2
+
+The terse state (only the indications that matter: calls, messages,
+USSD) and the sync that undoes it run only around logind's
+PrepareForSleep, with --test-quick-suspend-resume. A phone that
+suspends by itself through the kernel's wakeup_count handshake, as
+Kario's Shell does, never tells logind, and wants the modem quiet
+from the moment its screen goes off, not at each suspend: the replies
+of the terse requests themselves are wake-up events, and on the
+OnePlus 6T every message on the modem's QRTR channel aborts a suspend
+under way. So let whoever decides that (phone-telephonyd) ask for it:
+SIGUSR1 sets every modem terse, SIGUSR2 syncs it (enabling its
+indications again and refreshing what it missed). Both queue behind
+the modem's other state operations; the manager's authorization
+requests are left alone (a cleanup with MM_BASE_MANAGER_CLEANUP_TERSE
+cancels them for good, which is right only before a shutdown).
+Without suspend/resume support the signals keep their default action,
+and phone-telephonyd sends them only to a ModemManager that catches
+them.
+
+Upstream-Status: Inappropriate [Kario's interface to its telephony service]
+---
+ src/main.c            |   24 ++++++++++++++++++++++++
+ src/mm-base-manager.c |   35 +++++++++++++++++++++++++++++++++++
+ src/mm-base-manager.h |    1 +
+ 3 files changed, 60 insertions(+)
+
+diff --git a/src/main.c b/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -107,6 +107,26 @@ resuming_quick_cb (MMSleepMonitor *sleep_monitor)
+     mm_base_manager_sync (manager);
+ }
+ 
++/* For a system that decides when to quieten the modems itself, rather than
++ * at logind's suspend (a phone with its screen off) */
++static gboolean
++terse_signal_cb (gpointer user_data)
++{
++    mm_msg ("caught SIGUSR1, setting modems in terse mode...");
++    if (manager)
++        mm_base_manager_terse (manager);
++    return G_SOURCE_CONTINUE;
++}
++
++static gboolean
++sync_signal_cb (gpointer user_data)
++{
++    mm_msg ("caught SIGUSR2, syncing modem state...");
++    if (manager)
++        mm_base_manager_sync (manager);
++    return G_SOURCE_CONTINUE;
++}
++
+ #endif
+ 
+ static void
+@@ -218,6 +238,10 @@ main (int argc, char *argv[])
+ 
+     g_unix_signal_add (SIGTERM, quit_cb, NULL);
+     g_unix_signal_add (SIGINT, quit_cb, NULL);
++#if defined WITH_SUSPEND_RESUME
++    g_unix_signal_add (SIGUSR1, terse_signal_cb, NULL);
++    g_unix_signal_add (SIGUSR2, sync_signal_cb, NULL);
++#endif
+ 
+     /* Early register all known errors */
+     register_dbus_errors ();
+diff --git a/src/mm-base-manager.c b/src/mm-base-manager.c
+--- a/src/mm-base-manager.c
++++ b/src/mm-base-manager.c
+@@ -1270,6 +1270,41 @@ base_modem_sync_ready (MMBaseModem  *self,
+     mm_obj_msg (self, "synchronization finished");
+ }
+ 
++static void
++base_modem_terse_ready (MMBaseModem  *self,
++                        GAsyncResult *res,
++                        gpointer      user_data)
++{
++    g_autoptr(GError) error = NULL;
++
++    if (!mm_base_modem_terse_finish (self, res, &error))
++        mm_obj_warn (self, "setting terse failed: %s", error->message);
++}
++
++void
++mm_base_manager_terse (MMBaseManager *self)
++{
++    GHashTableIter iter;
++    gpointer       key, value;
++
++    g_return_if_fail (self != NULL);
++    g_return_if_fail (MM_IS_BASE_MANAGER (self));
++
++    /* Unlike a cleanup with MM_BASE_MANAGER_CLEANUP_TERSE, this leaves the
++     * authorization requests alone: the system is not going down */
++    g_hash_table_iter_init (&iter, self->priv->devices);
++    while (g_hash_table_iter_next (&iter, &key, &value)) {
++        MMBaseModem *modem;
++
++        modem = mm_device_peek_modem (MM_DEVICE (value));
++        if (modem)
++            mm_base_modem_terse (modem,
++                                 MM_BASE_MODEM_OPERATION_LOCK_REQUIRED,
++                                 (GAsyncReadyCallback)base_modem_terse_ready,
++                                 NULL);
++    }
++}
++
+ void
+ mm_base_manager_sync (MMBaseManager *self)
+ {
+diff --git a/src/mm-base-manager.h b/src/mm-base-manager.h
+--- a/src/mm-base-manager.h
++++ b/src/mm-base-manager.h
+@@ -86,6 +86,7 @@ void             mm_base_manager_cleanup     (MMBaseManager             *manager
+ 
+ #if defined WITH_SUSPEND_RESUME
+ void             mm_base_manager_sync        (MMBaseManager *manager);
++void             mm_base_manager_terse       (MMBaseManager *manager);
+ #endif
+ 
+ guint32          mm_base_manager_num_modems  (MMBaseManager *manager);

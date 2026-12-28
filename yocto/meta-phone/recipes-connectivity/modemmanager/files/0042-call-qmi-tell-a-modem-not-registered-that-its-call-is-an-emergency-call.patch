@@ -1,0 +1,156 @@
+From: The Kario authors
+Subject: [PATCH] call-qmi: tell a modem not registered that its call is an emergency call
+
+ModemManager lets a modem that is not registered place only emergency
+calls (mm_iface_modem_voice_authorize_outgoing_call): 112 and 911, the
+numbers the SIM lists, those valid without a SIM, and those listed in
+the file MM_EMERGENCY_NUMBERS_FILE names. Dial Call carried the number
+alone, so such a call reached the modem as a normal call unless the
+modem knew the number from its own lists, and a modem without service
+cannot place a normal call.
+
+Such a call now goes with Dial Call's call type emergency. A registered
+modem is told nothing, as before: the network routes the number as it
+routes any other (France's 15, 17 and 18 reach their own services that
+way). A modem that refuses the request with the call type (a QMI
+protocol error) gets the request without it, as long as the call is
+still dialling, so that the call goes out as it did before. No
+emergency category is given: none of these lists has one.
+
+Needs libqmi's "Call Type" TLV in "Dial Call" (meta-phone's libqmi
+0001).
+
+Upstream-Status: Pending
+---
+ src/mm-call-qmi.c | 89 ++++++++++++++++++++++++++++++++++++++---------
+ 1 file changed, 72 insertions(+), 17 deletions(-)
+
+diff --git a/src/mm-call-qmi.c b/src/mm-call-qmi.c
+index 8fad958..ae7614c 100644
+--- a/src/mm-call-qmi.c
++++ b/src/mm-call-qmi.c
+@@ -96,6 +96,36 @@ call_start_finish (MMBaseCall    *self,
+     return g_task_propagate_boolean (G_TASK (res), error);
+ }
+ 
++/* A modem not registered places only the calls ModemManager lets through
++ * as emergency calls, and may not know their numbers for emergency
++ * numbers, so it is told; a registered modem is not, and the network
++ * routes those numbers as any other. */
++static gboolean
++dial_as_emergency_call (MMBaseCall *self)
++{
++    MMBaseModem       *modem = NULL;
++    MmGdbusModemVoice *skeleton = NULL;
++    gboolean           emergency = FALSE;
++
++    g_object_get (self,
++                  MM_BASE_CALL_MODEM, &modem,
++                  NULL);
++    g_object_get (modem,
++                  MM_IFACE_MODEM_VOICE_DBUS_SKELETON, &skeleton,
++                  NULL);
++    if (skeleton && mm_gdbus_modem_voice_get_emergency_only (skeleton))
++        emergency = mm_iface_modem_voice_authorize_outgoing_call (MM_IFACE_MODEM_VOICE (modem), self, NULL);
++
++    g_clear_object (&skeleton);
++    g_object_unref (modem);
++    return emergency;
++}
++
++static void voice_dial_call (MMBaseCall     *self,
++                             QmiClientVoice *client,
++                             gboolean        emergency,
++                             GTask          *task);
++
+ static void
+ voice_dial_call_ready (QmiClientVoice *client,
+                        GAsyncResult   *res,
+@@ -112,6 +142,17 @@ voice_dial_call_ready (QmiClientVoice *client,
+         g_prefix_error (&error, "QMI operation failed: ");
+         g_task_return_error (task, error);
+     } else if (!qmi_message_voice_dial_call_output_get_result (output, &error)) {
++        /* A modem refusing the call type gets the request it had before */
++        if (GPOINTER_TO_UINT (g_task_get_task_data (task)) &&
++            error->domain == QMI_PROTOCOL_ERROR &&
++            mm_gdbus_call_get_state (MM_GDBUS_CALL (self)) == MM_CALL_STATE_DIALING) {
++            mm_obj_warn (self, "couldn't start call as an emergency call: %s; starting it without the call type",
++                         error->message);
++            g_error_free (error);
++            qmi_message_voice_dial_call_output_unref (output);
++            voice_dial_call (self, client, FALSE, task);
++            return;
++        }
+         g_prefix_error (&error, "Couldn't create call: ");
+         g_task_return_error (task, error);
+     } else {
+@@ -136,31 +177,26 @@ voice_dial_call_ready (QmiClientVoice *client,
+ }
+ 
+ static void
+-call_start (MMBaseCall          *self,
+-            GCancellable        *cancellable,
+-            GAsyncReadyCallback  callback,
+-            gpointer             user_data)
++voice_dial_call (MMBaseCall     *self,
++                 QmiClientVoice *client,
++                 gboolean        emergency,
++                 GTask          *task)
+ {
+-    QmiClient                    *client = NULL;
+-    GTask                        *task;
+     QmiMessageVoiceDialCallInput *input;
+ 
+-    /* Ensure Voice client */
+-    if (!ensure_qmi_client (MM_CALL_QMI (self),
+-                            QMI_SERVICE_VOICE, &client,
+-                            callback, user_data))
+-        return;
+-
+-    task = g_task_new (self, NULL, callback, user_data);
+-
+     input = qmi_message_voice_dial_call_input_new ();
+     qmi_message_voice_dial_call_input_set_calling_number (
+         input,
+         mm_gdbus_call_get_number (MM_GDBUS_CALL (self)),
+         NULL);
+-
+-    mm_obj_dbg (self, "starting call");
+-    qmi_client_voice_dial_call (QMI_CLIENT_VOICE (client),
++    if (emergency) {
++        qmi_message_voice_dial_call_input_set_call_type (input, QMI_VOICE_CALL_TYPE_EMERGENCY, NULL);
++        mm_obj_msg (self, "starting call as an emergency call");
++    } else
++        mm_obj_dbg (self, "starting call");
++    g_task_set_task_data (task, GUINT_TO_POINTER (emergency), NULL);
++
++    qmi_client_voice_dial_call (client,
+                                 input,
+                                 90,
+                                 NULL,
+@@ -169,6 +205,25 @@ call_start (MMBaseCall          *self,
+     qmi_message_voice_dial_call_input_unref (input);
+ }
+ 
++static void
++call_start (MMBaseCall          *self,
++            GCancellable        *cancellable,
++            GAsyncReadyCallback  callback,
++            gpointer             user_data)
++{
++    QmiClient *client = NULL;
++    GTask     *task;
++
++    /* Ensure Voice client */
++    if (!ensure_qmi_client (MM_CALL_QMI (self),
++                            QMI_SERVICE_VOICE, &client,
++                            callback, user_data))
++        return;
++
++    task = g_task_new (self, NULL, callback, user_data);
++    voice_dial_call (self, QMI_CLIENT_VOICE (client), dial_as_emergency_call (self), task);
++}
++
+ /*****************************************************************************/
+ /* Accept the call */
+ 

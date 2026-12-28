@@ -1,0 +1,22 @@
+{
+  "Gems: %d": "寶石：%d",
+  "Gold theme on": "金色主題已啟用",
+  "Not paid yet: it comes here once paid": "還沒付款：付款後會送到這裡",
+  "Shop": "商店",
+  "Bought": "已購買",
+  "Buy": "購買",
+  "Gems Sample": "寶石範例",
+  "Restore purchases": "回復購買",
+  "The shop is closed: %s": "商店沒開：%s",
+  "Not bought: %s": "沒有買成：%s",
+  "Restored %d purchases": "回復了 %d 項購買",
+  "Not restored: %s": "沒有回復：%s",
+  "Member, renewed by itself on %s": "會員，%s 自動續費",
+  "Member until %s": "會員到 %s",
+  "Manage": "管理",
+  "Not opened: %s": "沒有打開：%s",
+  "A parent was asked: it comes here once approved and paid": "已請家長同意：同意並付款後會送到這裡",
+  "A parent declined it": "家長沒有同意",
+  "Not bought: no one paid or answered in time": "沒有買成：到時沒人付款或回覆",
+  "The phone's storage is full, so the purchase was not saved. Free some space in Settings › My device › Storage, then Restore purchases.": "手機儲存空間滿了，買到的東西沒有儲存。在 設定 › 我的裝置 › 儲存空間 裡騰出一些空間，再選回復購買。"
+}

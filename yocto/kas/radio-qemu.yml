@@ -1,0 +1,18 @@
+# telephonyd on the android-radio backend on the emulator
+# (24-sku-framework.md §8.9.1): the image's sku.json says modem =
+# android-radio over QEMU's sim, so telephonyd reaches the radio HAL
+# through the HAL host's relay (phone-hal-radio), and behind it is the
+# fake radio HAL every emulator image has (phone-hal-fakeradio: the six
+# AIDL services of Android 13's on the HAL host's binder). The simulated
+# baseband and its network are then not telephonyd's; the selftest's
+# require-hal-radio case runs (tools/sku_test.py holds this line to
+# phone-sku's). Its image replaces the plain one in the build directory
+# (the same machine): make yocto-radio-test, or
+#   make yocto-build KASEXTRA=yocto/kas/radio-qemu.yml WORK=...
+#   make yocto-selftest KASEXTRA=yocto/kas/radio-qemu.yml WORK=... ONLY='^HAL\b'
+header:
+  version: 14
+
+local_conf_header:
+  radio-qemu: |
+    PHONE_MODEM_DEFAULT = "android-radio"

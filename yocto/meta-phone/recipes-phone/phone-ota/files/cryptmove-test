@@ -1,0 +1,304 @@
+#!/bin/sh
+# One boot of the move into encryption test (yocto/qemu-cryptmove.sh,
+# 43-phone-partitions.md §11.9), on the A/B disk, chosen by
+# phone.cryptmove-test=<step> on the kernel command line; then the machine
+# powers off, where Settings does not restart it.
+# fill: on the plain image, what an owner leaves on a phone before its
+# board encrypts the user data: the calculator and Messages opened, a
+# contact made in Contacts, a photo and a file (cryptmove-fill.script); a
+# file of random bytes written as the calculator, in its sandbox, large
+# enough for the move to take a while; a mark in each directory of the
+# state directory but keystore's and factory's, and in iwd's and
+# bluetoothd's, owned by the directory's owner and readable by it alone;
+# then every file those directories hold (SHA-256, owner, group, mode),
+# kept in a directory of the test's own at the top of the data partition,
+# which is in none of the list's.
+# ask: the image of yocto/kas/crypt-olddisk-qemu.yml on that data
+# partition. phone-datakeys left it as it was made; the selftest's case
+# asks for the move on Settings' Data encryption page and backs out of
+# its Restart now, and the request is in the persistent area; then
+# cryptmove-restart.script presses Restart now and confirms, and the Shell
+# restarts the phone. The boot after it (the same command line, the
+# test's directory saying it restarted) is the move's: every listed
+# directory as the list has it (phone-datakeys status), the move's done
+# note the only one left, phone-datakeys' progress told folder by folder,
+# each mark as it was and read by its owner in a sandbox, the calculator's
+# file the same read as the calculator, the photo and the file as they
+# were and what the directories held kept with its owners and modes;
+# then the selftest's case after the move finds the page saying done and
+# the contact, the photo and the file in their apps.
+# screen: phone.gui=1 on a copy of the same disk whose persistent area the
+# host gave the request: the move at its first boot, the move's screen
+# (phone-datamoving.service, phone-charger --data-moving) up while it ran,
+# telling how far it was, and gone before the Shell's display started.
+# Each check says PASS or FAIL with its name; the host wants every name of
+# its step to pass once.
+step=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^phone.cryptmove-test=//p')
+state=/var/lib/phone
+persist=/var/lib/slots
+keep=/var/lib/cryptmove-test
+app=com.phone.calc
+big=$state/apps/$app/cryptmove.big
+crypt=iv_ino_lblk_64
+# The selftest's two cases, by the start of their names (U+6570 U+636E
+# U+52A0 U+5BC6 ...: no Chinese in code).
+ask_case='^\x{6570}\x{636e}\x{52a0}\x{5bc6}\x{ff08}\x{65e7}\x{76d8}\x{ff09}\x{ff1a}\x{8981}\x{6c42}'
+done_case='^\x{6570}\x{636e}\x{52a0}\x{5bc6}\x{ff08}\x{65e7}\x{76d8}\x{ff09}\x{ff1a}\x{79fb}\x{5b8c}'
+phase=$step
+if [ "$step" = ask ] && [ -e $keep/restarting ]; then
+	phase=moved
+fi
+# say <text>: "PHONE-CRYPTMOVE: <text>" for the host, straight to the
+# console as the next lines of this boot's console file (console-file, as
+# fulldata-test's say).
+said=/tmp/cryptmove-$phase.txt
+: > $said
+say() {
+	from=$(($(wc -l < $said) + 1))
+	echo "PHONE-CRYPTMOVE: $*" >> $said
+	/usr/libexec/phone/console-file cryptmove-$phase.txt $said $from > /dev/console
+}
+# check <name> <what> <wrong>: PASS, or FAIL with what is wrong where
+# <wrong> says something.
+check() {
+	if [ -z "$3" ]; then
+		say "$1: PASS ($2)"
+	else
+		say "$1: FAIL ($2; wrong:$3)"
+	fi
+}
+# room: the data partition's KiB free for apps and in all.
+room() {
+	df -P -k /var/lib | awk 'NR == 2 { print $4, $2 }'
+}
+# sum <file>: its SHA-256, as root.
+sum() {
+	sha256sum < "$1" | cut -d ' ' -f 1
+}
+# as_owner <dir> <program> <arg>...: the program as the owner of <dir>
+# (root's: as root), in a sandbox whose one data directory is <dir>, as
+# the Shell starts an app (shell/sandbox.go's appPolicy).
+as_owner() {
+	d=$1
+	shift
+	/usr/lib/phone/bin/phone-sandbox "{\"uid\": $(stat -c %u "$d"), \"namespaces\": false, \"data_dir\": \"$d\", \"code\": [\"/usr\", \"/bin\", \"/lib\"], \"read_only\": [\"/etc\", \"/proc\"], \"read_files\": [], \"net\": false}" "$@"
+}
+# shell <name> <script> <what>: a Shell on the system's services runs
+# /usr/share/phone/<script>.script; a failure names its line and shows the
+# screen it left.
+shell() {
+	if PHONE_LANG=zh phone-shell --services system --script /usr/share/phone/$2.script --timeout-scale 4 > /tmp/$1.log 2>&1; then
+		say "$1: PASS ($3)"
+	else
+		say "$1: FAIL ($3; wrong: $(grep -a -m3 -e FAIL -e 'line ' /tmp/$1.log | tr '\n' ' '))"
+		sed -n '/^  screen:/,/^  processes:/p' /tmp/$1.log | head -n 32 | while IFS= read -r l; do say "  $l"; done
+	fi
+}
+# selftest <name> <--only> <what>: the selftest's case of that name on the
+# system's services, in Chinese as the cases are written; it must pass,
+# not be skipped.
+selftest() {
+	PHONE_SELFTEST_CRYPTMOVE=1 PHONE_LANG=zh phone-shell --services system --timeout-scale 4 --selftest --only "$2" > /tmp/$1.log 2>&1
+	rc=$?
+	v=$(grep -a '^PHONE-SELFTEST-RESULT: ' /tmp/$1.log | tail -n 1)
+	if [ "${v%% *}" = PHONE-SELFTEST-RESULT: ] && [ "$(echo "$v" | cut -d ' ' -f 2)" = PASS ] &&
+		[ "$(grep -a -c '^PASS  ' /tmp/$1.log)" = 1 ] && ! grep -aq '^FAIL  ' /tmp/$1.log; then
+		say "$1: PASS ($3: $(grep -a -m1 '^PASS  ' /tmp/$1.log | cut -c1-120))"
+	else
+		say "$1: FAIL ($3; ${v:-exit $rc}: $(grep -a -e '^FAIL  ' -e '^SKIP' -e 'line [0-9]*' /tmp/$1.log | head -n 4 | tr '\n' ' ' | cut -c1-600))"
+		sed -n '/^  screen:/,/^  processes:/p' /tmp/$1.log | head -n 32 | while IFS= read -r l; do say "  $l"; done
+	fi
+}
+# marked: the directories the marks go in, one a line.
+marked() {
+	for d in $state/*/ /var/lib/iwd/ /var/lib/bluetooth/; do
+		d=${d%/}
+		case $d in
+		"$state"/keystore | "$state"/factory) continue ;;
+		esac
+		if [ -d "$d" ] && [ ! -L "$d" ]; then
+			echo "$d"
+		fi
+	done
+}
+# manifest: each file the marked directories hold, "<SHA-256> <uid> <gid>
+# <mode> <path>" a line.
+manifest() {
+	marked | while IFS= read -r d; do find "$d" -type f; done | while IFS= read -r f; do
+		echo "$(sum "$f") $(stat -c '%u %g %a' "$f") $f"
+	done
+}
+# status <file>: phone-datakeys status into <file>; its exit code.
+status() {
+	phone-datakeys status --crypt $crypt > "$1" 2>&1
+}
+# listed <name> <what>: every directory of the list as the list has it in
+# phone-datakeys status, the move done.
+listed() {
+	status /tmp/$1.txt
+	rc=$?
+	n=$(grep -a -c -E ' \((none|de|ce)\): as listed$' /tmp/$1.txt)
+	other=$(grep -a -E ' \((none|de|ce)\): ' /tmp/$1.txt | grep -av ': as listed$' | tr '\n' ';')
+	wrong=
+	[ $rc = 0 ] || wrong=" exit $rc;"
+	[ -z "$other" ] || wrong="$wrong $other"
+	[ "$n" -ge 20 ] || wrong="$wrong $n directories as listed;"
+	grep -aq 'the directories of the list moved into their classes ' /tmp/$1.txt || wrong="$wrong no move done;"
+	check "$1" "phone-datakeys status: the $n directories of the list each as the list has it, with its class's policy (none's without), the move done$2" "$wrong"
+}
+# notes <name>: the persistent area's datacrypt/ holds the done note
+# alone.
+notes() {
+	n=$(ls -A $persist/datacrypt 2>&1 | tr '\n' ' ')
+	check "$1" "$persist/datacrypt: $n" "$([ "$n" = "done " ] || echo ' not the done note alone')"
+}
+# progress <name>: phone-datakeys' lines of the move this boot, one a
+# folder, the last N of N.
+progress() {
+	told=$(journalctl -q -b -o cat -u phone-datakeys.service | grep -a 'into its class: [0-9]* of [0-9]*$')
+	n=$(echo "$told" | grep -c .)
+	of=$(echo "$told" | tail -n 1 | sed -n 's/^.* of \([0-9]*\)$/\1/p')
+	wrong=
+	[ "$n" -ge 2 ] && [ "$n" = "$of" ] || wrong=" $n lines for ${of:-no} folders;"
+	check "$1" "phone-datakeys told the move folder by folder, $n lines: $(echo "$told" | head -n 1), ..., $(echo "$told" | tail -n 1)" "$wrong"
+}
+
+case "$phase" in
+fill)
+	mkdir -p $keep
+	chmod 0700 $keep
+	# shellcheck disable=SC2046 # room's two numbers
+	set -- $(room)
+	say "data partition: $1 KiB free of $2 KiB"
+	shell fill cryptmove-fill "the calculator and Messages opened, a contact made in Contacts, a photo and a file"
+	uid=$(stat -c %u $state/apps/$app 2> /dev/null)
+	# shellcheck disable=SC2046 # room's two numbers
+	set -- $(room)
+	# The move needs as much room as its largest directory, apps/; the
+	# screen's renderer must be up while it moves (QEMU without KVM).
+	mb=$((($1 / 1024 - 48) / 3))
+	[ "$mb" -le 160 ] || mb=160
+	wrong=
+	if [ "${uid:-0}" -ge 10000 ] && [ "$mb" -ge 8 ]; then
+		as_owner $state/apps/$app "$(command -v dd)" if=/dev/urandom of=$big bs=1M count=$mb > /tmp/big.txt 2>&1 ||
+			wrong=" dd: $(tail -n 2 /tmp/big.txt | tr '\n' ' ');"
+		sync
+	else
+		wrong=" the calculator's data directory is not an app's (owner ${uid:-none}) or $1 KiB is too little room;"
+	fi
+	[ "$(stat -c %u $big 2> /dev/null)" = "$uid" ] || wrong="$wrong $big is not the calculator's;"
+	s=$(as_owner $state/apps/$app "$(command -v sha256sum)" $big 2>&1 | cut -d ' ' -f 1)
+	[ "$s" = "$(sum $big)" ] || wrong="$wrong read as the calculator: $s;"
+	echo "$s $big" > $keep/big
+	check big "$(($(stat -c %s $big 2> /dev/null || echo 0) >> 20)) MiB of random bytes written and read back as the calculator (uid $uid), in its sandbox" "$wrong"
+	wrong=
+	: > $keep/marks
+	for d in $(marked); do
+		m=$d/.cryptmove-mark
+		dd if=/dev/urandom bs=32 count=1 2> /dev/null | od -An -tx1 | tr -d ' \n' > $m
+		chown "$(stat -c %u:%g "$d")" $m && chmod 0600 $m || wrong="$wrong $m;"
+		echo "$(sum $m) $(stat -c '%u %g %a' $m) $m" >> $keep/marks
+	done
+	check marks "a mark in each of $(grep -c . $keep/marks) directories, its owner's: $(awk '{ sub(/\/\.cryptmove-mark$/, "", $5); printf "%s (%s) ", $5, $2 }' $keep/marks)" "$wrong"
+	manifest > $keep/manifest
+	sync
+	say "manifest: $(grep -c . $keep/manifest) files in $(marked | grep -c .) directories"
+	;;
+ask)
+	status /tmp/status-before.txt
+	wrong=
+	grep -aq 'the data partition was made before its board encrypted the user data' /tmp/status-before.txt ||
+		wrong=" phone-datakeys status: $(tail -n 3 /tmp/status-before.txt | tr '\n' ' ');"
+	[ ! -e $persist/datacrypt/request ] || wrong="$wrong a request before the owner asked;"
+	[ -s $keep/manifest ] || wrong="$wrong no manifest of the fill;"
+	check plain "phone-datakeys left the data partition as it was made, its directories unencrypted; no request yet" "$wrong"
+	selftest asked "$ask_case" "the Data encryption page: Encrypt the data, the system's confirmation, the request's date, Restart now and its confirmation backed out of"
+	status /tmp/status-asked.txt
+	wrong=
+	grep -aqx 'kario-datacrypt/1 [0-9]*' $persist/datacrypt/request 2> /dev/null || wrong=" $persist/datacrypt/request: $(cat $persist/datacrypt/request 2>&1);"
+	grep -aq "the owner's request to move the directories into their classes: made " /tmp/status-asked.txt ||
+		wrong="$wrong phone-datakeys status: $(tail -n 3 /tmp/status-asked.txt | tr '\n' ' ');"
+	check request "$persist/datacrypt/request: $(cat $persist/datacrypt/request 2>&1); $(grep -a "the owner's request" /tmp/status-asked.txt)" "$wrong"
+	if [ -z "$wrong" ]; then
+		date +%s > $keep/restarting
+		sync
+		say "restart: Settings' Restart now, confirmed"
+		PHONE_LANG=zh phone-shell --services system --script /usr/share/phone/cryptmove-restart.script --timeout-scale 4 > $keep/restart.txt 2>&1
+		sync
+		# Only where the Shell did not restart the phone.
+		sleep 120
+		rm -f $keep/restarting
+		check restart "Settings' Restart now" " no restart: $(grep -a -m3 -e FAIL -e 'line ' $keep/restart.txt | tr '\n' ' ')"
+	fi
+	;;
+moved)
+	say "restart: the boot after Settings' Restart now, asked at $(cat $keep/restarting); its Shell said: $(tail -n 3 $keep/restart.txt | tr '\n' ' ' | cut -c1-300)"
+	rm -f $keep/restarting
+	listed policies ""
+	notes notes
+	progress progress
+	wrong='' n=0
+	while read -r s u g m f; do
+		n=$((n + 1))
+		got=$(as_owner "${f%/*}" "$(command -v sha256sum)" "$f" 2>&1 | cut -d ' ' -f 1)
+		[ "$got" = "$s" ] || wrong="$wrong $f read as its owner: $got;"
+		[ "$(stat -c '%u %g %a' "$f" 2>&1)" = "$u $g $m" ] || wrong="$wrong $f: $(stat -c '%u %g %a' "$f" 2>&1), was $u $g $m;"
+	done < $keep/marks
+	check marks "the marks of $n directories as they were, each read by its directory's owner in a sandbox whose one data directory it is" "$wrong"
+	read -r s f < $keep/big
+	got=$(as_owner $state/apps/$app "$(command -v sha256sum)" $big 2>&1 | cut -d ' ' -f 1)
+	check big "$(($(stat -c %s $big 2> /dev/null || echo 0) >> 20)) MiB the calculator wrote before, read as the calculator in its sandbox" "$([ "$got" = "$s" ] || echo " read as the calculator: $got")"
+	gone='' changed='' moded='' own='' total=0
+	while read -r s u g m f; do
+		total=$((total + 1))
+		# The owner's own: the photo, the file and the calculator's,
+		# not the indexes and thumbnails the Shell writes again.
+		mine=
+		case $f in
+		"$state"/media/thumbs/* | */index.json*) ;;
+		"$state"/media/* | "$state"/files/* | "$big") mine=1 ;;
+		esac
+		if [ ! -f "$f" ]; then
+			gone="$gone $f"
+			[ -z "$mine" ] || own="$own $f gone;"
+		elif [ "$(sum "$f")" != "$s" ]; then
+			changed="$changed $f"
+			[ -z "$mine" ] || own="$own $f changed;"
+		elif [ "$(stat -c '%u %g %a' "$f")" != "$u $g $m" ]; then
+			moded="$moded $f: $(stat -c '%u %g %a' "$f"), was $u $g $m;"
+		fi
+	done < $keep/manifest
+	ng=$(echo $gone | wc -w) nc=$(echo $changed | wc -w)
+	check kept "of the $total files the directories held after the fill, the photo, the file and the calculator's the same bytes; none of the same bytes with another owner, group or mode; $ng gone and $nc with other bytes, written by their services in the boots since ($(echo $gone $changed | tr ' ' '\n' | head -n 6 | tr '\n' ' '))" "$own$moded"
+	selftest 'done' "$done_case" "the Data encryption page says encrypted, nothing to press; the contact, the photo and the file in Contacts, Pictures and Files"
+	;;
+screen)
+	listed screen-policies ", at the first boot of the disk"
+	notes screen-notes
+	progress screen-progress
+	shown=$(journalctl -q -b -o cat -u phone-datamoving.service | grep -a 'data moving into encryption: ')
+	n=$(echo "$shown" | grep -c .)
+	# From the journal, systemd's lines of the units with the units' own:
+	# systemd forgets a unit nothing refers to once it stopped, and with it
+	# the times systemctl show would give.
+	mono='s/^\[ *\([0-9]*\.[0-9]*\)\].*/\1/p'
+	journalctl -q -b -o short-monotonic -u phone-datamoving.service > /tmp/datamoving.txt 2>&1
+	up=$(sed -n "$mono" /tmp/datamoving.txt | head -n 1)
+	down=$(sed -n "$mono" /tmp/datamoving.txt | tail -n 1)
+	shell=$(journalctl -q -b -o short-monotonic -u phone-display.service 2>&1 | sed -n "$mono" | head -n 1)
+	restarts=$(grep -a -c 'Scheduled restart job' /tmp/datamoving.txt)
+	wrong=
+	[ "$n" -ge 1 ] || wrong=" phone-charger said nothing of the move;"
+	[ -n "$up" ] || wrong="$wrong never started;"
+	awk -v u="${up:-0}" -v d="${down:-0}" -v s="${shell:-0}" 'BEGIN { exit !(d > u && s > d) }' ||
+		wrong="$wrong up at ${up:-?} s, down at ${down:-?} s, the Shell's display at ${shell:-?} s;"
+	grep -aq -e 'Deactivated successfully' -e 'Stopped ' /tmp/datamoving.txt || wrong="$wrong not stopped;"
+	! grep -aq 'Failed with result' /tmp/datamoving.txt || wrong="$wrong $(grep -a -m1 'Failed with result' /tmp/datamoving.txt);"
+	check screen "phone-datamoving.service up from ${up:-?} s to ${down:-?} s of the boot ($restarts restarts while the display's node came), the Shell's display from ${shell:-?} s; phone-charger said $(echo "$shown" | tr '\n' ';' | cut -c1-400); its status $(cat /run/phone/datamoving 2>&1 | tr -d '\n' | cut -c1-200)" "$wrong"
+	;;
+*)
+	say "unknown step: $step"
+	;;
+esac
+/usr/libexec/phone/console-file cryptmove-$phase.txt $said end > /dev/console
+systemctl poweroff

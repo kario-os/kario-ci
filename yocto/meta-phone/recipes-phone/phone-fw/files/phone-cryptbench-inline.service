@@ -1,0 +1,21 @@
+[Unit]
+Description=phone-cryptbench: the data file system with inlinecrypt for this boot (docs/45 §14.137)
+# The development image's (package phone-fw-cryptbench), never a user
+# image's; only while the tester's mark is there (phone-cryptbench's
+# inline-at-boot). ext4 picks how a file is encrypted when its key is set
+# up, so this runs before phone-datakeys adds the device class's key and
+# before anything opens an encrypted file.
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/phone /var/lib/cryptbench
+After=local-fs.target phone-wipe.service
+Before=phone-datakeys.service sysinit.target systemd-tmpfiles-setup.service
+ConditionPathExists=/var/lib/cryptbench/inline-at-boot
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/phone-cryptbench remount-inline /var/lib/phone
+StandardOutput=journal+console
+
+[Install]
+WantedBy=sysinit.target

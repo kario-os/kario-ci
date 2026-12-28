@@ -1,0 +1,91 @@
+# Words of today that zh.tsv.gz (AOSP PinyinIME's list, 2009) lacks or
+# ranks as rare: Kario's own list, merged into it when the dictionary is
+# built (dict.go). Fields as there: word, frequency, pinyin. The frequency
+# is on zh.tsv.gz's scale and places the word among its words; it is set by
+# hand against neighbours of known use (手机 37650, 视频 16580, 快递 5917,
+# 支付宝 3947, 红包 2784, 转账 1198), not measured. A line for a word
+# zh.tsv.gz has with the same pinyin replaces its frequency there.
+# TestExtraWords checks every reading against the characters' own.
+微信	30000	wei xin
+朋友圈	6000	peng you quan
+微博	5000	wei bo
+抖音	4000	dou yin
+公众号	3000	gong zhong hao
+扫码	3000	sao ma
+点赞	3000	dian zan
+二维码	3000	er wei ma
+外卖	3000	wai mai
+美团	2000	mei tuan
+手机号	2000	shou ji hao
+高铁	2000	gao tie
+微信群	1500	wei xin qun
+小红书	1500	xiao hong shu
+拼多多	1500	pin duo duo
+快手	1500	kuai shou
+知乎	1500	zhi hu
+表情包	1500	biao qing bao
+扫一扫	1500	sao yi sao
+网红	1500	wang hong
+吐槽	1500	tu cao
+热搜	1500	re sou
+小程序	1500	xiao cheng xu
+颜值	1200	yan zhi
+充电宝	1200	chong dian bao
+给力	1000	gei li
+私信	1000	si xin
+已读	1000	yi du
+群聊	1000	qun liao
+打卡	1000	da ka
+微信号	800	wei xin hao
+付款码	800	fu kuan ma
+取件码	800	qu jian ma
+快递员	800	kuai di yuan
+饿了么	800	e le me
+钉钉	800	ding ding
+弹幕	800	dan mu
+直播间	800	zhi bo jian
+内卷	800	nei juan
+摸鱼	800	mo yu
+网课	800	wang ke
+刷到	800	shua dao
+视频通话	800	shi pin tong hua
+加好友	800	jia hao you
+群主	800	qun zhu
+包邮	800	bao you
+好哒	800	hao da
+拉黑	800	la hei
+撤回	800	che hui
+截屏	800	jie ping
+收款码	600	shou kuan ma
+取快递	600	qu kuai di
+语音通话	600	yu yin tong hua
+未读	600	wei du
+么么哒	600	me me da
+骑手	600	qi shou
+共享单车	600	gong xiang dan che
+躺平	600	tang ping
+带货	600	dai huo
+抢红包	600	qiang hong bao
+发红包	600	fa hong bao
+双十一	600	shuang shi yi
+滴滴	600	di di
+网购	600	wang gou
+外卖员	500	wai mai yuan
+网约车	500	wang yue che
+菜鸟驿站	500	cai niao yi zhan
+快递柜	500	kuai di gui
+视频号	500	shi pin hao
+种草	500	zhong cao
+高德	500	gao de
+哔哩哔哩	500	bi li bi li
+腾讯会议	500	teng xun hui yi
+点单	500	dian dan
+打工人	500	da gong ren
+社恐	500	she kong
+新冠	500	xin guan
+破防	400	po fang
+秒回	300	miao hui
+删好友	300	shan hao you
+云盘	300	yun pan
+健康码	200	jian kang ma
+丰巢	200	feng chao

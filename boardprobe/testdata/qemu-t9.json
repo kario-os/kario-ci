@@ -1,0 +1,166 @@
+{
+  "sku": "qemu-t9",
+  "board": "qemuarm64",
+  "name": "QEMU 虚拟机（开发）",
+  "modem": "sim",
+  "virtual": true,
+  "parts": [
+    {
+      "kind": [
+        "wifi"
+      ],
+      "name": "mac80211_hwsim radios",
+      "bus": "virtual",
+      "drivers": [
+        "drivers/net/wireless/virtual/mac80211_hwsim.c"
+      ]
+    },
+    {
+      "kind": [
+        "bluetooth"
+      ],
+      "name": "btvirt's controllers (hci_vhci)",
+      "bus": "virtual",
+      "drivers": [
+        "drivers/bluetooth/hci_vhci.c"
+      ]
+    },
+    {
+      "kind": [
+        "camera"
+      ],
+      "name": "vivid",
+      "bus": "virtual",
+      "facing": "back",
+      "drivers": [
+        "drivers/media/test-drivers/vivid/vivid-core.c"
+      ]
+    },
+    {
+      "kind": [
+        "sound-card"
+      ],
+      "name": "virtio-sound",
+      "bus": "virtual",
+      "drivers": [
+        "sound/virtio/virtio_card.c"
+      ]
+    }
+  ],
+  "keys": [
+    {
+      "key": "0",
+      "code": 11
+    },
+    {
+      "key": "1",
+      "code": 2
+    },
+    {
+      "key": "2",
+      "code": 3
+    },
+    {
+      "key": "3",
+      "code": 4
+    },
+    {
+      "key": "4",
+      "code": 5
+    },
+    {
+      "key": "5",
+      "code": 6
+    },
+    {
+      "key": "6",
+      "code": 7
+    },
+    {
+      "key": "7",
+      "code": 8
+    },
+    {
+      "key": "8",
+      "code": 9
+    },
+    {
+      "key": "9",
+      "code": 10
+    },
+    {
+      "key": "back",
+      "code": 1
+    },
+    {
+      "key": "call",
+      "code": 63
+    },
+    {
+      "key": "clear",
+      "code": 14
+    },
+    {
+      "key": "down",
+      "code": 108
+    },
+    {
+      "key": "end",
+      "code": 62
+    },
+    {
+      "key": "left",
+      "code": 105
+    },
+    {
+      "key": "ok",
+      "code": 28
+    },
+    {
+      "key": "pound",
+      "code": 4,
+      "shift": true
+    },
+    {
+      "key": "right",
+      "code": 106
+    },
+    {
+      "key": "soft-left",
+      "code": 59
+    },
+    {
+      "key": "soft-right",
+      "code": 60
+    },
+    {
+      "key": "star",
+      "code": 55
+    },
+    {
+      "key": "up",
+      "code": 103
+    }
+  ],
+  "display": {
+    "width": 480,
+    "height": 640,
+    "touchscreen": "virtio-multitouch-pci"
+  },
+  "leds": {
+    "notify": "white:status",
+    "torch": "white:flash"
+  },
+  "usb": {
+    "host": true,
+    "device": "none"
+  },
+  "rtc": {
+    "read_only": false
+  },
+  "watchdog": {
+    "max_timeout": 2046,
+    "runtime": "2min"
+  },
+  "nfc": "sim"
+}

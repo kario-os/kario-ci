@@ -1,0 +1,20 @@
+# The camera's hal backend on the emulator (24-sku-framework.md §8.10.4):
+# phone-camerad with its hal backend (libgbinder), the image's sku.json
+# saying camera = "hal" (phone-sku's PHONE_CAMERA_BACKEND), and
+# phone-camerad-fakehal: camerad's fake camera provider, a back and a front
+# camera painting the test pattern, as a service of the HAL host's binder
+# (phone-hal-fakecamera.service). phone-mediad runs the helper with the hal
+# backend through phone-sandbox, which reaches the provider through the
+# HAL host's binderfs device. Not in the default build: after the SKU's,
+#   make yocto-build KASEXTRA=yocto/kas/camerahal-qemu.yml
+#   make yocto-selftest KASEXTRA=yocto/kas/camerahal-qemu.yml ONLY=<the camera cases>
+# The selftest's camera cases run against the fake provider; the HAL
+# backend's (require-camera hal) only here.
+header:
+  version: 14
+
+local_conf_header:
+  camerahal-qemu: |
+    PACKAGECONFIG:append:pn-phone-camerad = " hal"
+    PHONE_CAMERA_BACKEND = "hal"
+    PHONE_IMAGE_PACKAGES:append = " phone-camerad phone-camerad-fakehal"

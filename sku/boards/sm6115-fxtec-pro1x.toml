@@ -1,0 +1,39 @@
+id = "sm6115-fxtec-pro1x"
+name = "骁龙 662 开发板（F(x)tec Pro1 X，主线设备树）"
+soc = "骁龙 662（SM6115）"
+machine = "kario-qcom"
+dtb = "sm6115-fxtec-pro1x.dtb"
+modem = "modemmanager"
+gpu = true
+# The location receiver: the GNSS of the SoC's modem, through ModemManager's
+# Location interface (its GPS NMEA source). Not yet tried on the board.
+gnss = "modemmanager"
+
+# The notification light (hal/led): the PMIC's RGB LED (pmi632_lpg, a
+# multicolor LED class device named by its colour and function), green;
+# the LPG blinks it by itself, so the slow blink wakes no CPU.
+# A side power key of its own: the end key is not the power key here.
+power_key = true
+
+[leds]
+notify = "rgb:status"
+notify_color = [0, 255, 0]  # red, green, blue (its multi_index)
+
+# The USB-C port as a device (sm6115.dtsi's usb and usb_hsphy), built in
+# for the initramfs' USB console (tools/sku.py USB_BUILD).
+[usb]
+device = "qcom,sm6115-dwc3"
+phy = "qcom,sm6115-qusb2-phy"
+
+# Where modules connect: device tree labels of the board and its SoC. On a
+# development board this is where the evaluation boards get wired (the
+# keypad's interrupt pin is a free GPIO); a product board's come from its
+# schematic.
+[wiring]
+keypad_bus = "i2c1"
+keypad_irq = "tlmm 33 8"    # GPIO 33, IRQ_TYPE_LEVEL_LOW
+panel_dsi = "mdss_dsi0"
+panel_reset = "tlmm 82 1"   # GPIO 82, GPIO_ACTIVE_LOW
+panel_vcc = "pm6125_l11a"
+panel_iovcc = "pm6125_l9a"
+dsi_vdda = "pm6125_l18a"

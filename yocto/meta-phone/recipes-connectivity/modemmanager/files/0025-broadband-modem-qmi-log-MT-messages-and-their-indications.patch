@@ -1,0 +1,112 @@
+From: The Kario authors
+Subject: [PATCH] broadband-modem-qmi: log MT messages and their indications
+
+Everything about a message the network delivers was in the debug log
+alone: whether the modem took the request for new MT message
+indications (WMS Set Event Report), each event report and what it
+carried, a message the modem stored but could not give, a PDU that did
+not parse. On a phone that never gets a message the log at the default
+level said nothing either way. Say each at the default level: a failure
+as a warning, the rest as a message, with the storage, the length and
+the domain but neither the number nor the text.
+
+Upstream-Status: Pending
+---
+ src/mm-broadband-modem-qmi.c |   31 ++++++++++++++++++++++---------
+ 1 file changed, 22 insertions(+), 9 deletions(-)
+
+diff --git a/src/mm-broadband-modem-qmi.c b/src/mm-broadband-modem-qmi.c
+--- a/src/mm-broadband-modem-qmi.c
++++ b/src/mm-broadband-modem-qmi.c
+@@ -7941,7 +7941,7 @@ add_new_read_sms_part (MMIfaceModemMessaging *self,
+         mm_obj_dbg (self, "don't know how to process 'message waiting indicator' messages");
+         break;
+     default:
+-        mm_obj_dbg (self, "unhandled message format '%u'", format);
++        mm_obj_warn (self, "unhandled message format '%u'", format);
+         break;
+     }
+ 
+@@ -7953,7 +7953,7 @@ add_new_read_sms_part (MMIfaceModemMessaging *self,
+                                             mm_sms_storage_from_qmi_storage_type (storage));
+     } else if (error) {
+         /* Don't treat the error as critical */
+-        mm_obj_dbg (self, "error parsing PDU (%d): %s", index, error->message);
++        mm_obj_warn (self, "error parsing PDU (%d): %s", index, error->message);
+         g_error_free (error);
+     }
+ }
+@@ -8331,10 +8331,10 @@ wms_indication_raw_read_ready (QmiClientWms *client,
+ 
+     output = qmi_client_wms_raw_read_finish (client, res, &error);
+     if (!output) {
+-        mm_obj_dbg (ctx->self, "QMI operation failed: %s", error->message);
++        mm_obj_warn (ctx->self, "couldn't read MT message: QMI operation failed: %s", error->message);
+         g_error_free (error);
+     } else if (!qmi_message_wms_raw_read_output_get_result (output, &error)) {
+-        mm_obj_dbg (ctx->self, "couldn't read raw message: %s", error->message);
++        mm_obj_warn (ctx->self, "couldn't read MT message: %s", error->message);
+         g_error_free (error);
+     } else {
+         QmiWmsMessageTagType tag;
+@@ -8375,6 +8375,8 @@ wms_send_ack_ready (QmiClientWms *client,
+         mm_obj_warn (self, "couldn't acknowledge MT message: QMI operation failed: %s", error->message);
+     else if (!qmi_message_wms_send_ack_output_get_result (output, &error))
+         mm_obj_warn (self, "couldn't acknowledge MT message: %s", error->message);
++    else
++        mm_obj_msg (self, "MT message acknowledged");
+     g_object_unref (self);
+ }
+ 
+@@ -8403,7 +8405,11 @@ messaging_event_report_indication_cb (QmiClientNas *client,
+          * too; acknowledged on the default domain, the IMS network never
+          * gets its RP-ACK and holds back the messages after it. */
+         qmi_indication_wms_event_report_output_get_sms_on_ims (output, &sms_on_ims, NULL);
+-        mm_obj_dbg (self, "Got transfer-route MT message%s", sms_on_ims ? " over IMS" : "");
++        mm_obj_msg (self, "new MT message handed over unstored%s (%s, %u bytes, %s)",
++                    sms_on_ims ? " over IMS" : "",
++                    msg_format == QMI_WMS_MESSAGE_FORMAT_CDMA ? "CDMA" : "3GPP",
++                    raw_data ? raw_data->len : 0,
++                    ack_ind == QMI_WMS_ACK_INDICATOR_SEND ? "acknowledgement needed" : "no acknowledgement needed");
+         /* If this is the first of a multi-part message, send an ACK to get the
+          * second part */
+         if (ack_ind == QMI_WMS_ACK_INDICATOR_SEND) {
+@@ -8457,6 +8463,9 @@ messaging_event_report_indication_cb (QmiClientNas *client,
+         IndicationRawReadContext *ctx;
+         QmiMessageWmsRawReadInput *input;
+ 
++        mm_obj_msg (self, "new MT message stored in %s at index %u",
++                    mm_sms_storage_get_string (mm_sms_storage_from_qmi_storage_type (storage)),
++                    memory_index);
+         ctx = g_slice_new (IndicationRawReadContext);
+         ctx->self = g_object_ref (self);
+         ctx->client = QMI_CLIENT_WMS (g_object_ref (client));
+@@ -8488,7 +8497,8 @@ messaging_event_report_indication_cb (QmiClientNas *client,
+                                  (GAsyncReadyCallback)wms_indication_raw_read_ready,
+                                  ctx);
+         qmi_message_wms_raw_read_input_unref (input);
+-    }
++    } else
++        mm_obj_msg (self, "WMS event report without an MT message");
+ }
+ 
+ static gboolean
+@@ -8681,12 +8691,15 @@ ser_messaging_indicator_ready (QmiClientWms *client,
+ 
+     output = qmi_client_wms_set_event_report_finish (client, res, &error);
+     if (!output) {
+-        mm_obj_dbg (self, "QMI operation failed: '%s'", error->message);
++        mm_obj_warn (self, "couldn't %s new MT message indications: QMI operation failed: %s",
++                     ctx->enable ? "enable" : "disable", error->message);
+         g_error_free (error);
+     } else if (!qmi_message_wms_set_event_report_output_get_result (output, &error)) {
+-        mm_obj_dbg (self, "couldn't set event report: '%s'", error->message);
++        mm_obj_warn (self, "couldn't %s new MT message indications: %s",
++                     ctx->enable ? "enable" : "disable", error->message);
+         g_error_free (error);
+-    }
++    } else
++        mm_obj_msg (self, "new MT message indications %s", ctx->enable ? "enabled" : "disabled");
+ 
+     if (output)
+         qmi_message_wms_set_event_report_output_unref (output);

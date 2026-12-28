@@ -1,0 +1,45 @@
+From: The Kario authors
+Subject: [PATCH] shared-qmi: take the first active slot as the primary one
+
+Dual SIM dual standby modems, as the OnePlus 6T's SDM845 one, report all
+their physical slots active, and the last one was taken as the primary
+slot: with a card in each slot the modem's SIM was the second slot's,
+loaded with its ICCID from the slot status, while the primary provisioning
+session (opened by the AP on the first card) reads the first slot's. The
+SIM swap check on every enable then found a new SIM and the modem was
+probed again, endlessly, the modem object re-created every few seconds
+(https://gitlab.freedesktop.org/mobile-broadband/ModemManager/-/issues/664).
+
+Take the first active slot as the primary one. Modems with one active
+slot are unchanged; with the first slot empty there is no primary SIM
+from the slots and it is created and read through the session as before.
+
+Upstream-Status: Pending
+---
+ src/mm-shared-qmi.c |   11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/src/mm-shared-qmi.c b/src/mm-shared-qmi.c
+--- a/src/mm-shared-qmi.c
++++ b/src/mm-shared-qmi.c
+@@ -3391,12 +3391,17 @@
+         g_autoptr(GError)               inner_error = NULL;
+         gboolean                        sim_active = FALSE;
+ 
+-        /* Store active slot info */
++        /* Store active slot info. Dual SIM dual standby modems report all
++         * their slots active: the first one is the primary one, as the
++         * first card is the one the primary provisioning session is
++         * usually opened on, and the SIM swap check reads that session. */
+         slot_status = &g_array_index (physical_slots, QmiPhysicalSlotStatusSlot, i);
+         if (slot_status->physical_slot_status == QMI_UIM_SLOT_STATE_ACTIVE) {
+             sim_active = TRUE;
+-            ctx->active_logical_id = slot_status->logical_slot;
+-            ctx->active_slot_number = i + 1;
++            if (!ctx->active_slot_number) {
++                ctx->active_logical_id = slot_status->logical_slot;
++                ctx->active_slot_number = i + 1;
++            }
+         }
+ 
+         if (!slot_status->iccid->len) {

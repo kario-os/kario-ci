@@ -1,0 +1,7 @@
+id = "kario-std"
+# A composition layer over the image's own (14 §2.1): installed as
+# share/phone/profile.d/20-product.json.
+[profile]
+product = "标准版"
+# A new phone's first boot shows the setup wizard (19-core-apps.md §1.7).
+setup = true

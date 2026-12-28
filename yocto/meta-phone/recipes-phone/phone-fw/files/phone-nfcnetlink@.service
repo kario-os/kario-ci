@@ -1,0 +1,64 @@
+[Unit]
+Description=phone-nfcd's commands to the kernel's NFC subsystem (one connection of phone-nfcnetlink.socket)
+# Not given up on: each instance is one of phone-nfcd's connections.
+StartLimitIntervalSec=0
+# A failed instance is gone at once: one for each connection.
+CollectMode=inactive-or-failed
+
+[Service]
+# Small Go heaps: no transparent huge pages (see phone-shell DisableHugePages).
+Environment=GODEBUG=disablethp=1
+# The subsystem's commands that change the device (power, poll, a
+# target's release) ask CAP_NET_ADMIN of the task that sends them, and its
+# family and AF_NFC are the initial network namespace's alone: so this
+# sends them, not phone-nfcd, which keeps no capability and no network.
+# It sends the kernel the commands phone-nfcd's side sends, each checked
+# against its list and made anew, and nothing else, and opens a target's
+# raw socket for it (hal/nfc's relay, docs/17 §5.8).
+ExecStart=/usr/lib/phone/bin/phone-nfcnetlink
+# Not started again: a new instance would get the same connection, whose
+# requests this one read; phone-nfcd, its connection gone, exits and
+# connects again as it starts again.
+Restart=no
+# The kernel's OOM killer takes every app before it, as phone-nfcd.
+OOMScoreAdjust=-200
+# A user of its own (phone-fw's recipe) with CAP_NET_ADMIN alone, as an
+# ambient capability: root without capabilities would still own root's
+# files. Nothing writable, no device (the subsystem's controller has no
+# node; with CAP_NET_ADMIN, /dev/net/tun would make interfaces that take
+# the phone's traffic), the state directory and the services' sockets not
+# there at all.
+User=phone-nfcnetlink
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+InaccessiblePaths=/var/lib/phone /run/phone
+# Without a network namespace of its own ProtectKernelTunables= leaves
+# /sys as it was: the kernel's helpers there read-only by their path.
+ProtectKernelTunables=yes
+ReadOnlyPaths=/sys/kernel
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+# No namespaces, and a service's system calls with seccomp(2), for its own
+# filter: systemd narrows sockets by family, not netlink's protocols, which
+# CAP_NET_ADMIN opens (the routes, the firewall), so once the subsystem's
+# sockets are open it makes no netlink socket but a generic one
+# (sandbox.GenericNetlinkOnly). Any other call fails with EPERM.
+RestrictNamespaces=yes
+SystemCallFilter=@system-service @sandbox
+SystemCallErrorNumber=EPERM
+# The subsystem's two generic netlink sockets and a target's raw socket;
+# the connection is systemd's fd 3.
+RestrictAddressFamilies=AF_NETLINK AF_NFC

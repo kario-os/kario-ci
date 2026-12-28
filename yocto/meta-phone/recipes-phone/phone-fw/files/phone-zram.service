@@ -1,0 +1,20 @@
+[Unit]
+Description=Compressed swap in memory (zram) on phones of 2 GB and less (sku.json's memory_mb)
+# The SKU's memory tier decides (zram.sh). Before sysinit.target, so every
+# service with the default dependencies, the Shell too, starts with the
+# swap there: its low-memory killer counts what frozen apps' memory
+# compressed into it still frees (17-app-sandbox.md §5.1). After
+# systemd-sysctl, which would set swappiness and page-cluster back.
+ConditionPathExists=/usr/share/phone/sku.json
+DefaultDependencies=no
+After=systemd-sysctl.service
+Before=sysinit.target swap.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/phone/zram.sh
+StandardOutput=journal+console
+
+[Install]
+WantedBy=sysinit.target

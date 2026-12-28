@@ -1,0 +1,23 @@
+# User data encryption on the emulator (43-phone-partitions.md §11.10):
+# what tools/sku.py writes for a board whose [storage] crypt is
+# iv_ino_lblk_64 (tools/sku_test.py holds these lines to its), while
+# QEMU's board file and so its own image stay without it. The kernel
+# contract then requires fscrypt, the root image (where the selftest's
+# boot keeps /var/lib) and the A/B disk's data partition take encrypted
+# directories, and the image has phone-datakeys.service; the selftest
+# encrypts its own state directory as the phone's is (selftest-boot.sh,
+# phone-shell --crypt) and runs its require-crypt case. Not in the
+# default build: a build directory of its own, e.g.
+#   make yocto-build KASEXTRA=yocto/kas/crypt-qemu.yml WORK=...
+#   make yocto-selftest KASEXTRA=yocto/kas/crypt-qemu.yml WORK=... ONLY=...
+# The board's partitions.conf has no crypt= line, so phone-initramfs still
+# makes the A/B disk's data partition without the features at a factory
+# reset (slot-abl's parts_conf).
+header:
+  version: 14
+
+local_conf_header:
+  crypt-qemu: |
+    PHONE_CRYPT = "iv_ino_lblk_64"
+    EXTRA_IMAGECMD:ext4:append:pn-phone-image = " -O encrypt,stable_inodes"
+    PHONE_DATA_WKS = "--mkfs-extraopts '-i 8192 -O encrypt,stable_inodes'"

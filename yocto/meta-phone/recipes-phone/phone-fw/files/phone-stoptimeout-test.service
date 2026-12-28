@@ -1,0 +1,17 @@
+[Unit]
+Description=A power-off's stop on the emulator (phone.stoptimeout-test=plain|stubborn, yocto/qemu-stoptimeout.sh)
+# Only with phone.stoptimeout-test, which only the emulator's test passes
+# (beside phone.gui=1): once the Shell is up it powers the machine off, as
+# the power menu does, with a service that ignores SIGTERM where it says
+# stubborn (stoptimeout-test.sh).
+ConditionKernelCommandLine=phone.stoptimeout-test
+After=phone-display.service phone-lastboot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/phone/stoptimeout-test.sh
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target
